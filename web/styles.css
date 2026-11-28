@@ -711,6 +711,76 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   color: var(--text-muted);
 }
 
+/* The Sleep log: each time box with its chips under it, one block per time, stacked with
+   room between them; the chips sit close to their own box so they read as one group. */
+.sleep-log-times {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  margin-top: 0;
+}
+
+.sleep-log-times .field {
+  max-width: 180px;
+}
+
+.time-block {
+  display: grid;
+  gap: 10px;
+}
+
+.sleep-log-times .sleep-gap {
+  padding-bottom: 0;
+}
+
+.time-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.module-log .time-nudge .btn {
+  flex: 0 0 auto;
+}
+
+.btn.nudge {
+  min-height: 40px;
+  min-width: 52px;
+  padding: 4px 14px;
+  border-color: var(--border-hover);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.nudge:hover {
+  background: transparent;
+  color: var(--text-hover);
+}
+
+.nudge-time {
+  color: var(--text);
+}
+
+.nudge[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .btn.nudge {
+    min-height: 44px;
+    min-width: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nudge {
+    transition: color 200ms ease, border-color 200ms ease;
+  }
+}
+
 /* Sleep stamps. A tapped button turns into Undo; after "I'm up" the two merge into one
    wide Undo (the first column folds to 0fr). Each label swap slides the old face up and
    the new one in from below. */
@@ -719,7 +789,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 20px;
 }
 
 .sleep-stamps[data-state="up"] {

@@ -72,6 +72,37 @@ def time_minus_hours(hhmm: str, hours: float) -> str:
     return _clock(_minutes(hhmm) - round(hours * 60))
 
 
+USUAL_NIGHTS = 14  # the nights before today that the usual time is read from
+USUAL_MIN_NIGHTS = 3  # fewer logged than this and the chip shows the planned time
+USUAL_ROUND = 5  # minutes
+
+
+def _usual_clock(times: list[str]) -> str:
+    """The middle time, on a clock that runs noon to noon so 23:30 and 00:30 sit side by side."""
+    minutes = sorted((_minutes(t) + MINUTES_A_DAY) if _minutes(t) < MINUTES_A_DAY // 2 else _minutes(t)
+                     for t in times)
+    middle = len(minutes) // 2
+    median = minutes[middle] if len(minutes) % 2 else (minutes[middle - 1] + minutes[middle]) / 2
+    return _clock(round(median / USUAL_ROUND) * USUAL_ROUND)
+
+
+def usual_times(days: list[dict], earlier_dates: set[str], bedtime: str, wake_time: str) -> dict:
+    """{"bedtime": {"time", "source"}, "wake_time": {...}} for the Sleep log's chips.
+
+    The middle of each time over the given dates (the nights before today), rounded to
+    5 minutes: source "usual". With fewer than 3 logged, the planned time: source "planned".
+    """
+    planned = {"bedtime": bedtime, "wake_time": wake_time}
+    result = {}
+    for field, plan in planned.items():
+        logged = [t for d in days if d.get("date") in earlier_dates and (t := parse_time(d.get(field)))]
+        if len(logged) >= USUAL_MIN_NIGHTS:
+            result[field] = {"time": _usual_clock(logged), "source": "usual"}
+        else:
+            result[field] = {"time": plan, "source": "planned"}
+    return result
+
+
 def suggest(age: str | None, role: str | None, habits: list[str], wake_time: str | None) -> dict:
     """A suggested sleep goal, and a schedule when there is a wake time. Skipped answers are None."""
     hours, range_text = AGES.get(age, DEFAULT_AGE)

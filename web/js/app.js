@@ -5,7 +5,7 @@ import * as api from "./api.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
-  gapText, renderSleepChoice, renderSleepSuggestion,
+  gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
   renderStudyGoals, studyDateHint,
   renderWorkQuestion, WORK_QUESTIONS, weekHoursText,
   renderNav, renderModulePage, renderModuleEdit, MODULE_PARTS,
@@ -826,6 +826,26 @@ document.addEventListener("input", (event) => {
   if (!times || !("time" in event.target.dataset)) return;
   const [bed, wake] = times.querySelectorAll("input[data-time]");
   times.querySelector(".sleep-gap").textContent = gapText(bed.value, wake.value);
+  // The usual-time chip hides while its box already shows that time.
+  const chip = event.target.closest(".time-block")?.querySelector("[data-set-time]");
+  if (chip) chip.hidden = event.target.value === chip.dataset.setTime;
+});
+
+// The Sleep log's chips: the usual time fills its box, -15 / +15 move it (from the usual
+// time when the box is blank). Nothing is saved until Save.
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-set-time], [data-nudge]");
+  if (!button) return;
+  const box = document.getElementById(button.getAttribute("aria-controls"));
+  if (!box) return;
+  const time = button.dataset.setTime
+    || nudgeTime(box.value, Number(button.dataset.nudge), button.closest(".time-nudge").dataset.fallback);
+  if (!time) return;
+  box.value = time;
+  box.removeAttribute("aria-invalid");
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  // The chip hid itself; keep focus in the row rather than losing it to the page.
+  if (button.hidden) button.parentElement.querySelector("[data-nudge]").focus();
 });
 
 // Day buttons toggle on click.

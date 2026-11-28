@@ -2,6 +2,7 @@ import pytest
 
 from app.sleep import (
     AGES, HABIT_TIPS, SHIFT_NOTE, hours_between, minutes_late, parse_time, suggest, time_minus_hours,
+    usual_times,
 )
 
 
@@ -107,3 +108,57 @@ def test_minutes_late(actual, planned, late):
 
 def test_parse_time_refuses_non_ascii_digits():
     assert parse_time("1٢:3٠") is None  # Arabic-Indic digits after ASCII ones
+
+
+# --- usual_times: the Sleep log's chips ---
+
+NIGHTS = {"2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"}
+
+
+def _nights(*pairs):
+    dates = sorted(NIGHTS)
+    return [{"date": dates[i], "bedtime": bed, "wake_time": wake} for i, (bed, wake) in enumerate(pairs)]
+
+
+def test_usual_is_the_middle_time():
+    days = _nights(("23:00", "07:00"), ("23:40", "07:20"), ("23:20", "06:50"))
+    assert usual_times(days, NIGHTS, "22:30", "06:30") == {
+        "bedtime": {"time": "23:20", "source": "usual"},
+        "wake_time": {"time": "07:00", "source": "usual"},
+    }
+
+
+def test_usual_bedtime_wraps_past_midnight():
+    # 23:30, 00:10, 00:30: the middle is 00:10, not an average near noon.
+    days = _nights(("23:30", "07:00"), ("00:10", "07:00"), ("00:30", "07:00"))
+    assert usual_times(days, NIGHTS, "23:00", "07:00")["bedtime"]["time"] == "00:10"
+    # Two around midnight average across it: 23:50 and 00:10 give 00:00.
+    days = _nights(("23:50", "07:00"), ("00:10", "07:00"), ("23:50", "07:00"), ("00:10", "07:00"))
+    assert usual_times(days, NIGHTS, "23:00", "07:00")["bedtime"]["time"] == "00:00"
+
+
+def test_usual_rounds_to_five_minutes():
+    days = _nights(("23:02", "07:00"), ("23:03", "07:00"), ("23:04", "07:00"))
+    assert usual_times(days, NIGHTS, "22:30", "06:30")["bedtime"]["time"] == "23:05"
+
+
+def test_fewer_than_three_nights_shows_the_plan():
+    days = _nights(("23:40", "07:20"), ("23:20", None))
+    assert usual_times(days, NIGHTS, "22:30", "06:30") == {
+        "bedtime": {"time": "22:30", "source": "planned"},
+        "wake_time": {"time": "06:30", "source": "planned"},
+    }
+
+
+def test_each_time_has_its_own_source():
+    days = _nights(("23:00", None), ("23:10", "07:00"), ("23:20", None))
+    times = usual_times(days, NIGHTS, "22:30", "06:30")
+    assert times["bedtime"] == {"time": "23:10", "source": "usual"}
+    assert times["wake_time"] == {"time": "06:30", "source": "planned"}
+
+
+def test_only_the_given_dates_count():
+    days = _nights(("23:00", "07:00"), ("23:10", "07:00"), ("23:20", "07:00"))
+    days.append({"date": "2026-11-28", "bedtime": "02:00", "wake_time": "10:00"})  # today
+    assert usual_times(days, NIGHTS, "22:30", "06:30")["bedtime"]["time"] == "23:10"
+    assert usual_times(days, {"2026-11-20"}, "22:30", "06:30")["bedtime"]["source"] == "planned"

@@ -20,6 +20,7 @@ from app.lists import habit_completion, is_logged
 from app.models import TAGS, Settings, normalize_day
 from app.pages import PERIODS, module_contributors, module_details, top_reason
 from app.settings_rules import AREAS_BY_ID, target_for
+from app.sleep import USUAL_NIGHTS, usual_times
 from app.study import card_goal
 from app.work import work_card
 
@@ -87,6 +88,11 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
             guidance = bedtime_guidance(settings, window)
             if guidance:
                 entry["guidance"] = guidance
+            # The log card's chips: your usual bed and wake times over the 14 nights before today.
+            schedule = settings.sleep_schedule
+            if schedule is not None:
+                earlier = set(last_n_dates(today, USUAL_NIGHTS + 1)[:-1])
+                entry["usual_times"] = usual_times(days, earlier, schedule.bedtime, schedule.wake_time)
         if area.id == "study":
             entry["goal"] = card_goal(settings.study_goals, today)
         if area.id == "work":
