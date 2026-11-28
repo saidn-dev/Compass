@@ -289,6 +289,23 @@ def test_dashboard_has_brief_and_one_card_per_enabled_area(client):
         assert {"label", "unit", "mode", "progress"} <= set(area)
 
 
+def test_dashboard_sleep_has_usual_times_only_with_a_schedule(client):
+    onboard(client)
+    body = client.get("/api/dashboard?date=2026-11-28", headers=HOST).json()
+    assert "usual_times" not in next(a for a in body["areas"] if a["id"] == "sleep")
+    s = client.get("/api/settings", headers=HOST).json()
+    s["sleep_schedule"] = {"bedtime": "22:30", "wake_time": "06:30"}
+    client.put("/api/settings", json=s, headers=HOST)
+    for d, bed in [("2026-11-25", "23:00"), ("2026-11-26", "23:20"), ("2026-11-27", "23:40")]:
+        client.put(f"/api/days/{d}", json={"bedtime": bed, "wake_time": "07:00"}, headers=HOST)
+    client.put("/api/days/2026-11-28", json={"bedtime": "01:00"}, headers=HOST)  # today is not counted
+    areas = client.get("/api/dashboard?date=2026-11-28", headers=HOST).json()["areas"]
+    assert next(a for a in areas if a["id"] == "sleep")["usual_times"] == {
+        "bedtime": {"time": "23:20", "source": "usual"},
+        "wake_time": {"time": "07:00", "source": "usual"},
+    }
+
+
 def test_dashboard_habits_grid_and_completion(client):
     s = client.get("/api/settings", headers=HOST).json()
     s["habits"] = [{"id": "read", "name": "Read"}]

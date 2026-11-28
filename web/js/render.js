@@ -747,13 +747,48 @@ export function renderSleepStamps(state = "none") {
     </div>`;
 }
 
+// A time moved by some minutes, wrapping past midnight: "23:50", 15 -> "00:05".
+// A blank or unreadable box moves from the fallback (your usual time); with neither, null.
+export function nudgeTime(hhmm, minutes, fallback = "") {
+  const start = minutesOf(/^\d\d:\d\d$/.test(hhmm || "") ? hhmm : fallback);
+  if (start === null) return null;
+  const moved = (((start + minutes) % MINUTES_A_DAY) + MINUTES_A_DAY) % MINUTES_A_DAY;
+  return `${String(Math.floor(moved / 60)).padStart(2, "0")}:${String(moved % 60).padStart(2, "0")}`;
+}
+
+// Under a sleep time box: a chip with your usual time (or the planned one, before there
+// are 3 nights to go on) and -15 / +15. They only change the box; Save saves.
+// usual: { time, source } from the server. The chip hides while the box already shows it.
+function timeNudge(name, value, usual) {
+  const box = `mod-log-${name}`;
+  const chip = usual
+    ? `<button type="button" class="btn nudge nudge-usual" data-set-time="${escapeHtml(usual.time)}" aria-controls="${box}"${value === usual.time ? " hidden" : ""}>
+          ${usual.source === "usual" ? "Usual" : "Planned"} <span class="nudge-time">${escapeHtml(usual.time)}</span>
+        </button>`
+    : "";
+  return `<div class="time-nudge" data-fallback="${escapeHtml(usual ? usual.time : "")}">
+        ${chip}
+        <button type="button" class="btn nudge" data-nudge="-15" aria-controls="${box}" aria-label="15 minutes earlier">\u221215</button>
+        <button type="button" class="btn nudge" data-nudge="15" aria-controls="${box}" aria-label="15 minutes later">+15</button>
+      </div>`;
+}
+
+function logTimeBlock(name, label, value, usual) {
+  return `<div class="time-block">
+      ${logTime(name, label, value)}
+      ${timeNudge(name, value, usual)}
+    </div>`;
+}
+
 // Today's log fields for one module. The names match the Home log form.
-function moduleLogFields(areaId, day, settings, stampState) {
+// usualTimes: the sleep area's { bedtime, wake_time } chips, when there is a schedule.
+function moduleLogFields(areaId, day, settings, stampState, usualTimes = null) {
   if (areaId === "sleep" && settings.sleep_schedule) {
+    const usual = usualTimes || {};
     return `${renderSleepStamps(stampState)}
-    <div class="sleep-times">
-      ${logTime("bedtime", "In bed", day.bedtime)}
-      ${logTime("wake_time", "Up", day.wake_time)}
+    <div class="sleep-times sleep-log-times">
+      ${logTimeBlock("bedtime", "In bed", day.bedtime, usual.bedtime)}
+      ${logTimeBlock("wake_time", "Up", day.wake_time, usual.wake_time)}
       <output class="sleep-gap">${escapeHtml(gapText(day.bedtime, day.wake_time))}</output>
     </div>`;
   }
@@ -1854,7 +1889,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   const log = `<section class="panel module-log" aria-labelledby="module-log-title">
     <h2 id="module-log-title">${area.id === "sleep" ? "Log last night" : "Log today"}</h2>
     <form id="module-log-form" data-area="${id}" novalidate>
-      ${moduleLogFields(area.id, day, settings, stampState)}
+      ${moduleLogFields(area.id, day, settings, stampState, area.usual_times)}
       <div class="form-actions">
         <button type="submit" class="btn ${timed ? "btn-primary" : "btn-main"}">Save</button>
         <p class="save-status" id="module-log-status" role="status" aria-live="polite"></p>

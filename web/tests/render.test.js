@@ -5,7 +5,7 @@ import {
   escapeHtml, renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding,
   renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
-  gapText, renderSleepChoice, renderSleepSuggestion,
+  gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
   renderStudyGoals, studyDateHint, renderStudyGoalList, WORK_QUESTIONS, renderWorkQuestion, weekHoursText,
   renderNav, dayLabel, renderModulePage, renderModuleEdit,
   renderCheckIn, renderCarryOver, renderInsights, renderFocusReport, renderShield,
@@ -393,6 +393,39 @@ test("module page: log fields per module", () => {
   const work = renderModulePage(entry({ id: "work", label: "Work", period: "this week" }), DATES, TODAY, DAY,
     { ...SETTINGS, work: { ...SETTINGS.work, kind: "job_hunting" } });
   assert.ok(work.includes('name="work_hours"') && work.includes("Job search") && work.includes("Log today"));
+});
+
+test("nudgeTime moves a time by minutes and wraps past midnight", () => {
+  assert.strictEqual(nudgeTime("23:00", 15), "23:15");
+  assert.strictEqual(nudgeTime("23:00", -15), "22:45");
+  assert.strictEqual(nudgeTime("23:50", 15), "00:05");
+  assert.strictEqual(nudgeTime("00:05", -15), "23:50");
+  assert.strictEqual(nudgeTime("", 15, "23:20"), "23:35");
+  assert.strictEqual(nudgeTime("7", -15, "07:00"), "06:45");
+  assert.strictEqual(nudgeTime("", 15, ""), null);
+});
+
+test("module page: the sleep log has a usual-time chip and -15/+15 under each time", () => {
+  const schedule = { ...SETTINGS, sleep_schedule: { bedtime: "22:30", wake_time: "06:30" } };
+  const usual_times = {
+    bedtime: { time: "23:20", source: "usual" },
+    wake_time: { time: "06:30", source: "planned" },
+  };
+  const html = renderModulePage(entry({ usual_times }), DATES, TODAY,
+    { ...DAY, bedtime: "23:20", wake_time: null }, schedule);
+  assert.match(html, /data-set-time="23:20"[^>]*hidden/); // the box already shows it
+  assert.ok(html.includes("Usual <span class=\"nudge-time\">23:20</span>"));
+  assert.match(html, /data-set-time="06:30"[^>]*aria-controls="mod-log-wake_time">/);
+  assert.ok(html.includes("Planned <span class=\"nudge-time\">06:30</span>"));
+  assert.strictEqual((html.match(/data-nudge="-15"/g) || []).length, 2);
+  assert.strictEqual((html.match(/data-nudge="15"/g) || []).length, 2);
+  assert.ok(html.includes('aria-label="15 minutes earlier"'));
+  // Without a schedule there are no time boxes, so no chips.
+  const goal = renderModulePage(entry({ usual_times }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!goal.includes("data-nudge") && !goal.includes("data-set-time"));
+  // Without usual times (an old server), the ±15 buttons still show, with no chip.
+  const bare = renderModulePage(entry(), DATES, TODAY, DAY, schedule);
+  assert.ok(bare.includes('data-nudge="15"') && !bare.includes("data-set-time"));
 });
 
 test("module page: a blank log field stays blank, never 0", () => {
