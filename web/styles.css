@@ -721,7 +721,15 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 }
 
 .sleep-log-times .field {
+  max-width: none;
+}
+
+.sleep-log-times .field input {
   max-width: 180px;
+}
+
+.time-hint {
+  margin: 0;
 }
 
 .time-block {
@@ -731,6 +739,12 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 
 .sleep-log-times .sleep-gap {
   padding-bottom: 0;
+}
+
+/* The chips are for fixing a time, so they wait until its box is tapped (data-open),
+   then stay open so the card doesn't jump while you tap them. */
+.time-block:not([data-open]) .time-nudge {
+  display: none;
 }
 
 .time-nudge {
@@ -1841,11 +1855,70 @@ input[type="radio"] {
   display: none;
 }
 
-.ring-pill {
+.ring-pill-button {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ring-pill-button:hover .ring-pill-label {
+  color: var(--text-hover);
+}
+
+.ring-pill-button[aria-expanded="true"] .ring-pill-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ring-pill-button:focus-visible {
+  outline: none;
+}
+
+.ring-pill-button:focus-visible .ring-pill-dial {
+  border-radius: 999px;
+  outline: 2px solid var(--border-hover);
+  outline-offset: 3px;
+}
+
+/* A tapped pill's line: its name, the level word in the level's colour, and what it counts. */
+.ring-details {
+  display: flex;
+  justify-content: center;
+}
+
+.ring-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 16px 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.ring-detail[hidden] {
+  display: none;
+}
+
+.ring-detail-label {
+  font-weight: 600;
+}
+
+.ring-detail-level {
+  font-weight: 600;
+  color: var(--level);
+}
+
+.ring-detail-text {
+  color: var(--text-muted);
 }
 
 .ring-pill-dial {
@@ -2722,64 +2795,6 @@ input[type="radio"] {
   font-weight: 600;
 }
 
-/* Contributors as verdict rows: the name and its line, the level word on the right,
-   and a five-segment bar filled to the score in the level's colour. */
-.contributors {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 18px 28px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.contributor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label level"
-    "meter meter"
-    "text text";
-  align-items: baseline;
-  gap: 0 12px;
-}
-
-.contributor-label {
-  grid-area: label;
-  font-weight: 600;
-}
-
-.contributor-level {
-  grid-area: level;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--level);
-}
-
-.contributor-text {
-  grid-area: text;
-  margin-top: 6px;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.meter {
-  grid-area: meter;
-  height: 5px;
-  margin-top: 8px;
-  background: var(--meter-track);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
-  mask: repeating-linear-gradient(90deg, #000 0 calc(20% - 4px), transparent calc(20% - 4px) 20%);
-  overflow: hidden;
-}
-
-.meter-fill {
-  display: block;
-  width: var(--value);
-  height: 100%;
-  background: var(--level);
-}
-
 /* The quiet tier: readouts sit straight on the page, no pane behind them. */
 .panel-quiet {
   background: none;
@@ -2949,7 +2964,7 @@ input[type="radio"] {
 }
 
 /* Module pages: hero on top, then a side column (log, details) and a main column (chart,
-   contributors). One column below 1100 px, in the same order. */
+   then details on Study and Work). One column below 1100 px, in the same order. */
 .module-layout,
 .module-side,
 .module-main {
@@ -3077,7 +3092,7 @@ input[type="radio"] {
   flex: 1 1 100%;
 }
 
-/* Study and Work below 1100 px: one column in the order log, details, chart, contributors. */
+/* Study and Work below 1100 px: one column in the order log, details, chart. */
 @media (max-width: 1099px) {
   .module-timed :is(.module-side, .module-main) {
     display: contents;
@@ -3087,7 +3102,6 @@ input[type="radio"] {
   .module-timed .module-log { order: 2; }
   .module-timed .module-details { order: 3; }
   .module-timed .module-chart { order: 4; }
-  .module-timed .module-contributors { order: 5; }
 }
 
 .module-details > p {

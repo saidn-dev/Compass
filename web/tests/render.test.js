@@ -420,6 +420,9 @@ test("module page: the sleep log has a usual-time chip and -15/+15 under each ti
   assert.strictEqual((html.match(/data-nudge="-15"/g) || []).length, 2);
   assert.strictEqual((html.match(/data-nudge="15"/g) || []).length, 2);
   assert.ok(html.includes('aria-label="15 minutes earlier"'));
+  // Each box says what its time means, and a screen reader hears it with the box.
+  assert.match(html, /aria-describedby="mod-log-bedtime-hint"[\s\S]*id="mod-log-bedtime-hint">When you got into bed to sleep</);
+  assert.match(html, /aria-describedby="mod-log-wake_time-hint"[\s\S]*id="mod-log-wake_time-hint">When you got out of bed</);
   // Without a schedule there are no time boxes, so no chips.
   const goal = renderModulePage(entry({ usual_times }), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!goal.includes("data-nudge") && !goal.includes("data-set-time"));
@@ -510,20 +513,21 @@ test("module page week bars are sized against the biggest of the values and the 
   assert.ok(html.includes("--target: 93.8%"));
 });
 
-test("module page contributors: label, text, level and a meter", () => {
+test("module page contributors: each pill opens its own hidden line, with no second list", () => {
   const html = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
-  assert.ok(html.includes("Contributors"));
-  assert.ok(html.includes("6.8 h average a night"));
-  assert.ok(html.includes("--value: 91%"));
-  assert.ok(html.includes("--value: 71%"));
-  assert.ok(html.includes('data-level="good"'));
+  assert.ok(!html.includes("module-contributors") && !html.includes(">Contributors<"));
+  assert.match(html, /<button type="button" class="ring-pill-button" aria-expanded="false" aria-controls="ring-detail-0">/);
+  assert.match(html, /<p class="ring-detail" id="ring-detail-0" data-level="optimal" hidden>/);
+  assert.ok(html.includes('<span class="ring-detail-text">6.8 h average a night</span>'));
+  assert.strictEqual((html.match(/class="ring-pill-button"/g) || []).length,
+    (html.match(/class="ring-detail"/g) || []).length);
 });
 
-test("module page contributors: no score draws an empty meter and escapes text", () => {
+test("module page contributors: no score shows a dash and the text is escaped", () => {
   const html = renderModulePage(entry({ contributors: [{ label: "Hours", text: IMG, score: null, level: "No data" }] }),
     DATES, TODAY, DAY, SETTINGS);
   assert.ok(!html.includes("<img"));
-  assert.ok(html.includes("--value: 0%"));
+  assert.ok(html.includes('<span class="ring-pill-number">–</span>'));
   assert.ok(html.includes('data-level="no_data"'));
 });
 

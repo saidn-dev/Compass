@@ -673,7 +673,11 @@ def test_dashboard_sleep_guidance(client):
     s["sleep_schedule"] = {"bedtime": "22:30", "wake_time": "06:30"}
     client.put("/api/settings", json=s, headers=JSON)
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
-    assert area(d, "sleep")["guidance"] == "Tonight: aim to be in bed by 22:30."
+    assert "guidance" not in area(d, "sleep")  # the plain plan repeats the schedule line
+    for day in ("2026-11-10", "2026-11-11", "2026-11-12"):
+        client.put(f"/api/days/{day}", json={"bedtime": "00:30", "wake_time": "06:30"}, headers=JSON)
+    d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
+    assert area(d, "sleep")["guidance"].startswith("Tonight: aim to be in bed by 21:30.")
 
 
 def test_insights_endpoint(client):

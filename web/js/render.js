@@ -150,8 +150,6 @@ function hero({ kicker, label = kicker, number, unit = "", headline, score, leve
   </section>`;
 }
 
-// Under a module's hero: one capsule per contributor, its outline lit to the score, in the
-// page's hue. The contributor rows below say the same in words, so these stay short.
 // Small line glyphs for the pills, drawn on a 16-unit grid.
 const PILL_GLYPHS = {
   moon: '<path d="M12.5 10.2A5.5 5.5 0 0 1 5.8 3.5a5.5 5.5 0 1 0 6.7 6.7Z"/>',
@@ -165,20 +163,31 @@ function pillGlyph(label, areaId) {
   return `<svg class="ring-pill-glyph" viewBox="0 0 16 16">${PILL_GLYPHS[key]}</svg>`;
 }
 
+// The contributors under a module's hero: one capsule each, its outline lit to the score.
+// A tap opens that one's line under the pills ("Late \u00b7 4 of 7 nights on time"); a second
+// tap, or a tap on another pill, closes it. Only one line shows at a time.
 function ringPills(contributors, areaId) {
   if (contributors.length === 0) return "";
-  const pills = contributors.map((c) => {
+  const pills = contributors.map((c, i) => {
     const has = c.score !== null && c.score !== undefined;
     return `<li class="ring-pill">
-        <span class="ring-pill-dial" aria-hidden="true">
-          <svg viewBox="0 0 76 40"><rect class="ring-pill-track" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100"/>
-            <rect class="ring-pill-fill" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100" stroke-dasharray="${filled(c.score)} 100"/></svg>
-          ${pillGlyph(c.label, areaId)}<span class="ring-pill-number">${has ? formatNumber(c.score) : "\u2013"}</span>
-        </span>
-        <span class="ring-pill-label">${escapeHtml(c.label)}<span class="visually-hidden">: ${has ? `score ${formatNumber(c.score)}` : "not logged"}</span></span>
+        <button type="button" class="ring-pill-button" aria-expanded="false" aria-controls="ring-detail-${i}">
+          <span class="ring-pill-dial" aria-hidden="true">
+            <svg viewBox="0 0 76 40"><rect class="ring-pill-track" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100"/>
+              <rect class="ring-pill-fill" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100" stroke-dasharray="${filled(c.score)} 100"/></svg>
+            ${pillGlyph(c.label, areaId)}<span class="ring-pill-number">${has ? formatNumber(c.score) : "\u2013"}</span>
+          </span>
+          <span class="ring-pill-label">${escapeHtml(c.label)}<span class="visually-hidden">: ${has ? `score ${formatNumber(c.score)}` : "not logged"}</span></span>
+        </button>
       </li>`;
   }).join("");
-  return `<ul class="ring-pills" aria-label="Contributor scores">${pills}</ul>`;
+  const details = contributors.map((c, i) => `<p class="ring-detail" id="ring-detail-${i}" data-level="${levelKey(c.level)}" hidden>
+        <span class="ring-detail-label">${escapeHtml(c.label)}</span>
+        <span class="ring-detail-level">${escapeHtml(c.level)}</span>
+        <span class="ring-detail-text">${escapeHtml(c.text)}</span>
+      </p>`).join("");
+  return `<ul class="ring-pills" aria-label="Contributor scores">${pills}</ul>
+      <div class="ring-details">${details}</div>`;
 }
 
 // Under a hero: "Learning your rhythm · day 4 of 14" for the first two weeks, then the last
@@ -722,10 +731,12 @@ function logNumber(name, label, step, value) {
     </div>`;
 }
 
-function logTime(name, label, value) {
+// A sleep time box with a short line under it saying what the time means.
+function logTime(name, label, value, hint) {
   return `<div class="field">
       <label for="mod-log-${name}">${label}</label>
-      <input id="mod-log-${name}" name="${name}" ${TIME_BOX} value="${escapeHtml(value)}">
+      <input id="mod-log-${name}" name="${name}" ${TIME_BOX} value="${escapeHtml(value)}" aria-describedby="mod-log-${name}-hint">
+      <p class="hint time-hint" id="mod-log-${name}-hint">${hint}</p>
     </div>`;
 }
 
@@ -773,9 +784,9 @@ function timeNudge(name, value, usual) {
       </div>`;
 }
 
-function logTimeBlock(name, label, value, usual) {
+function logTimeBlock(name, label, hint, value, usual) {
   return `<div class="time-block">
-      ${logTime(name, label, value)}
+      ${logTime(name, label, value, hint)}
       ${timeNudge(name, value, usual)}
     </div>`;
 }
@@ -787,8 +798,8 @@ function moduleLogFields(areaId, day, settings, stampState, usualTimes = null) {
     const usual = usualTimes || {};
     return `${renderSleepStamps(stampState)}
     <div class="sleep-times sleep-log-times">
-      ${logTimeBlock("bedtime", "In bed", day.bedtime, usual.bedtime)}
-      ${logTimeBlock("wake_time", "Up", day.wake_time, usual.wake_time)}
+      ${logTimeBlock("bedtime", "In bed", "When you got into bed to sleep", day.bedtime, usual.bedtime)}
+      ${logTimeBlock("wake_time", "Up", "When you got out of bed", day.wake_time, usual.wake_time)}
       <output class="sleep-gap">${escapeHtml(gapText(day.bedtime, day.wake_time))}</output>
     </div>`;
   }
@@ -870,17 +881,6 @@ function historyBars(area) {
   // Your usual range is in the same units as a week's value: nightly for Sleep, a week's total otherwise.
   return barChart(items, area.weekly_target,
     { itemClass: "week-bar history-bar", listClass: "week-bars week-bars-compact", usual: area.usual });
-}
-
-// What went into this week's score, each with a small meter.
-function contributorList(contributors) {
-  const items = contributors.map((c) => `<li class="contributor" data-level="${levelKey(c.level)}">
-      <span class="contributor-label">${escapeHtml(c.label)}</span>
-      <span class="contributor-level">${escapeHtml(c.level)}</span>
-      <span class="contributor-text">${escapeHtml(c.text)}</span>
-      <span class="meter" aria-hidden="true" style="--value: ${filled(c.score)}%"><span class="meter-fill"></span></span>
-    </li>`).join("");
-  return `<ul class="contributors">${items}</ul>`;
 }
 
 // --- Focus sessions and the timer ---
@@ -1822,8 +1822,8 @@ export function renderFocusPage(data, timer, tasks, now, message = "", options =
   </div>`;
 }
 
-// A module's page: the hero (this week), today's log, the last 7 days, the last 12 weeks,
-// contributors and details. Study and Work also get the focus timer and today's sessions.
+// A module's page: the hero (this week, with its contributor pills), today's log, the last
+// 7 days, the last 12 weeks and details. Study and Work also get the focus timer and today's sessions.
 // area: the module's entry from the dashboard; dates: the 7 days in area.series;
 // day: what is logged today; settings: for the sleep schedule and the work type;
 // focusTimer: the timer's HTML from renderFocusPanel (a fresh start form when not given).
@@ -1906,14 +1906,10 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
       <button type="button" class="btn" id="module-edit">Edit ${escapeHtml(area.label.toLowerCase())}</button>
     </div>
   </section>`;
-  const contributors = `<section class="panel panel-quiet module-contributors" aria-labelledby="module-contributors-title">
-    <h2 id="module-contributors-title">Contributors</h2>
-    ${contributorList(area.contributors || [])}
-  </section>`;
-
-  // Wide screens: a side column (timer, log, details) and a main column (chart, contributors).
-  // Study and Work carry the timer, so their details move under the contributors to keep the
-  // two columns even; phones still show log, details, chart, contributors (see .module-timed).
+  // Wide screens: a side column (timer, log, details) and a main column (chart). Study and
+  // Work carry the timer, so their details move under the chart to keep the two columns
+  // even; phones still show log, details, chart (see .module-timed). The contributors live
+  // in the hero's ring pills, so they are not listed again here.
   return `${top}
   <div class="module-layout${timed ? " module-timed" : ""}">
     <div class="module-side">
@@ -1923,7 +1919,6 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     </div>
     <div class="module-main">
   ${chart}
-  ${contributors}
   ${timed ? details : ""}
     </div>
   </div>`;
