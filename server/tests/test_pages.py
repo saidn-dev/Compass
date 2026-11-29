@@ -33,9 +33,9 @@ def test_sleep_schedule_without_enough_bedtimes():
     assert d == {"title": "Your schedule", "lines": ["In bed 22:30 · Up 06:00"]}
 
 
-def test_sleep_schedule_with_bedtime_line():
+def test_sleep_schedule_leaves_late_nights_to_the_bedtime_ring():
     d = module_details("sleep", with_schedule(), nights("22:00", "22:15", "23:30", "23:45", "00:30"), TODAY)
-    assert d["lines"] == ["In bed 22:30 · Up 06:00", "In bed after 22:30 on 3 of 5 nights."]
+    assert d["lines"] == ["In bed 22:30 · Up 06:00"]
 
 
 def test_study_goals_in_saved_order():

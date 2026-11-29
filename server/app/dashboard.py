@@ -85,8 +85,9 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
         if learning and value is not None:
             entry["headline"] = "Learning your rhythm"
         if area.id == "sleep":
+            # Only a moved bedtime: the plain "aim for 23:00" repeats the schedule line.
             guidance = bedtime_guidance(settings, window)
-            if guidance:
+            if guidance and guidance != f"Tonight: aim to be in bed by {settings.sleep_schedule.bedtime}.":
                 entry["guidance"] = guidance
             # The log card's chips: your usual bed and wake times over the 14 nights before today.
             schedule = settings.sleep_schedule

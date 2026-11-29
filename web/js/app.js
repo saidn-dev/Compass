@@ -831,6 +831,26 @@ document.addEventListener("input", (event) => {
   if (chip) chip.hidden = event.target.value === chip.dataset.setTime;
 });
 
+// The Sleep log's chips show once their time box is tapped, and stay until the page redraws.
+document.addEventListener("focusin", (event) => {
+  if (event.target.matches?.(".time-block input[data-time]")) event.target.closest(".time-block").dataset.open = "";
+});
+
+// A contributor pill under the hero opens its line; a second tap closes it, and opening
+// one closes the others.
+document.addEventListener("click", (event) => {
+  const pill = event.target.closest(".ring-pill-button");
+  if (!pill) return;
+  const open = pill.getAttribute("aria-expanded") !== "true";
+  const hero = pill.closest(".hero") || document;
+  for (const other of hero.querySelectorAll(".ring-pill-button")) {
+    other.setAttribute("aria-expanded", "false");
+    document.getElementById(other.getAttribute("aria-controls")).hidden = true;
+  }
+  pill.setAttribute("aria-expanded", String(open));
+  document.getElementById(pill.getAttribute("aria-controls")).hidden = !open;
+});
+
 // The Sleep log's chips: the usual time fills its box, -15 / +15 move it (from the usual
 // time when the box is blank). Nothing is saved until Save.
 document.addEventListener("click", (event) => {

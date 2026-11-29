@@ -9,7 +9,7 @@ A local, single-user life dashboard. You log a few numbers a day (sleep, study, 
 | Feature | What it does |
 |---|---|
 | **Home** | A score chip per module, the Compass score (0-100) with a headline, today's brief, focus tasks, goals, notes and habits |
-| **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributors to the score, and the module's goal or schedule |
+| **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributor pills you tap for detail, and the module's goal or schedule |
 | **Daily brief** | 3-4 rules-based sentences: the area furthest behind, one pattern, one action under 30 minutes |
 | **Insights** | Weekly review against the week before, patterns from the last 4 weeks, and streaks |
 | **Check-in** | Mood (1-5), tags for the day and a rest-day box; rest days lower that week's Study and Work targets |

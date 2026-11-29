@@ -5,7 +5,7 @@ goal, hours and this week's tip. The page shows these lines as they are.
 Also the contributors: the bars that show what went into this week's score.
 """
 from app.areas import TOP_LEVELS, area_score, area_value, effective_target, score_words
-from app.brief import _fmt, bedtime_line, round_value
+from app.brief import _fmt, round_value
 from app.models import Settings
 from app.progress import goal_pace
 from app.settings_rules import AREAS_BY_ID, target_for
@@ -23,11 +23,8 @@ def _sleep(settings: Settings, window: list[dict]) -> dict:
     if schedule is None:
         hours = target_for(settings, "sleep").target
         return {"title": "Your goal", "lines": [f"{_fmt(hours)} h a night"]}
-    lines = [f"In bed {schedule.bedtime} · Up {schedule.wake_time}"]
-    bedtime = bedtime_line(window, schedule.bedtime)
-    if bedtime:
-        lines.append(bedtime[0])
-    return {"title": "Your schedule", "lines": lines}
+    # Late nights are the Bedtime ring's job; the schedule only says the plan.
+    return {"title": "Your schedule", "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}"]}
 
 
 def _sessions_text(minutes: int, count: int, hours: float | None) -> str:

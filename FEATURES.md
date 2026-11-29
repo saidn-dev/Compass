@@ -104,7 +104,9 @@ Design: `docs/specs/2026-11-22-focus-page-design.md`. Sessions stay Study or Wor
 | Feature | Needs |
 |---|---|
 | **Going to bed** / **I'm up** buttons on the Sleep log card (sleep schedule only): a tap saves this moment's time; a bedtime from noon on is saved on tomorrow, the day you wake up; the tapped button becomes Undo (I'm up merges both into one), Undo asks for a second tap and steps back one tap at a time, steps kept until noon | Sleep log, Home Wi-Fi access |
-| **Usual-time chip and −15 / +15** under each time box on the Sleep log card (built 2026-11-28), to fix a stamp you forgot or tapped late: the chip shows the middle of your last 14 logged nights before today ("Usual 23:20"), or the planned time with fewer than 3 ("Planned 23:00"), and hides while the box already shows it; −15 / +15 move the box (from the usual time when it is blank). Taps only fill the box; Save saves | Sleep stamps, sleep schedule |
+| **Usual-time chip and −15 / +15** under each time box on the Sleep log card (built 2026-11-28), to fix a stamp you forgot or tapped late: the chip shows the middle of your last 14 logged nights before today ("Usual 23:20"), or the planned time with fewer than 3 ("Planned 23:00"), and hides while the box already shows it; −15 / +15 move the box (from the usual time when it is blank). Taps only fill the box; Save saves. The row shows once you tap its box, so the card stays short | Sleep stamps, sleep schedule |
+| **A hint under each time box** on the Sleep log card (built 2026-11-29), saying what the time means: "When you got into bed to sleep" under In bed, "When you got out of bed" under Up. A screen reader reads it with the box | Sleep stamps, sleep schedule |
+| **Module pages without repeats** (2026-11-28): the Contributors list is gone from Sleep, Study and Work; each ring pill under the hero opens its own line on tap. Your schedule says only the plan; late nights are on the Bedtime pill, and "Tonight: aim to be in bed by …" shows only when the bedtime moved earlier | Scores, weekly bars and contributors |
 
 ### v2 stage 3: Reminders and other pages
 | Feature | Needs |
