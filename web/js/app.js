@@ -750,9 +750,13 @@ function withSteps(oldGoals, goals) {
     const old = oldGoals.find((o) => o.name === g.name) || oldGoals[i];
     const oldSteps = old ? old.steps || [] : [];
     if (g.steps === null) return { ...g, steps: oldSteps };
-    const steps = g.steps.map((text) => ({ text, done: oldSteps.some((s) => s.text === text && s.done) }));
-    return { ...g, steps };
+    return { ...g, steps: keepTicks(oldSteps, g.steps) };
   });
+}
+
+// Step texts as saved steps: a step keeps its tick when its text is unchanged.
+function keepTicks(oldSteps, texts) {
+  return texts.map((text) => ({ text, done: (oldSteps || []).some((s) => s.text === text && s.done) }));
 }
 
 // Settings with new study goals and hours. Keeps a saved "Stay under" rule,
@@ -777,7 +781,17 @@ function readWorkAnswer(index, container) {
   if (index === 0) return { changes: ticked("work-kind").length ? { kind: ticked("work-kind")[0] } : {} };
   if (index === 1) return { changes: { role: text("work-role") } };
   if (index === 3) return { changes: ticked("work-focus").length ? { focus: ticked("work-focus")[0] } : {} };
-  if (index === 4) return { changes: { goal: text("work-goal") } };
+  if (index === 4) {
+    // steps: the Steps box's lines, or undefined when the form has no Steps box (onboarding).
+    const goal = text("work-goal");
+    const box = container.querySelector('textarea[name="work-steps"]');
+    if (!box) return { changes: { goal } };
+    const steps = stepLines(box.value);
+    if (steps.length > 0 && !goal) return { error: "Add a work goal for these steps, or clear them." };
+    if (steps.length > MAX_STEPS) return { error: `The work goal has ${steps.length} steps. Keep it to ${MAX_STEPS}.` };
+    if (steps.some((line) => line.length > MAX_STEP_TEXT)) return { error: `Keep each step under ${MAX_STEP_TEXT} characters.` };
+    return { changes: { goal }, steps };
+  }
   if (index === 5) return { changes: { derailers: ticked("work-derailer") } };
 
   if (container.querySelector('input[name="work-varies"]').checked) {
@@ -1615,6 +1629,21 @@ $("module-view").addEventListener("change", (event) => {
   });
 });
 
+// A step's checkbox under the Work goal: save the tick, then redraw with focus kept on it.
+$("module-view").addEventListener("change", (event) => {
+  const box = event.target.closest("[data-work-step]");
+  if (!box) return;
+  const stepIndex = Number(box.dataset.workStep);
+  const boxId = box.id;
+  safely(async () => {
+    const goalSteps = settings.work.goal_steps.map((step, j) => (j === stepIndex ? { ...step, done: box.checked } : step));
+    settings = await api.putSettings({ ...settings, work: { ...settings.work, goal_steps: goalSteps } });
+    await loadModulePage(modulePage);
+    const again = $(boxId);
+    if (again) again.focus();
+  });
+});
+
 // The settings with the Edit form's answers in, or { error } with the message to show.
 function readModuleEdit(form) {
   if (modulePage === "sleep") {
@@ -1628,9 +1657,10 @@ function readModuleEdit(form) {
   }
   let next = settings;
   for (const [i, fieldset] of [...form.querySelectorAll(".work-question")].entries()) {
-    const { changes, hours, error } = readWorkAnswer(i, fieldset);
+    const { changes, hours, steps, error } = readWorkAnswer(i, fieldset);
     if (error) return { error };
-    next = withWork(next, changes, hours);
+    const withTicks = steps ? { ...changes, goal_steps: keepTicks(settings.work.goal_steps, steps) } : changes;
+    next = withWork(next, withTicks, hours);
   }
   return { next };
 }

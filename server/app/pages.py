@@ -76,20 +76,29 @@ def work_days_text(days: list[int]) -> str:
 
 
 def _work(settings: Settings) -> dict:
+    """The profile as lines. With goal steps, "steps" carries them for the page to draw as
+    checkboxes right after the goal's line ("after" is that line's index)."""
     profile = settings.work
     target = target_for(settings, "work")
-    lines = []
+    lines, steps = [], None
     if profile.role:
         lines.append(profile.role)
     if profile.goal:
         lines.append(f"Goal: {profile.goal}")
+        if profile.goal_steps:
+            done = sum(s.done for s in profile.goal_steps)
+            steps = {"after": len(lines) - 1, "text": f"{done} of {len(profile.goal_steps)} steps done",
+                     "items": [s.model_dump() for s in profile.goal_steps]}
     if profile.schedule:
         s = profile.schedule
         lines.append(f"{work_days_text(s.days)}, {s.start} to {s.end} · {_fmt(week_hours(s))} h a week")
     elif profile.hours_vary:
         lines.append(f"Hours vary · {_fmt(target.target)} h a week")
     lines.append(f"This week's tip: {work_tip(profile, target.mode)}")
-    return {"title": "Your work", "lines": lines}
+    details = {"title": "Your work", "lines": lines}
+    if steps:
+        details["steps"] = steps
+    return details
 
 
 def module_details(area_id: str, settings: Settings, window: list[dict], today: str,

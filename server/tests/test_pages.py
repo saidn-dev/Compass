@@ -91,6 +91,19 @@ def test_work_full_profile():
         "This week's tip: Spend 10 minutes in the morning on the task you've been putting off."]}
 
 
+def test_work_goal_steps_follow_the_goal_line():
+    s = work(40, "up", role="Software developer", goal="Ship v2", schedule=WEEK,
+             goal_steps=[{"text": "QA pass", "done": True}, {"text": "Update README"}])
+    d = module_details("work", s, [], TODAY)
+    assert d["lines"][1] == "Goal: Ship v2"
+    assert d["steps"] == {"after": 1, "text": "1 of 2 steps done", "items": [
+        {"text": "QA pass", "done": True}, {"text": "Update README", "done": False}]}
+
+
+def test_work_goal_without_steps_has_no_steps_entry():
+    assert "steps" not in module_details("work", work(goal="Ship v2"), [], TODAY)
+
+
 def test_work_hours_vary():
     d = module_details("work", work(25, "up", hours_vary=True), [], TODAY)
     assert "Hours vary · 25 h a week" in d["lines"]

@@ -1137,6 +1137,11 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   margin-top: 8px;
 }
 
+/* The Work goal's steps sit between lines of text, so they need room below too. */
+.work-step-list {
+  margin-bottom: 12px;
+}
+
 .study-hours .input-unit {
   max-width: 160px;
 }

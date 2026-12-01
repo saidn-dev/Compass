@@ -562,6 +562,18 @@ def test_dashboard_work_card_line(client):
     assert area(d, "work")["goal"] == {"text": "Software developer · Goal: Fix 3 bugs"}
 
 
+def test_work_goal_steps_save_and_reach_the_work_page(client):
+    onboard(client)
+    s = client.get("/api/settings", headers=HOST).json()
+    s["work"] = {**s["work"], "goal": "Ship v2",
+                 "goal_steps": [{"text": "QA pass", "done": True}, {"text": "Tag it"}]}
+    r = client.put("/api/settings", json=s, headers=HOST)
+    assert r.status_code == 200, r.text
+    assert r.json()["work"]["goal_steps"][1] == {"text": "Tag it", "done": False}
+    d = client.get("/api/dashboard?date=2026-10-21", headers=HOST).json()
+    assert area(d, "work")["details"]["steps"]["text"] == "1 of 2 steps done"
+
+
 def test_dashboard_work_card_without_profile_has_no_line(client):
     onboard(client)
     d = client.get("/api/dashboard?date=2026-10-21", headers=HOST).json()

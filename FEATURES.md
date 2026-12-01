@@ -112,7 +112,7 @@ Design: `docs/specs/2026-11-22-focus-page-design.md`. Sessions stay Study or Wor
 | Feature | Needs |
 |---|---|
 | Work stop-time reminder | Work profile, Session-end browser notification |
-| Steps on the work goal | Work profile |
+| **Steps on the work goal** (built 2026-12-01): up to 10, typed one a line in the Work page's Edit form (onboarding stays short) and ticked under the "Goal:" line on the Work page with "2 of 4 steps done"; a tick is kept when the step's text is unchanged, and clearing the goal clears its steps. Saved as `work.goal_steps`; no schema bump | Work profile |
 | Sleep wind-down countdown using tonight's bedtime | Bedtime guidance, Session-end browser notification |
 
 ### v2 stage 1b: Progress language (built 2026-11-19, from the Opal and Oura research)
