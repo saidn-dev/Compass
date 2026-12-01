@@ -219,8 +219,20 @@ def test_work_profile_defaults_are_empty():
     assert Settings().work == WorkProfile()
     assert WorkProfile().model_dump() == {
         "kind": None, "role": None, "schedule": None, "hours_vary": False,
-        "focus": None, "goal": None, "derailers": [],
+        "focus": None, "goal": None, "goal_steps": [], "derailers": [],
     }
+
+
+def test_work_goal_steps_are_clean_and_capped():
+    p = WorkProfile(goal="Ship v2", goal_steps=[{"text": "  QA pass  "}, {"text": "Tag it", "done": True}])
+    assert [(s.text, s.done) for s in p.goal_steps] == [("QA pass", False), ("Tag it", True)]
+    for bad in ([{"text": ""}], [{"text": "x" * 101}], [{"text": f"Step {i}"} for i in range(11)]):
+        with pytest.raises(ValidationError):
+            WorkProfile(goal="Ship v2", goal_steps=bad)
+
+
+def test_work_goal_steps_go_with_the_goal():
+    assert WorkProfile(goal="  ", goal_steps=[{"text": "QA pass"}]).goal_steps == []
 
 
 def test_work_schedule_accepts_a_normal_week():

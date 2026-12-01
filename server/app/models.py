@@ -229,7 +229,7 @@ class SleepSchedule(BaseModel):
 
 
 class StudyStep(BaseModel):
-    """One step towards a study goal, e.g. "Past paper 2023", ticked when done."""
+    """One step towards a study goal or the work goal, e.g. "Past paper 2023", ticked when done."""
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_STEP_TEXT)]
     done: bool = False
 
@@ -297,6 +297,7 @@ class WorkProfile(BaseModel):
     hours_vary: bool = False
     focus: Literal[*WORK_FOCUS] | None = None
     goal: Name | None = None
+    goal_steps: Annotated[list[StudyStep], Field(max_length=MAX_STEPS)] = []
     derailers: list[Literal[*DERAILERS]] = []
 
     @field_validator("role", "goal", mode="before")
@@ -317,6 +318,13 @@ class WorkProfile(BaseModel):
     def _vary_or_schedule(self) -> "WorkProfile":
         if self.hours_vary and self.schedule is not None:
             raise ValueError("Hours that vary can't also have a set schedule.")
+        return self
+
+    @model_validator(mode="after")
+    def _steps_need_a_goal(self) -> "WorkProfile":
+        # Clearing the goal clears its steps, so an old checklist never turns up under a new goal.
+        if self.goal is None:
+            self.goal_steps = []
         return self
 
 

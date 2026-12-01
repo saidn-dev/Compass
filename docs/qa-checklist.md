@@ -120,6 +120,13 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Settings → Focus saves the daily goal, break lengths, long break after N, auto-start and strict mode; strict mode hides Pause, Finish and Reset while a session runs (timer tests + server tests, 2026-11-22)
 - [ ] By hand: add a record for an earlier day with Work picked and check that day's Work hours on the Work page go up
 
+### Work goal steps (v2 stage 3)
+
+- [x] Steps: one a line in the Work page's Edit form, blank lines dropped; the steps show as checkboxes right under the "Goal:" line with "0 of 4 steps done"; onboarding has no Steps box (render tests + checked by Claude in a headless browser on demo data, 2026-12-01)
+- [x] Ticking a step saves it, "2 of 4 steps done" updates, focus stays on the checkbox, and the ticks survive a reload and an edit that keeps their text (checked by Claude in a headless browser, 2026-12-01)
+- [x] Steps without a goal show "Add a work goal for these steps, or clear them."; 11 steps show "Keep it to 10."; clearing the goal clears its steps (server tests + checked by Claude in a headless browser, 2026-12-01)
+- [x] 1280 and 360 px: no sideways scrolling on the Work page or its Edit form; no console errors or warnings (screenshots, 2026-12-01)
+
 ## 2. Settings and data
 
 - [x] Export returns all days and settings (browser script)

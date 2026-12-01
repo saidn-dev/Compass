@@ -321,6 +321,16 @@ test("renderWorkQuestion uses the prefix in ids", () => {
   }
 });
 
+test("renderWorkQuestion goal: a Steps box only when asked, filled one step a line", () => {
+  const work = { ...WORK, goal_steps: [{ text: "QA pass", done: true }, { text: EVIL, done: false }] };
+  assert.ok(!renderWorkQuestion(4, work, "", "onb").includes("work-steps"));
+  const html = renderWorkQuestion(4, work, "", "mod", { withSteps: true });
+  assert.ok(html.includes('id="mod-work-steps" name="work-steps"'));
+  assert.ok(html.includes(">QA pass\n&lt;script&gt;"));
+  assert.ok(!html.includes("<script"));
+  assert.ok(renderWorkQuestion(4, { ...WORK, goal_steps: undefined }, "", "mod", { withSteps: true }).includes("></textarea>"));
+});
+
 test("renderWorkQuestion hides the legend when asked", () => {
   assert.ok(renderWorkQuestion(0, WORK, "", "onb", { hideLegend: true }).includes('<legend class="visually-hidden">'));
   assert.ok(!renderWorkQuestion(0, WORK, "", "onb").includes("visually-hidden"));
@@ -450,6 +460,7 @@ test("renderModuleEdit uses each module's form with the mod prefix", () => {
   assert.ok(study.includes('id="module-study"') && study.includes('id="mod-study-name-0"') && study.includes('value="12"'));
   const work = renderModuleEdit("work", SETTINGS, 16);
   assert.strictEqual(work.match(/class="work-question"/g).length, 6);
+  assert.ok(work.includes('name="work-steps"'));
   for (const html of [sleep, study, work]) {
     assert.ok(html.includes('id="module-edit-form"') && html.includes('id="module-edit-error"') && html.includes('id="module-edit-cancel"'));
   }
@@ -945,6 +956,24 @@ test("renderModulePage uses the goal list when the details carry goals", () => {
   const html = renderModulePage(area, [], "2026-11-20", { tasks: [], sessions: [] }, { study_goals: [] });
   assert.ok(html.includes('class="study-goal-list"'));
   assert.ok(html.includes("No sessions yet"));
+});
+
+test("renderModulePage draws the work goal's steps right under the goal line", () => {
+  const area = {
+    id: "work", label: "Work", unit: "h", value: null, score: null, target: 40, mode: "up", period: "this week",
+    series: [], history: [], contributors: [],
+    details: { title: "Your work", lines: ["Dev", "Goal: Ship v2", "This week's tip: …"], steps: {
+      after: 1, text: "1 of 2 steps done", items: [{ text: "QA pass", done: true }, { text: EVIL, done: false }] } },
+  };
+  const html = renderModulePage(area, [], "2026-12-01", { tasks: [], sessions: [] }, { work: {} });
+  assert.ok(!html.includes("<script"));
+  const goal = html.indexOf("Goal: Ship v2");
+  const meta = html.indexOf("1 of 2 steps done");
+  const tip = html.indexOf("This week&#39;s tip");
+  assert.ok(goal < meta && meta < tip);
+  assert.ok(html.includes('id="work-step-0" data-work-step="0" checked'));
+  assert.ok(html.includes('data-work-step="1">'));
+  assert.ok(html.indexOf('data-work-step="1"') < tip);
 });
 
 test("tasks belong to a module: each popover lists only its own (and untagged older ones)", () => {

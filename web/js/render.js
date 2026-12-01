@@ -679,16 +679,28 @@ function workSchedule(work, hours, id) {
     </div>`;
 }
 
+// The work goal's Steps box: one step a line (the Work page's Edit form only).
+function workSteps(id, steps) {
+  const text = (steps || []).map((s) => s.text).join("\n");
+  return `<div class="field work-steps">
+      <label for="${id}-work-steps">Steps, one a line</label>
+      <textarea id="${id}-work-steps" name="work-steps" rows="3" aria-describedby="${id}-work-steps-hint">${escapeHtml(text)}</textarea>
+      <p class="hint" id="${id}-work-steps-hint">Up to ${MAX_STEPS}. Tick them off on the Work page.</p>
+    </div>`;
+}
+
 // One Work question as a fieldset, filled in from the saved work profile.
 // hours: the saved Work target, for "It varies"; prefix keeps ids unique ("onb" or "set").
-export function renderWorkQuestion(index, work, hours, prefix, { hideLegend = false } = {}) {
+// withSteps: a Steps box under the goal (the Work page only, onboarding stays short).
+export function renderWorkQuestion(index, work, hours, prefix, { hideLegend = false, withSteps = false } = {}) {
   const id = escapeHtml(prefix);
   const controls = [
     () => workChoices("radio", "kind", id, WORK_KINDS, WORK_KIND_LABELS, (v) => work.kind === v),
     () => workTextField(id, "role", "Role or main kind of work", "For example: Software developer, Nurse, Barista.", work.role),
     () => workSchedule(work, hours, id),
     () => workChoices("radio", "focus", id, WORK_FOCUS, WORK_FOCUS_LABELS, (v) => work.focus === v),
-    () => workTextField(id, "goal", "Work goal", "For example: Fix 3 bugs.", work.goal),
+    () => workTextField(id, "goal", "Work goal", "For example: Fix 3 bugs.", work.goal)
+      + (withSteps ? workSteps(id, work.goal_steps) : ""),
     () => workChoices("checkbox", "derailer", id, DERAILERS, DERAILER_LABELS, (v) => (work.derailers || []).includes(v)),
   ][index]();
 
@@ -1836,9 +1848,10 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     ? `<span class="trend" data-trend="${escapeHtml(area.trend)}">${TREND_WORDS[area.trend]}</span>`
     : "";
   const goals = area.details.goals || [];
+  const steps = area.details.steps;
   const lines = goals.length > 0
     ? renderStudyGoalList(goals)
-    : area.details.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("");
+    : area.details.lines.map((line, i) => `<p>${escapeHtml(line)}</p>${steps && steps.after === i ? renderWorkGoalSteps(steps) : ""}`).join("");
   const hasHistory = area.history && area.history.length > 0;
   const chartTab = (range, label, selected) => `<button type="button" class="segment" role="tab" id="chart-tab-${range}"
         aria-controls="chart-${range}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-tab="${range}"><span class="visually-hidden">Last </span>${label}</button>`;
@@ -1951,6 +1964,19 @@ export function renderStudyGoalList(goals) {
   return `<ul class="study-goal-list">${items}</ul>`;
 }
 
+// The Work page's goal steps as checkboxes, drawn right under the "Goal:" line.
+// steps: details.steps from the dashboard ({ after, text, items }).
+function renderWorkGoalSteps(steps) {
+  const items = steps.items.map((step, j) => `<li class="task${step.done ? " is-done" : ""}">
+        <label>
+          <input type="checkbox" id="work-step-${j}" data-work-step="${j}"${step.done ? " checked" : ""}>
+          <span class="task-text">${escapeHtml(step.text)}</span>
+        </label>
+      </li>`).join("");
+  return `<p class="study-goal-meta">${escapeHtml(steps.text)}</p>
+    <ul class="task-list study-step-list work-step-list" aria-label="Steps for your work goal">${items}</ul>`;
+}
+
 // The form that replaces a module's details when Edit is pressed.
 // hours: the saved Study or Work hours a week (not used for Sleep).
 // title: the panel's heading, drawn again above the form so the panel keeps its name.
@@ -1962,7 +1988,7 @@ export function renderModuleEdit(areaId, settings, hours, title = "", today = nu
   } else if (areaId === "study") {
     fields = `<div id="module-study">${renderStudyGoals(settings.study_goals, hours, "mod", today, true)}</div>`;
   } else {
-    fields = WORK_QUESTIONS.map((_, i) => renderWorkQuestion(i, settings.work, hours, "mod")).join("");
+    fields = WORK_QUESTIONS.map((_, i) => renderWorkQuestion(i, settings.work, hours, "mod", { withSteps: true })).join("");
   }
   const heading = title ? `<h2 id="module-details-title">${escapeHtml(title)}</h2>` : "";
   return `${heading}<form id="module-edit-form" data-area="${escapeHtml(areaId)}" novalidate>
