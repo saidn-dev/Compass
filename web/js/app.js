@@ -17,6 +17,7 @@ import {
 import { pageFromHash, hashFor } from "./route.js";
 import { parseDate } from "./dates.js";
 import { pomoCounts } from "./stats.js";
+import { dueStopReminder } from "./workstop.js";
 import {
   ADJUST_STEP, adjust,
   IDLE, roundSize, isStrict, startSession, pause, resume, reset, finishEarly, skipBreak, stopCycle, tick,
@@ -809,7 +810,10 @@ function readWorkAnswer(index, container) {
   if (days.length === 0) return { error: "Pick at least one day." };
   if (!start || !end) return { error: "Enter a start and end time." };
   if (start === end) return { error: "Start and end can't be the same." };
-  return { changes: { hours_vary: false, schedule: { days, start, end } } };
+  // The stop reminder switch is on the Work page's Edit form only; onboarding leaves it as it is.
+  const reminder = container.querySelector('input[name="work-reminder"]');
+  const switched = reminder ? { stop_reminder: reminder.checked } : {};
+  return { changes: { hours_vary: false, schedule: { days, start, end }, ...switched } };
 }
 
 // Settings with the answer merged into the work profile. With hours (It varies),
@@ -1671,6 +1675,8 @@ $("module-view").addEventListener("submit", async (event) => {
   event.preventDefault();
   const { next, error } = readModuleEdit(event.target);
   if (error) return showFormError("module-edit-error", error);
+  // Asked here, during the click on Save, since browsers only show the question after one.
+  if (modulePage === "work" && next.work.schedule && next.work.stop_reminder !== false) askForNotifications();
   try {
     settings = await api.putSettings(next);
     await loadModulePage(modulePage);
@@ -1734,10 +1740,10 @@ function askForNotifications() {
   }
 }
 
-function notify(title, body) {
+function notify(title, body, tag = "compass-timer") {
   try {
     if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(title, { body, tag: "compass-timer" });
+      new Notification(title, { body, tag });
     }
   } catch {
     // Some browsers only allow notifications from a service worker; the page shows the words anyway.
@@ -1934,8 +1940,23 @@ function eventWords(events) {
   return null;
 }
 
+// The Work stop-time reminder (rules in workstop.js). Shown reminders are kept by key, so a
+// reload or a second tab doesn't show one again.
+const STOP_REMINDER_KEY = "compass.work.stop-reminders";
+
+function checkStopReminder(now) {
+  if (!settings || !settings.modules.includes("work")) return;
+  const fired = Array.isArray(readStored(STOP_REMINDER_KEY)) ? readStored(STOP_REMINDER_KEY) : [];
+  const due = dueStopReminder(settings.work, settings.shields, new Date(now), fired);
+  if (!due) return;
+  store(STOP_REMINDER_KEY, [...fired, due.key].slice(-6));
+  notify(due.title, due.text, "compass-work-stop");
+  announce(due.text);
+}
+
 function onTick() {
   const now = Date.now();
+  checkStopReminder(now);
   const { state, events } = tick(timer, now);
   if (state !== timer) {
     timer = state;

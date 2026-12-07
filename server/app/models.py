@@ -299,6 +299,8 @@ class WorkProfile(BaseModel):
     goal: Name | None = None
     goal_steps: Annotated[list[StudyStep], Field(max_length=MAX_STEPS)] = []
     derailers: list[Literal[*DERAILERS]] = []
+    # A notification 15 minutes before the schedule's end time and one at it (needs a schedule).
+    stop_reminder: bool = True
 
     @field_validator("role", "goal", mode="before")
     @classmethod

@@ -111,7 +111,7 @@ Design: `docs/specs/2026-11-22-focus-page-design.md`. Sessions stay Study or Wor
 ### v2 stage 3: Reminders and other pages
 | Feature | Needs |
 |---|---|
-| Work stop-time reminder | Work profile, Session-end browser notification |
+| **Work stop-time reminder** (built 2026-12-06): a browser notification 15 minutes before the Work schedule's end time ("Work ends at 17:00, in 15 minutes. Time to wrap up.") and one at it ("Time to stop work"), on work days only, not on paused days; a night shift's end belongs to the day it started. Each comes once (kept in the browser), the end one up to 10 minutes late; a running Work timer keeps going. On by default, with "Remind me when work ends" under the schedule in the Work page's Edit form, saved as `work.stop_reminder`; only while Compass is open | Work profile, Session-end browser notification |
 | **Steps on the work goal** (built 2026-12-01): up to 10, typed one a line in the Work page's Edit form (onboarding stays short) and ticked under the "Goal:" line on the Work page with "2 of 4 steps done"; a tick is kept when the step's text is unchanged, and clearing the goal clears its steps. Saved as `work.goal_steps`; no schema bump | Work profile |
 | Sleep wind-down countdown using tonight's bedtime | Bedtime guidance, Session-end browser notification |
 

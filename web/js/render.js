@@ -642,7 +642,7 @@ function workTextField(id, name, label, hint, value) {
     </div>`;
 }
 
-function workSchedule(work, hours, id) {
+function workSchedule(work, hours, id, withReminder) {
   const schedule = work.schedule;
   const days = schedule ? schedule.days : [];
   const start = schedule ? schedule.start : "";
@@ -663,6 +663,11 @@ function workSchedule(work, hours, id) {
         <input id="${id}-work-end" name="work-end" ${TIME_BOX} value="${escapeHtml(end)}">
       </div>
       <output class="work-week">${escapeHtml(weekHoursText(days.length, start, end))}</output>
+      ${withReminder ? `<div class="work-option work-reminder">
+        <input type="checkbox" id="${id}-work-reminder" name="work-reminder" aria-describedby="${id}-work-reminder-hint"${work.stop_reminder === false ? "" : " checked"}>
+        <label for="${id}-work-reminder">Remind me when work ends</label>
+        <p class="hint" id="${id}-work-reminder-hint">15 minutes before and at the end time, while Compass is open.</p>
+      </div>` : ""}
     </div>
     <div class="work-option">
       <input type="checkbox" id="${id}-work-varies" name="work-varies"${varies ? " checked" : ""}>
@@ -691,13 +696,14 @@ function workSteps(id, steps) {
 
 // One Work question as a fieldset, filled in from the saved work profile.
 // hours: the saved Work target, for "It varies"; prefix keeps ids unique ("onb" or "set").
-// withSteps: a Steps box under the goal (the Work page only, onboarding stays short).
+// withSteps: a Steps box under the goal and the stop reminder switch under the schedule
+// (the Work page only, onboarding stays short).
 export function renderWorkQuestion(index, work, hours, prefix, { hideLegend = false, withSteps = false } = {}) {
   const id = escapeHtml(prefix);
   const controls = [
     () => workChoices("radio", "kind", id, WORK_KINDS, WORK_KIND_LABELS, (v) => work.kind === v),
     () => workTextField(id, "role", "Role or main kind of work", "For example: Software developer, Nurse, Barista.", work.role),
-    () => workSchedule(work, hours, id),
+    () => workSchedule(work, hours, id, withSteps),
     () => workChoices("radio", "focus", id, WORK_FOCUS, WORK_FOCUS_LABELS, (v) => work.focus === v),
     () => workTextField(id, "goal", "Work goal", "For example: Fix 3 bugs.", work.goal)
       + (withSteps ? workSteps(id, work.goal_steps) : ""),

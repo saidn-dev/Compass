@@ -923,6 +923,17 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   cursor: pointer;
 }
 
+.work-reminder {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+
+.work-reminder .hint {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 28px;
+}
+
 .work-schedule,
 .work-varies-panel {
   display: flex;
