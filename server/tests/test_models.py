@@ -220,6 +220,7 @@ def test_work_profile_defaults_are_empty():
     assert WorkProfile().model_dump() == {
         "kind": None, "role": None, "schedule": None, "hours_vary": False,
         "focus": None, "goal": None, "goal_steps": [], "derailers": [],
+        "stop_reminder": True,
     }
 
 

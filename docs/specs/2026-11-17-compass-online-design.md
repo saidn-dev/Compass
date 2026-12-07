@@ -1,6 +1,18 @@
 # Compass online: design
 
-> **On hold since 2026-11-19:** the GitHub Student Pack (the route to Azure for Students) isn't available yet. The focus timer went first instead, laptop-only; see `2026-11-19-focus-sessions-design.md`.
+> **On hold 2026-11-19 to 2026-12-02:** the GitHub Student Pack (the route to Azure for Students) didn't arrive. The focus timer went first instead, laptop-only; see `2026-11-19-focus-sessions-design.md`.
+
+## Changed 2026-12-02 (read this first; it overrides the sections below)
+- **Money.** A few dollars a month is now fine, paid with an Airtel Global Money Mastercard. "$0, no card" and "Must never happen: a charge or a card on file" become "no charge beyond the VPS".
+- **Hosting.** An OVHcloud VPS-1 near London (about €3.81 a month before tax, 4 GB RAM), shared with the user's other sites and apps, replaces the Azure VM. The server's setup lives in the private `Personal-Projects/server` repo; its design is `server/docs/specs/2026-12-02-vps-design.md`. Caddy, systemd, uvicorn on `127.0.0.1:8765`, the firewall and the update script all stay as below.
+- **Address.** `compass.<server-ip-with-dashes>.sslip.io` until a domain is bought, in place of the Azure DNS name.
+- **Login reuses `server/app/lan.py`** (the home Wi-Fi passcode, built 2026-11-25). That replaces the new scrypt + SQLite-sessions design below: same scrypt hash, signed cookie, and lockout after 5 wrong tries, and setting a new passcode is the "sign out everywhere". Sessions last LAN's 90 days, not 30. Server mode needs three changes to it:
+  1. **No loopback pass.** Behind Caddy every request comes from 127.0.0.1, so in server mode `LanAuthMiddleware` must not let loopback through. Every client signs in.
+  2. **Real client address for the lockout.** Read `X-Forwarded-For` only when the request comes from loopback (Caddy). Otherwise one attacker's wrong tries would pause everyone, the user included.
+  3. **Secure cookie.** Add `secure=True` to the cookie in server mode.
+  The host check accepts the configured public host in place of `127.0.0.1`, as planned.
+- **Backups.** OVH's included daily server backup and a laptop pull of the nightly copies (`server/pull-backups.sh`) are added to the nightly timer and Export.
+- **User must do.** Steps 0-1 below are replaced by the server spec's "User must do". Steps 2-3 stay.
 
 2026-11-17. Project 1 of 4 replacing TickTick: (1) online, (2) task list, (3) focus timer, (4) phone app.
 
