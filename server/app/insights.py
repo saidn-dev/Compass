@@ -98,6 +98,43 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
     ]
 
 
+MAX_SLEEP_PATTERNS = 3
+
+
+def sleep_patterns(days: list[dict], today: str) -> list[dict]:
+    """"After days tagged Caffeine late you slept 6.2 h, against 7.4 h after other days."
+
+    Sleep is logged on the day you wake up, so a tag on one day is matched with the night
+    that follows it (the next day's sleep). Compares hours and the 1-5 rating over the last
+    4 weeks, with the same gates as find_patterns. At most 3, the biggest difference first.
+    """
+    by_date = {d["date"]: d for d in days}
+    pairs = []  # the day's tags with the next night's sleep
+    for key in last_n_dates(today, PATTERN_DAYS + 1)[:-1]:
+        after = by_date.get((date.fromisoformat(key) + timedelta(days=1)).isoformat(), {})
+        pairs.append({"tags": by_date.get(key, {}).get("tags", []),
+                      "sleep_hours": after.get("sleep_hours"), "sleep_quality": after.get("sleep_quality")})
+
+    found = []
+    for tag, label in TAGS.items():
+        def tagged(d, tag=tag):
+            return tag in d["tags"]
+
+        for field, words in (("sleep_hours", "you slept {a} h, against {b} h"),
+                             ("sleep_quality", "you rated your sleep {a} of 5, against {b}")):
+            result = _compare(pairs, tagged, field)
+            if result:
+                a, b, n_a, n_b = result
+                text = f"After days tagged {label} {words.format(a=_fmt(a), b=_fmt(b))} after other days."
+                found.append((abs(a - b) / max(a, b), text, n_a, n_b))
+
+    found.sort(key=lambda p: -p[0])
+    return [
+        {"text": text, "detail": f"{n_a} nights against {n_b}, from the last 4 weeks."}
+        for _, text, n_a, n_b in found[:MAX_SLEEP_PATTERNS]
+    ]
+
+
 # --- streaks ---
 
 def _days(n: int) -> str:
@@ -347,8 +384,8 @@ def carry_over(by_date: dict[str, dict], today: str) -> list[dict]:
     return [t for t in carried if t["text"] not in planned]
 
 
-def bedtime_guidance(settings: Settings, window: list[dict]) -> str | None:
-    """Tonight's bedtime for someone with a sleep schedule.
+def tonight_bedtime(settings: Settings, window: list[dict]) -> tuple[str, int, int] | None:
+    """Tonight's bedtime for someone with a sleep schedule: (time, minutes short, nights).
 
     The planned bedtime, moved earlier (by 15 minutes at a time, an hour at most) when the
     last 3 logged nights fell short of the sleep target by half an hour or more.
@@ -362,8 +399,18 @@ def bedtime_guidance(settings: Settings, window: list[dict]) -> str | None:
         short = (target_for(settings, "sleep").target - _mean(nights)) * 60
         if short >= GUIDANCE_MIN_MINUTES:
             earlier = min(GUIDANCE_MAX_MINUTES, round(short / 15) * 15)
-            bedtime = time_minus_hours(schedule.bedtime, earlier / 60)
-            count = f"{len(nights)} night{'' if len(nights) == 1 else 's'}"
-            return (f"Tonight: aim to be in bed by {bedtime}. "
-                    f"You're about {round(short / 15) * 15} minutes a night short over your last {count}.")
-    return f"Tonight: aim to be in bed by {schedule.bedtime}."
+            return time_minus_hours(schedule.bedtime, earlier / 60), round(short / 15) * 15, len(nights)
+    return schedule.bedtime, 0, len(nights)
+
+
+def bedtime_guidance(settings: Settings, window: list[dict]) -> str | None:
+    """"Tonight: aim to be in bed by 22:15." and, when it moved, why (tonight_bedtime)."""
+    tonight = tonight_bedtime(settings, window)
+    if tonight is None:
+        return None
+    bedtime, short, nights = tonight
+    if short:
+        count = f"{nights} night{'' if nights == 1 else 's'}"
+        return (f"Tonight: aim to be in bed by {bedtime}. "
+                f"You're about {short} minutes a night short over your last {count}.")
+    return f"Tonight: aim to be in bed by {bedtime}."

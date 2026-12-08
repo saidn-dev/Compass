@@ -103,7 +103,7 @@ def test_note_keeps_html_as_plain_text():
 def test_unknown_keys_dropped_and_shape_complete():
     day = normalize_day({"evil": 1, "date": "1999-01-01"}, DATE)
     assert set(day) == {"date", "habits", "tasks", "note", "bedtime", "wake_time", "tags", "mood", "rest",
-                        "sessions", *NUMERIC_FIELDS}
+                        "sessions", "sleep_quality", "wake_feeling", "fell_asleep_min", *NUMERIC_FIELDS}
     assert day["date"] == DATE
 
 
@@ -375,3 +375,30 @@ def test_study_goal_steps_rejected(steps):
     from app.models import StudyGoal
     with pytest.raises(ValidationError):
         StudyGoal(name="Exam", steps=steps)
+
+
+# --- The Sleep log's morning answers ---
+
+@pytest.mark.parametrize("value, expected", [("4", 4), (4, 4), (5, 5), ("1", 1)])
+def test_sleep_quality_keeps_whole_numbers_1_to_5(value, expected):
+    assert normalize_day({"sleep_quality": value}, "2026-11-24")["sleep_quality"] == expected
+
+
+@pytest.mark.parametrize("junk", [None, "", "0", "6", "3.5", "great", True, [], {}], ids=repr)
+def test_sleep_quality_junk_is_a_gap(junk):
+    assert normalize_day({"sleep_quality": junk}, "2026-11-24")["sleep_quality"] is None
+
+
+@pytest.mark.parametrize("value, expected", [("3", 3), (1, 1), ("4", None), ("0", None), ("x", None), (True, None)])
+def test_wake_feeling_is_1_to_3(value, expected):
+    assert normalize_day({"wake_feeling": value}, "2026-11-24")["wake_feeling"] == expected
+
+
+@pytest.mark.parametrize("value, expected", [("20", 20), (0, 0), ("181", None), ("-5", None), ("12.5", None), ("", None)])
+def test_fell_asleep_minutes_are_whole_and_0_to_180(value, expected):
+    assert normalize_day({"fell_asleep_min": value}, "2026-11-24")["fell_asleep_min"] == expected
+
+
+def test_morning_answers_are_on_every_day():
+    day = normalize_day({}, "2026-11-24")
+    assert day["sleep_quality"] is None and day["wake_feeling"] is None and day["fell_asleep_min"] is None

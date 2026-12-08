@@ -30,12 +30,12 @@ def test_sleep_goal():
 
 def test_sleep_schedule_without_enough_bedtimes():
     d = module_details("sleep", with_schedule(), nights("22:00", "23:30", "23:45"), TODAY)
-    assert d == {"title": "Your schedule", "lines": ["In bed 22:30 · Up 06:00"]}
+    assert d == {"title": "Your schedule", "lines": ["In bed 22:30 · Up 06:00", "Last coffee by 14:30 to protect a 22:30 bedtime."]}
 
 
 def test_sleep_schedule_leaves_late_nights_to_the_bedtime_ring():
     d = module_details("sleep", with_schedule(), nights("22:00", "22:15", "23:30", "23:45", "00:30"), TODAY)
-    assert d["lines"] == ["In bed 22:30 · Up 06:00"]
+    assert d["lines"] == ["In bed 22:30 · Up 06:00", "Last coffee by 14:30 to protect a 22:30 bedtime."]
 
 
 def test_study_goals_in_saved_order():
@@ -160,7 +160,7 @@ def test_sleep_contributors_average_and_bedtime():
     window = [{"sleep_hours": h, "bedtime": b} for h, b in [
         (7.5, "22:00"), (7.5, "22:15"), (7.5, "23:30"), (7.5, "23:45"), (None, None), (None, None), (None, None)]]
     got = module_contributors("sleep", with_schedule(), window)
-    assert [c["label"] for c in got] == ["Hours", "Bedtime", "Logging"]
+    assert [c["label"] for c in got] == ["Hours", "Bedtime", "Quality", "Logging"]
     assert got[0]["text"] == "7.5 of 7.5 h a night on average"
     # Bedtime has its own words: 2 late nights is Ok.
     assert got[1] == {"label": "Bedtime", "text": "2 of 4 nights on time", "score": 85, "level": "Ok"}
@@ -200,8 +200,8 @@ def test_no_top_reason_when_everything_is_at_the_top():
 def test_sleep_goal_has_no_bedtime_contributor():
     s = Settings(modules=["sleep"])
     got = module_contributors("sleep", s, days("sleep_hours", [8] * 7))
-    assert [c["label"] for c in got] == ["Hours", "Logging"]
-    assert got[1] == {"label": "Logging", "text": "7 of 7 days", "score": 100, "level": "Optimal"}
+    assert [c["label"] for c in got] == ["Hours", "Quality", "Logging"]
+    assert got[2] == {"label": "Logging", "text": "7 of 7 days", "score": 100, "level": "Optimal"}
 
 
 def test_sleep_schedule_with_no_bedtimes_logged():
@@ -225,3 +225,12 @@ def test_late_bedtime_is_still_a_reason():
         {"label": "Bedtime", "text": "3 of 7 nights on time", "score": 50, "level": "Late"},
     ]
     assert top_reason(rows) == "Mostly bedtime: 3 of 7 nights on time"
+
+
+def test_sleep_quality_pill_averages_the_rated_mornings():
+    window = [{"sleep_hours": 7.5, "sleep_quality": q} for q in (4, 5, None, 3)]
+    got = module_contributors("sleep", with_schedule(), window)
+    assert got[2]["label"] == "Quality"
+    assert got[2]["text"] == "4 of 5 on average" and got[2]["score"] == 80
+    unrated = module_contributors("sleep", with_schedule(), [{"sleep_hours": 7.5}])
+    assert unrated[2] == {"label": "Quality", "text": "Not rated", "score": None, "level": "No data"}

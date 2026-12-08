@@ -10,6 +10,7 @@ from app.models import Settings
 from app.progress import goal_pace
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import LATE_GRACE_MINUTES, minutes_late
+from app.sleep_depth import caffeine_cutoff, morning_lines, quality_average
 from app.focus import duration_text
 from app.study import days_left, goal_sessions, when_text
 from app.work import week_hours, work_tip
@@ -20,11 +21,15 @@ DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 def _sleep(settings: Settings, window: list[dict]) -> dict:
     schedule = settings.sleep_schedule
+    # The week's morning answers (time to fall asleep, waking refreshed) follow the plan.
+    mornings = morning_lines(window)
     if schedule is None:
         hours = target_for(settings, "sleep").target
-        return {"title": "Your goal", "lines": [f"{_fmt(hours)} h a night"]}
-    # Late nights are the Bedtime ring's job; the schedule only says the plan.
-    return {"title": "Your schedule", "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}"]}
+        return {"title": "Your goal", "lines": [f"{_fmt(hours)} h a night", *mornings]}
+    # Late nights are the Bedtime ring's job; the schedule says the plan and the coffee cutoff.
+    return {"title": "Your schedule",
+            "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}", caffeine_cutoff(schedule.bedtime),
+                      *mornings]}
 
 
 def _sessions_text(minutes: int, count: int, hours: float | None) -> str:
@@ -160,6 +165,11 @@ def module_contributors(area_id: str, settings: Settings, window: list[dict]) ->
                          "level": BEDTIME_WORDS[score]})
         else:
             rows.append(_contributor("Bedtime", "No bedtimes logged", None, "limit"))
+    if area_id == "sleep":
+        # The morning rating, 1-5: 4.0 of 5 scores 80. Unrated mornings count for nothing.
+        quality = quality_average(window)
+        rows.append(_contributor("Quality", "Not rated", None) if quality is None
+                    else _contributor("Quality", f"{_fmt(quality)} of 5 on average", area_score(quality, 5, "up")))
 
     # A rest day with nothing logged isn't a missed day (for weekly totals).
     excused = sum(d.get("rest") is True and d.get(area.field) is None for d in window) if area.aggregate == "sum" else 0

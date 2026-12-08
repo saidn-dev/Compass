@@ -18,6 +18,7 @@ import { pageFromHash, hashFor } from "./route.js";
 import { parseDate } from "./dates.js";
 import { pomoCounts } from "./stats.js";
 import { dueStopReminder } from "./workstop.js";
+import { dueWindDown, windDownLeft, wentToBedKey } from "./winddown.js";
 import {
   ADJUST_STEP, adjust,
   IDLE, roundSize, isStrict, startSession, pause, resume, reset, finishEarly, skipBreak, stopCycle, tick,
@@ -186,7 +187,7 @@ window.addEventListener("hashchange", () => safely(() => showPage()));
 // Loads one module's page and draws it.
 async function loadModulePage(id) {
   // The focus log feeds the task popover's Recent tab and pomo counts on Study and Work.
-  const [dashboard, todayData, focus] = await Promise.all([api.getDashboard(today), api.getDay(today),
+  const [dashboard, todayData, focus] = await Promise.all([getDashboard(), api.getDay(today),
     FOCUS_MODULE_IDS.includes(id) ? api.getFocus(today) : null]);
   day = todayData;
   if (focus) focusData = focus;
@@ -668,7 +669,9 @@ function readSleepChoice(form) {
     const bedtime = value(`${prefix}-bed`);
     const wakeTime = value(`${prefix}-wake`);
     if (!bedtime || !wakeTime || bedtime === wakeTime) return failed("Fill in both times, and make them different.");
-    return { schedule: { bedtime, wake_time: wakeTime }, hours: null, error: "" };
+    // The wind-down switch is on the Sleep page's Edit form only; elsewhere it stays on.
+    const windDown = form.querySelector('input[name="sleep-wind-down"]');
+    return { schedule: { bedtime, wake_time: wakeTime, wind_down: windDown ? windDown.checked : true }, hours: null, error: "" };
   }
 
   const hours = Number(value(`${prefix}-hours`));
@@ -886,6 +889,25 @@ document.addEventListener("click", (event) => {
   if (button.hidden) button.parentElement.querySelector("[data-nudge]").focus();
 });
 
+// The Sleep log's morning answers: 5 / 15 / 30 / 60 fill the minutes box, and Clear takes a
+// picked answer away. Nothing is saved until Save.
+document.addEventListener("click", (event) => {
+  const fill = event.target.closest("[data-fill-minutes]");
+  if (fill) {
+    const box = document.getElementById(fill.getAttribute("aria-controls"));
+    box.value = fill.dataset.fillMinutes;
+    box.removeAttribute("aria-invalid");
+    return;
+  }
+  const clear = event.target.closest("[data-clear-choice]");
+  if (clear) {
+    const fieldset = clear.closest("fieldset");
+    for (const radio of fieldset.querySelectorAll(`input[name="${clear.dataset.clearChoice}"]`)) radio.checked = false;
+    fieldset.querySelector("input").focus();
+    clear.remove();
+  }
+});
+
 // Day buttons toggle on click.
 document.addEventListener("click", (event) => {
   const toggle = event.target.closest(".day-toggle");
@@ -918,8 +940,16 @@ document.addEventListener("change", (event) => {
 
 // --- Dashboard ---
 
+// Today's dashboard; tonight's bedtime in it is kept for the wind-down reminder.
+async function getDashboard() {
+  const dashboard = await api.getDashboard(today);
+  const sleep = dashboard.areas.find((a) => a.id === "sleep");
+  if (sleep && sleep.tonight_bedtime) store(TONIGHT_KEY, { date: today, time: sleep.tonight_bedtime });
+  return dashboard;
+}
+
 async function loadDashboard() {
-  const [dashboard, todayData] = await Promise.all([api.getDashboard(today), api.getDay(today)]);
+  const [dashboard, todayData] = await Promise.all([getDashboard(), api.getDay(today)]);
   day = todayData;
   drawDashboard(dashboard);
 }
@@ -949,7 +979,7 @@ function drawDashboard(dashboard) {
 async function saveToday(changes) {
   day = { ...day, ...changes };
   day = await api.putDay(today, day);
-  drawDashboard(await api.getDashboard(today));
+  drawDashboard(await getDashboard());
 }
 
 // --- Module pages ---
@@ -1037,6 +1067,8 @@ async function tapStamp(button) {
       await morphStamps(row, stampState(steps.slice(0, -1)), async () => {
         await putSleepTime(step.date, step.field, step.before);
         store(STAMPS_KEY, steps.slice(0, -1));
+        // Not in bed after all: tonight's wind-down reminders can come again.
+        if (step.field === "bedtime") store(WIND_DOWN_KEY, windDownFired().filter((k) => k !== wentToBedKey(new Date(step.at))));
         return step.before ? `Put back ${step.before}.` : `Took back ${step.time}.`;
       });
       return;
@@ -1047,6 +1079,8 @@ async function tapStamp(button) {
       const before = await putSleepTime(stamp.date, stamp.field, stamp.time);
       store(STAMPS_KEY, [...steps, { date: stamp.date, field, time: stamp.time, before, at: now }]);
       if (field === "wake_time") return `Up at ${stamp.time}. Saved.`;
+      // In bed: no wind-down reminders tonight.
+      store(WIND_DOWN_KEY, [...windDownFired(), wentToBedKey(new Date(now))].slice(-6));
       return stamp.tomorrow
         ? `In bed at ${stamp.time}. Saved for tomorrow's log. Sleep well.`
         : `In bed at ${stamp.time}. Saved. Sleep well.`;
@@ -1065,15 +1099,25 @@ $("module-view").addEventListener("submit", (event) => {
   for (const input of event.target.querySelectorAll('input[type="number"]')) {
     input.removeAttribute("aria-invalid");
     const value = Number(input.value);
-    if (input.validity.badInput || (input.value !== "" && !(value >= 0 && value <= 24))) {
+    const minutes = "minutes" in input.dataset;
+    const ok = minutes ? Number.isInteger(value) && value >= 0 && value <= 180 : value >= 0 && value <= 24;
+    if (input.validity.badInput || (input.value !== "" && !ok)) {
       input.setAttribute("aria-invalid", "true");
-      $("module-log-status").textContent = "Enter hours from 0 to 24, like 1.5.";
+      $("module-log-status").textContent = minutes
+        ? "Enter whole minutes from 0 to 180, like 20."
+        : "Enter hours from 0 to 24, like 1.5.";
       input.focus();
       return;
     }
   }
   safely(async () => {
-    const changes = readLogInputs(event.target.querySelectorAll("input"));
+    const changes = readLogInputs(event.target.querySelectorAll('input:not([type="radio"]):not([type="checkbox"])'));
+    // The morning answers: a picked radio, or a gap when none is picked.
+    for (const name of ["sleep_quality", "wake_feeling"]) {
+      const group = event.target.querySelectorAll(`input[name="${name}"]`);
+      const picked = event.target.querySelector(`input[name="${name}"]:checked`);
+      if (group.length > 0) changes[name] = picked ? Number(picked.value) : null;
+    }
     if (event.target.dataset.area === "sleep") Object.assign(changes, sleepLogRule());
     if (event.target.dataset.area === "sleep") store(STAMPS_KEY, []); // typed times replace the stamps
     day = await api.putDay(today, { ...day, ...changes });
@@ -1677,6 +1721,7 @@ $("module-view").addEventListener("submit", async (event) => {
   if (error) return showFormError("module-edit-error", error);
   // Asked here, during the click on Save, since browsers only show the question after one.
   if (modulePage === "work" && next.work.schedule && next.work.stop_reminder !== false) askForNotifications();
+  if (modulePage === "sleep" && next.sleep_schedule && next.sleep_schedule.wind_down) askForNotifications();
   try {
     settings = await api.putSettings(next);
     await loadModulePage(modulePage);
@@ -1806,7 +1851,7 @@ function setTimer(next, moveFocus = false, how = null) {
 async function refreshAfterSessions() {
   if (modulePage) {
     const id = modulePage;
-    const [dashboard, todayData, focus] = await Promise.all([api.getDashboard(today), api.getDay(today),
+    const [dashboard, todayData, focus] = await Promise.all([getDashboard(), api.getDay(today),
       FOCUS_MODULE_IDS.includes(id) ? api.getFocus(today) : null]);
     if (modulePage !== id) return;
     day = todayData;
@@ -1860,7 +1905,7 @@ async function refreshAfterSessions() {
       if (target) target.focus();
     }
   } else if (!$("dashboard-view").hidden) {
-    drawDashboard(await api.getDashboard(today));
+    drawDashboard(await getDashboard());
   }
   updateClock(Date.now());
 }
@@ -1954,9 +1999,46 @@ function checkStopReminder(now) {
   announce(due.text);
 }
 
+// The sleep wind-down (rules in winddown.js): the header countdown and two reminders.
+// Tonight's bedtime is the dashboard's (moved earlier after short nights), kept from the
+// evening it was loaded on, or the schedule's when no dashboard has loaded today.
+const TONIGHT_KEY = "compass.sleep.tonight";
+const WIND_DOWN_KEY = "compass.sleep.wind-down";
+
+function tonightBedtime(now) {
+  const schedule = settings && settings.modules.includes("sleep") && settings.sleep_schedule;
+  if (!schedule) return null;
+  const kept = readStored(TONIGHT_KEY);
+  const evening = wentToBedKey(new Date(now)).split(":")[0];
+  return kept && (kept.date === evening || kept.date === today) ? kept.time : schedule.bedtime;
+}
+
+function windDownFired() {
+  const fired = readStored(WIND_DOWN_KEY);
+  return Array.isArray(fired) ? fired : [];
+}
+
+function checkWindDown(now) {
+  const bedtime = tonightBedtime(now);
+  const schedule = settings && settings.sleep_schedule;
+  const fired = windDownFired();
+  const on = bedtime && schedule.wind_down !== false;
+  const left = on && !fired.includes(wentToBedKey(new Date(now))) ? windDownLeft(bedtime, new Date(now)) : null;
+  const pill = $("wind-down");
+  pill.hidden = left === null;
+  if (left !== null) pill.textContent = `Wind down · bed in ${left} min`;
+
+  const due = on && dueWindDown(schedule, bedtime, new Date(now), fired);
+  if (!due) return;
+  store(WIND_DOWN_KEY, [...fired, due.key].slice(-6));
+  notify(due.title, due.text, "compass-wind-down");
+  announce(due.text);
+}
+
 function onTick() {
   const now = Date.now();
   checkStopReminder(now);
+  checkWindDown(now);
   const { state, events } = tick(timer, now);
   if (state !== timer) {
     timer = state;
@@ -2517,7 +2599,7 @@ $("habit-grid").addEventListener("click", (event) => {
     // An earlier day in the grid: load it, flip the habit, save it back.
     const other = await api.getDay(date);
     await api.putDay(date, { ...other, habits: { ...other.habits, [habit]: !other.habits[habit] } });
-    drawDashboard(await api.getDashboard(today));
+    drawDashboard(await getDashboard());
   });
 });
 

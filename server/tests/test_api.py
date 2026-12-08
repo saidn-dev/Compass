@@ -95,7 +95,7 @@ def test_put_settings_with_schedule_round_trips(client):
     s["sleep_schedule"] = {"bedtime": "22:30", "wake_time": "06:30"}
     assert client.put("/api/settings", json=s, headers=HOST).status_code == 200
     saved = client.get("/api/settings", headers=HOST).json()
-    assert saved["sleep_schedule"] == {"bedtime": "22:30", "wake_time": "06:30"}
+    assert saved["sleep_schedule"] == {"bedtime": "22:30", "wake_time": "06:30", "wind_down": True}
     assert next(t for t in saved["targets"] if t["area_id"] == "sleep")["target"] == 8
 
 
@@ -613,7 +613,7 @@ def test_dashboard_scores(client):
     assert area(d, "sleep")["usual"] is None
     assert area(d, "work")["score"] == 100
     assert area(d, "study")["score"] is None and area(d, "study")["score_label"] == "No data"
-    assert [c["label"] for c in area(d, "sleep")["contributors"]] == ["Hours", "Logging"]
+    assert [c["label"] for c in area(d, "sleep")["contributors"]] == ["Hours", "Quality", "Logging"]
     # The overall score is the average of the modules that have one: (80 + 100) / 2.
     assert d["score"] == {"value": 90, "label": "Optimal", "headline": "Right on course",
                           "reason": "Mostly Sleep: 6 of 7.5 h a night on average"}
@@ -686,10 +686,33 @@ def test_dashboard_sleep_guidance(client):
     client.put("/api/settings", json=s, headers=JSON)
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
     assert "guidance" not in area(d, "sleep")  # the plain plan repeats the schedule line
+    assert area(d, "sleep")["tonight_bedtime"] == "22:30"
     for day in ("2026-11-10", "2026-11-11", "2026-11-12"):
         client.put(f"/api/days/{day}", json={"bedtime": "00:30", "wake_time": "06:30"}, headers=JSON)
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
     assert area(d, "sleep")["guidance"].startswith("Tonight: aim to be in bed by 21:30.")
+    assert area(d, "sleep")["tonight_bedtime"] == "21:30"
+
+
+def test_dashboard_sleep_depth(client):
+    onboard(client, ("sleep",))
+    s = client.get("/api/settings", headers=HOST).json()
+    s["sleep_schedule"] = {"bedtime": "22:30", "wake_time": "06:30"}  # an 8 h target
+    client.put("/api/settings", json=s, headers=JSON)
+    # Today's log is last night's sleep, so it counts towards the debt.
+    for day, bed in (("2026-11-10", "22:30"), ("2026-11-11", "23:30"), ("2026-11-12", "00:30")):
+        client.put(f"/api/days/{day}", json={"bedtime": bed, "wake_time": "06:30", "sleep_quality": 4,
+                                             "wake_feeling": 3, "fell_asleep_min": 20}, headers=JSON)
+    sleep = area(client.get("/api/dashboard?date=2026-11-12", headers=HOST).json(), "sleep")
+    assert sleep["debt"] == {"minutes": 180, "nights": 3, "text": "3 h behind your target over 3 nights."}
+    assert len(sleep["nights"]) == 14 and sleep["nights"][-1]["date"] == "2026-11-12"
+    assert [n["bedtime"] for n in sleep["nights"][-3:]] == ["22:30", "23:30", "00:30"]
+    assert sleep["nights"][0] == {"date": "2026-10-30", "bedtime": None, "wake_time": None}
+    assert sleep["rhythm"] == {"drift": "2 h", "jetlag": None}
+    assert sleep["sleep_patterns"] == []
+    assert "Usually about 20 min to fall asleep." in sleep["details"]["lines"]
+    assert "Woke up refreshed on 3 of 3 mornings." in sleep["details"]["lines"]
+    assert [c["label"] for c in sleep["contributors"]] == ["Hours", "Bedtime", "Quality", "Logging"]
 
 
 def test_insights_endpoint(client):

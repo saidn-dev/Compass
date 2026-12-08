@@ -4,7 +4,7 @@ import pytest
 
 from app.insights import (
     active_shield, bedtime_guidance, build_history, build_insights, build_review, carry_over, find_patterns,
-    find_streaks,
+    find_streaks, sleep_patterns,
 )
 from app.models import Habit, Settings, Shield, SleepSchedule, Target, normalize_day
 
@@ -271,3 +271,36 @@ def test_bedtime_guidance_needs_a_schedule():
 def test_build_insights_has_every_part():
     got = build_insights([], settings("sleep"), TODAY)
     assert set(got) == {"date", "review", "patterns", "streaks", "shield", "focus_report"}
+
+
+# --- what moves your sleep: a day's tags against the night after it ---
+
+def test_sleep_pattern_hours_for_a_tag_uses_the_next_night():
+    # Caffeine on days 6, 5, 4 back; the nights after them are logged on days 5, 4, 3 back.
+    d = days({6: {"tags": ["caffeine"]}, 5: {"tags": ["caffeine"], "sleep_hours": 6.0},
+              4: {"tags": ["caffeine"], "sleep_hours": 6.2}, 3: {"sleep_hours": 6.4},
+              2: {"sleep_hours": 7.4}, 1: {"sleep_hours": 7.6}, 0: {"sleep_hours": 7.5}})
+    found = sleep_patterns(d, TODAY)
+    assert found[0]["text"] == "After days tagged Caffeine late you slept 6.2 h, against 7.5 h after other days."
+    assert found[0]["detail"] == "3 nights against 3, from the last 4 weeks."
+
+
+def test_sleep_pattern_same_day_sleep_is_not_matched():
+    # The tagged days' own sleep (the night before them) is short; the nights after are not.
+    d = days({5: {"tags": ["caffeine"], "sleep_hours": 6.0}, 4: {"tags": ["caffeine"], "sleep_hours": 6.0},
+              3: {"tags": ["caffeine"], "sleep_hours": 6.0}, 2: {"sleep_hours": 7.5},
+              1: {"sleep_hours": 7.5}, 0: {"sleep_hours": 7.5}})
+    assert not any("slept 6 h" in p["text"] for p in sleep_patterns(d, TODAY))
+
+
+def test_sleep_pattern_quality_for_a_tag():
+    d = days({6: {"tags": ["screens"]}, 5: {"tags": ["screens"], "sleep_quality": 3},
+              4: {"tags": ["screens"], "sleep_quality": 3}, 3: {"sleep_quality": 3},
+              2: {"sleep_quality": 4}, 1: {"sleep_quality": 4}, 0: {"sleep_quality": 4}})
+    texts = [p["text"] for p in sleep_patterns(d, TODAY)]
+    assert "After days tagged Screens late you rated your sleep 3 of 5, against 4 after other days." in texts
+
+
+def test_sleep_patterns_need_three_nights_each_side():
+    d = days({2: {"tags": ["caffeine"]}, 1: {"sleep_hours": 6.0}, 0: {"sleep_hours": 7.5}})
+    assert sleep_patterns(d, TODAY) == []

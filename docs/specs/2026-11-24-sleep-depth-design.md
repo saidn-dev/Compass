@@ -30,11 +30,16 @@ code is written until the plan is approved and implemented separately.
 - Add **rhythm**: bedtime drift and weekend-vs-weekday drift (social jetlag), a
   caffeine cutoff, and a **Nights** chart that draws each night as a bed→wake band
   instead of only hour bars.
+- Add two typed-in morning answers, from Sleep Cycle (added 2026-12-07): a **wake-up
+  feeling** (Groggy / Okay / Refreshed: how you feel now, not how you slept, so it sits
+  beside the quality rating and apart from the check-in's day mood) and **time to fall
+  asleep** in minutes. Hours stay time in bed; the minutes are a readout, not subtracted.
 
 ## Non-goals
 
 - No smart alarm, sleep stages, snoring/sound recording, heart rate, or sleep-score
-  number. All need a microphone or wearable Compass will never have.
+  number. All need a microphone or sensors only a native phone app could use; they wait
+  for that app (FEATURES.md, Later).
 - No energy schedule, "melatonin window", or circadian prediction. Those need a
   phone-use model; any time shown here would be invented.
 - No invented "sleep need" from a model. The target the user set (or the schedule they
@@ -161,6 +166,23 @@ code is written until the plan is approved and implemented separately.
 - The threshold for "debt is high enough to mention in the brief".
 - Test lists: pure-function tests for debt, quality validation, rhythm stats and the new
   pattern outcomes; render tests for the Nights chart and the quality input.
+
+## As built (2026-12-07)
+
+Built from the plan, with these changes (the plan is removed; FEATURES.md "v2 stage 2d"
+lists what shipped):
+
+- **Tags meet the next night.** Sleep is logged on the day you wake, so a tag on Monday
+  is compared with the sleep logged on Tuesday. The plan compared same-day values.
+- **Debt nets long nights against short ones**, never below zero, over the last 14
+  nights including today's log (last night). Counting only short nights read "4 h behind"
+  in a week averaging above target.
+- **No debt in tonight's bedtime line, and no debt sentence in the brief.** The debt has
+  its own line in the Sleep details; saying it again elsewhere breaks the no-repeats rule
+  of 2026-11-28. The brief is unchanged.
+- **Code:** `server/app/sleep_depth.py` (debt, quality average, drift, weekend drift,
+  caffeine cutoff, morning lines), `sleep_patterns` in `insights.py`, the Nights chart as
+  HTML/CSS bands in `render.js` (`nightsChart`), not SVG.
 
 ## Recording (not part of this build)
 
