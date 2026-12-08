@@ -100,6 +100,18 @@ def _mood(raw: object) -> int | None:
     return int(number) if number is not None and number == int(number) else None
 
 
+def _whole(raw: object, low: int, high: int) -> int | None:
+    """A whole number from low to high, or None."""
+    number = _number(raw, low, high)
+    return int(number) if number is not None and number == int(number) else None
+
+
+# The Sleep log's morning answers: how you slept (1 Awful to 5 Great), how you feel now
+# (1 Groggy, 2 Okay, 3 Refreshed) and the minutes it took to fall asleep.
+FEELING_RANGE = (1, 3)
+MAX_FELL_ASLEEP_MIN = 180
+
+
 def clean_session(raw: object) -> dict | None:
     """One clean focus session, or None if any part of it is wrong."""
     if not isinstance(raw, dict):
@@ -169,6 +181,9 @@ def normalize_day(raw: dict, date_key: str) -> dict:
     day["wake_time"] = parse_time(raw.get("wake_time"))
     if day["bedtime"] and day["wake_time"]:
         day["sleep_hours"] = hours_between(day["bedtime"], day["wake_time"])
+    day["sleep_quality"] = _whole(raw.get("sleep_quality"), *MOOD_RANGE)
+    day["wake_feeling"] = _whole(raw.get("wake_feeling"), *FEELING_RANGE)
+    day["fell_asleep_min"] = _whole(raw.get("fell_asleep_min"), 0, MAX_FELL_ASLEEP_MIN)
     day["habits"] = _habits(raw.get("habits"))
     day["tasks"] = _tasks(raw.get("tasks"))
     note = raw.get("note")
@@ -212,6 +227,8 @@ class SleepSchedule(BaseModel):
     """A set bedtime and wake-up time, e.g. 22:30 and 06:30."""
     bedtime: str
     wake_time: str
+    # A notification 30 minutes before tonight's bedtime and one at it.
+    wind_down: bool = True
 
     @field_validator("bedtime", "wake_time", mode="before")
     @classmethod

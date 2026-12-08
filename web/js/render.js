@@ -156,10 +156,11 @@ const PILL_GLYPHS = {
   hourglass: '<path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3 5 3.5 5 5.5s-5 2.5-5 5.5M10.5 2.5c0 3-5 3.5-5 5.5s5 2.5 5 5.5"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
   check: '<path d="M3.5 8.5l3 3 6-6.5"/>',
+  sparkle: '<path d="M8 2.5c.6 2.6 1.9 3.9 4.5 4.5-2.6.6-3.9 1.9-4.5 4.5-.6-2.6-1.9-3.9-4.5-4.5 2.6-.6 3.9-1.9 4.5-4.5Z"/>',
 };
 
 function pillGlyph(label, areaId) {
-  const key = { Bedtime: "clock", Logging: "check" }[label] || (areaId === "sleep" ? "moon" : "hourglass");
+  const key = { Bedtime: "clock", Logging: "check", Quality: "sparkle" }[label] || (areaId === "sleep" ? "moon" : "hourglass");
   return `<svg class="ring-pill-glyph" viewBox="0 0 16 16">${PILL_GLYPHS[key]}</svg>`;
 }
 
@@ -396,7 +397,8 @@ function hoursInput(id, name, hours) {
 // The Sleep question: a goal (hours), a schedule (bed and wake times), or, in onboarding,
 // "Let's work it out". Opens on the schedule if one is saved, otherwise on the goal.
 // settings: { targets, sleep_schedule }; prefix keeps ids unique ("onb" or "set").
-export function renderSleepChoice(settings, prefix, withHelp) {
+// withWindDown: the wind-down switch under the times (the Sleep page only).
+export function renderSleepChoice(settings, prefix, withHelp, withWindDown = false) {
   const schedule = settings.sleep_schedule;
   const mode = schedule ? "schedule" : "goal";
   const saved = settings.targets.find((t) => t.area_id === "sleep");
@@ -417,6 +419,11 @@ export function renderSleepChoice(settings, prefix, withHelp) {
     ${radio("schedule", "I have a sleep schedule")}
     <div class="sleep-panel sleep-times" data-mode="schedule"${hidden("schedule")}>
       ${timeInputs(`${id}-sleep`, "sleep", schedule ? schedule.bedtime : "", schedule ? schedule.wake_time : "", "In bed", "Up")}
+      ${withWindDown ? `<div class="work-option work-reminder">
+        <input type="checkbox" id="${id}-sleep-wind-down" name="sleep-wind-down" aria-describedby="${id}-sleep-wind-down-hint"${schedule && schedule.wind_down === false ? "" : " checked"}>
+        <label for="${id}-sleep-wind-down">Remind me to wind down</label>
+        <p class="hint" id="${id}-sleep-wind-down-hint">30 minutes before tonight's bedtime and at it, while Compass is open.</p>
+      </div>` : ""}
     </div>
     ${withHelp ? radio("help", "Let's work it out") : ""}
   </fieldset>`;
@@ -809,6 +816,96 @@ function logTimeBlock(name, label, hint, value, usual) {
     </div>`;
 }
 
+export const FEELINGS = ["Groggy", "Okay", "Refreshed"];
+export const FALL_ASLEEP_CHIPS = [5, 15, 30, 60];
+
+// A row of radios with a Clear button once one is picked (like the check-in's Mood).
+function choiceRow(name, values, picked, said) {
+  const options = values.map((v, i) => `<label class="mood-option">
+      <input type="radio" name="${name}" value="${i + 1}"${picked === i + 1 ? " checked" : ""}>
+      <span>${escapeHtml(String(v))}${said ? `<span class="visually-hidden">${said}</span>` : ""}</span>
+    </label>`).join("");
+  const clear = picked === null || picked === undefined
+    ? ""
+    : `<button type="button" class="btn btn-small btn-ghost" data-clear-choice="${name}">Clear</button>`;
+  return `<div class="mood-options">${options}${clear}</div>`;
+}
+
+// The Sleep log's morning answers: how you slept (1-5), how you feel now, and the minutes
+// it took to fall asleep. All optional; an empty one is saved as a gap, never a zero.
+function morningFields(day) {
+  const minutes = day.fell_asleep_min ?? "";
+  const chips = FALL_ASLEEP_CHIPS.map((n) => `<button type="button" class="btn nudge" data-fill-minutes="${n}" aria-controls="mod-log-fell_asleep_min">${n}</button>`).join("");
+  return `<div class="sleep-morning">
+    <fieldset class="mood">
+      <legend>How did you sleep?</legend>
+      ${choiceRow("sleep_quality", [1, 2, 3, 4, 5], day.sleep_quality, " out of 5")}
+      <p class="hint">1 is awful, 5 is great.</p>
+    </fieldset>
+    <fieldset class="mood word-choice">
+      <legend>How do you feel now?</legend>
+      ${choiceRow("wake_feeling", FEELINGS, day.wake_feeling, "")}
+    </fieldset>
+    <div class="field">
+      <label class="field-label" for="mod-log-fell_asleep_min">Time to fall asleep</label>
+      <div class="fall-asleep-row">
+        <div class="input-unit">
+          <input id="mod-log-fell_asleep_min" name="fell_asleep_min" type="number" inputmode="numeric" min="0" max="180" step="1" data-minutes value="${escapeHtml(minutes)}">
+          <span class="unit">min</span>
+        </div>
+        ${chips}
+      </div>
+    </div>
+  </div>`;
+}
+
+// The Nights chart: each of the last 14 nights as a band from bedtime to wake, on a clock
+// axis that fits them (so a 00:30 bedtime sits just after 23:30, not a day away). The
+// schedule, if any, is a shaded band behind them; a night without both times is a gap.
+// nights: [{ date, bedtime, wake_time }], oldest first.
+export function nightsChart(nights, schedule, today) {
+  const afterNoon = (t) => (minutesOf(t) - 720 + MINUTES_A_DAY) % MINUTES_A_DAY;
+  const span = (bed, wake) => [afterNoon(bed), afterNoon(bed) + gapMinutes(bed, wake)];
+  const spans = nights.map((n) => (n.bedtime && n.wake_time ? span(n.bedtime, n.wake_time) : null));
+  const plan = schedule ? span(schedule.bedtime, schedule.wake_time) : null;
+  const ends = [...spans.filter(Boolean), ...(plan ? [plan] : [])].flat();
+  if (!spans.some(Boolean)) return `<p class="hint">No nights with both times yet. Log when you went to bed and got up to see them here.</p>`;
+  const start = Math.floor((Math.min(...ends) - 30) / 60) * 60;
+  const end = Math.ceil((Math.max(...ends) + 30) / 60) * 60;
+  const at = (m) => `${Math.round(((m - start) / (end - start)) * 1000) / 10}%`;
+  const width = ([a, b]) => `${Math.round(((b - a) / (end - start)) * 1000) / 10}%`;
+  const clock = (m) => `${String(Math.floor(((m + 720) % MINUTES_A_DAY) / 60)).padStart(2, "0")}:00`;
+  const step = end - start > 12 * 60 ? 180 : 120;
+  const ticks = [];
+  for (let m = Math.ceil(start / step) * step; m <= end; m += step) ticks.push(m);
+
+  const planBand = plan ? `<span class="night-plan" style="left: ${at(plan[0])}; width: ${width(plan)}"></span>` : "";
+  const rows = nights.map((n, i) => {
+    const s = spans[i];
+    const label = dayLabel(n.date, today);
+    return `<li class="night${s ? "" : " is-gap"}">
+        <span class="night-day" aria-hidden="true">${escapeHtml(label)}</span>
+        <span class="night-track">${planBand}${s ? `<span class="night-band" style="left: ${at(s[0])}; width: ${width(s)}"></span>` : ""}</span>
+        <span class="visually-hidden">${escapeHtml(s ? `${label}: in bed ${n.bedtime}, up ${n.wake_time}` : `${label}: not logged`)}</span>
+      </li>`;
+  }).join("");
+  return `<div class="nights-chart">
+    <ol class="nights" aria-label="Bed and wake times, last 14 nights">${rows}</ol>
+    <div class="nights-axis" aria-hidden="true"><span></span><span class="night-track">${ticks.map((m) => `<span style="left: ${at(m)}">${clock(m)}</span>`).join("")}</span></div>
+    ${plan ? `<p class="hint chart-key"><span class="plan-swatch" aria-hidden="true"></span>Shaded: your schedule, ${escapeHtml(schedule.bedtime)} to ${escapeHtml(schedule.wake_time)}</p>` : ""}
+  </div>`;
+}
+
+// Under the Nights chart: how much your bedtime moved this week, and weekend drift.
+function rhythmLines(rhythm) {
+  if (!rhythm) return "";
+  const lines = [
+    rhythm.drift && `Bedtime moved ${rhythm.drift} across this week.`,
+    rhythm.jetlag && `Weekend nights sit ${rhythm.jetlag} away from your weekday rhythm.`,
+  ].filter(Boolean);
+  return lines.map((line) => `<p class="hint nights-note">${escapeHtml(line)}</p>`).join("");
+}
+
 // Today's log fields for one module. The names match the Home log form.
 // usualTimes: the sleep area's { bedtime, wake_time } chips, when there is a schedule.
 function moduleLogFields(areaId, day, settings, stampState, usualTimes = null) {
@@ -819,9 +916,10 @@ function moduleLogFields(areaId, day, settings, stampState, usualTimes = null) {
       ${logTimeBlock("bedtime", "In bed", "When you got into bed to sleep", day.bedtime, usual.bedtime)}
       ${logTimeBlock("wake_time", "Up", "When you got out of bed", day.wake_time, usual.wake_time)}
       <output class="sleep-gap">${escapeHtml(gapText(day.bedtime, day.wake_time))}</output>
-    </div>`;
+    </div>
+    ${morningFields(day)}`;
   }
-  if (areaId === "sleep") return logNumber("sleep_hours", "Sleep", "0.1", day.sleep_hours);
+  if (areaId === "sleep") return logNumber("sleep_hours", "Sleep", "0.1", day.sleep_hours) + morningFields(day);
   if (areaId === "study") return logNumber("study_hours", "Study", "0.25", day.study_hours);
   const label = settings.work.kind === "job_hunting" ? "Job search" : "Paid work";
   return logNumber("work_hours", label, "0.25", day.work_hours);
@@ -1859,14 +1957,16 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     ? renderStudyGoalList(goals)
     : area.details.lines.map((line, i) => `<p>${escapeHtml(line)}</p>${steps && steps.after === i ? renderWorkGoalSteps(steps) : ""}`).join("");
   const hasHistory = area.history && area.history.length > 0;
+  const hasNights = Array.isArray(area.nights) && area.nights.length > 0;
   const chartTab = (range, label, selected) => `<button type="button" class="segment" role="tab" id="chart-tab-${range}"
         aria-controls="chart-${range}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-tab="${range}"><span class="visually-hidden">Last </span>${label}</button>`;
   const chart = `<section class="panel module-chart" aria-labelledby="module-chart-title">
     <div class="panel-head">
       <h2 id="module-chart-title">Over time</h2>
-      ${hasHistory ? `<div class="segmented" role="tablist" aria-label="Chart range" data-tabs="chart"${pillPlace(2, 0)}>${SEGMENT_PILL}
+      ${hasHistory ? `<div class="segmented" role="tablist" aria-label="Chart range" data-tabs="chart"${pillPlace(hasNights ? 3 : 2, 0)}>${SEGMENT_PILL}
         ${chartTab("days", "7 days", true)}
         ${chartTab("weeks", "12 weeks", false)}
+        ${hasNights ? `<button type="button" class="segment" role="tab" id="chart-tab-nights" aria-controls="chart-nights" aria-selected="false" tabindex="-1" data-tab="nights">Nights</button>` : ""}
       </div>` : `<p class="stat">Last 7 days</p>`}
     </div>
     ${baselineLine(area.learning, area.usual && { ...area.usual, text: area.usual.text.split(" \u00b7 ").slice(0, 2).join(" \u00b7 ") })}
@@ -1877,7 +1977,18 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
       ${historyBars(area)}
       ${area.usual ? `<p class="hint chart-key"><span class="usual-swatch" aria-hidden="true"></span>Shaded: your usual range, ${escapeHtml(usualSpan(area))}</p>` : ""}
     </div>` : ""}
+    ${hasHistory && hasNights ? `<div class="chart-panel" id="chart-nights" role="tabpanel" aria-labelledby="chart-tab-nights" hidden>
+      ${nightsChart(area.nights, settings.sleep_schedule, today)}
+      ${rhythmLines(area.rhythm)}
+    </div>` : ""}
   </section>`;
+  // "What moves your sleep": a day's tags against the night after it (sleep only).
+  const patterns = area.sleep_patterns && area.sleep_patterns.length > 0
+    ? `<section class="panel panel-quiet module-patterns" aria-labelledby="module-patterns-title">
+    <h2 id="module-patterns-title">What moves your sleep</h2>
+    ${area.sleep_patterns.map((p) => `<p>${escapeHtml(p.text)} <span class="hint">${escapeHtml(p.detail)}</span></p>`).join("")}
+  </section>`
+    : "";
 
   const top = hero({
     kicker: area.period,
@@ -1892,6 +2003,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   });
   const restDays = area.rest_days ? `<p>${area.rest_days} rest day${area.rest_days === 1 ? "" : "s"} this week</p>` : "";
   const guidance = area.guidance ? `<p class="hero-note">${escapeHtml(area.guidance)}</p>` : "";
+  const debt = area.debt ? `<p>Sleep debt: ${escapeHtml(area.debt.text)}</p>` : "";
 
   const timed = SESSION_AREAS[area.id] !== undefined;
   const focus = timed
@@ -1920,6 +2032,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     <h2 id="module-details-title">${escapeHtml(area.details.title)}</h2>
     ${guidance}
     ${lines}
+    ${debt}
     ${restDays}
     <div class="form-actions">
       <button type="button" class="btn" id="module-edit">Edit ${escapeHtml(area.label.toLowerCase())}</button>
@@ -1938,6 +2051,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     </div>
     <div class="module-main">
   ${chart}
+  ${patterns}
   ${timed ? details : ""}
     </div>
   </div>`;
@@ -1990,7 +2104,7 @@ function renderWorkGoalSteps(steps) {
 export function renderModuleEdit(areaId, settings, hours, title = "", today = null) {
   let fields;
   if (areaId === "sleep") {
-    fields = renderSleepChoice(settings, "mod", false);
+    fields = renderSleepChoice(settings, "mod", false, true);
   } else if (areaId === "study") {
     fields = `<div id="module-study">${renderStudyGoals(settings.study_goals, hours, "mod", today, true)}</div>`;
   } else {

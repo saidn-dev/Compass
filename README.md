@@ -9,7 +9,7 @@ A local, single-user life dashboard. You log a few numbers a day (sleep, study, 
 | Feature | What it does |
 |---|---|
 | **Home** | A score chip per module, the Compass score (0-100) with a headline, today's brief, focus tasks, goals, notes and habits |
-| **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributor pills you tap for detail, and the module's goal or schedule |
+| **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributor pills you tap for detail, and the module's goal or schedule. Sleep adds a morning rating, sleep debt, a Nights chart of bed and wake times, and what moves your sleep |
 | **Daily brief** | 3-4 rules-based sentences: the area furthest behind, one pattern, one action under 30 minutes |
 | **Insights** | Weekly review against the week before, patterns from the last 4 weeks, and streaks |
 | **Check-in** | Mood (1-5), tags for the day and a rest-day box; rest days lower that week's Study and Work targets |
@@ -58,8 +58,8 @@ After the first run, this starts a second copy on port 8770 with 12 weeks of mad
 
 ```bash
 pip install -r server/requirements-dev.txt   # inside .venv
-python -m pytest server/tests                # 650 tests
-node --test "web/tests/*.test.js"            # 199 tests
+python -m pytest server/tests                # 698 tests
+node --test "web/tests/*.test.js"            # 211 tests
 ```
 
 While the server runs, `http://127.0.0.1:8765/docs` lists every API endpoint and lets you try them.

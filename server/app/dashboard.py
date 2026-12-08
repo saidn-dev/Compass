@@ -15,12 +15,16 @@ from app.areas import (
 from app.baseline import learning_day, learning_text, usual
 from app.brief import build_brief, round_value
 from app.focus import focus_summary
-from app.insights import bedtime_guidance, build_history, carry_over
+from app.insights import bedtime_guidance, build_history, carry_over, sleep_patterns, tonight_bedtime
 from app.lists import habit_completion, is_logged
 from app.models import TAGS, Settings, normalize_day
 from app.pages import PERIODS, module_contributors, module_details, top_reason
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import USUAL_NIGHTS, usual_times
+from app.sleep_depth import bedtime_drift, debt_text, sleep_debt, social_jetlag
+
+DEBT_NIGHTS = 14    # sleep debt and the Nights chart: the last two weeks of nights
+JETLAG_NIGHTS = 28  # weekend drift needs a few weekends
 from app.study import card_goal
 from app.work import work_card
 
@@ -92,8 +96,20 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
             # The log card's chips: your usual bed and wake times over the 14 nights before today.
             schedule = settings.sleep_schedule
             if schedule is not None:
+                # The time the wind-down reminder counts to (web/js/winddown.js).
+                entry["tonight_bedtime"] = tonight_bedtime(settings, window)[0]
                 earlier = set(last_n_dates(today, USUAL_NIGHTS + 1)[:-1])
                 entry["usual_times"] = usual_times(days, earlier, schedule.bedtime, schedule.wake_time)
+            # Sleep depth. Sleep is logged on the day you wake, so today's log is last night.
+            fortnight = [by_date.get(k) or normalize_day({}, k) for k in last_n_dates(today, DEBT_NIGHTS)]
+            debt = sleep_debt(fortnight, t.target)
+            entry["debt"] = {**debt, "text": debt_text(debt["minutes"], debt["nights"])} if debt else None
+            # Every night of the two weeks, oldest first; one without both times is a gap.
+            entry["nights"] = [{"date": d["date"], "bedtime": d["bedtime"] if d["wake_time"] else None,
+                                "wake_time": d["wake_time"] if d["bedtime"] else None} for d in fortnight]
+            month = [by_date.get(k) or normalize_day({}, k) for k in last_n_dates(today, JETLAG_NIGHTS)]
+            entry["rhythm"] = {"drift": bedtime_drift(window), "jetlag": social_jetlag(month)}
+            entry["sleep_patterns"] = sleep_patterns(days, today)
         if area.id == "study":
             entry["goal"] = card_goal(settings.study_goals, today)
         if area.id == "work":

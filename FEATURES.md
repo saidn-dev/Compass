@@ -108,12 +108,26 @@ Design: `docs/specs/2026-11-22-focus-page-design.md`. Sessions stay Study or Wor
 | **A hint under each time box** on the Sleep log card (built 2026-11-29), saying what the time means: "When you got into bed to sleep" under In bed, "When you got out of bed" under Up. A screen reader reads it with the box | Sleep stamps, sleep schedule |
 | **Module pages without repeats** (2026-11-28): the Contributors list is gone from Sleep, Study and Work; each ring pill under the hero opens its own line on tap. Your schedule says only the plan; late nights are on the Bedtime pill, and "Tonight: aim to be in bed by …" shows only when the bedtime moved earlier | Scores, weekly bars and contributors |
 
+### v2 stage 2d: Sleep depth (built 2026-12-07)
+Design: `docs/specs/2026-11-24-sleep-depth-design.md`.
+| Feature | Needs |
+|---|---|
+| **Morning answers** on the Sleep log card: "How did you sleep?" 1-5 (`sleep_quality`), "How do you feel now?" Groggy / Okay / Refreshed (`wake_feeling`), and "Time to fall asleep" in minutes with 5 / 15 / 30 / 60 buttons (`fell_asleep_min`, 0-180). Each is optional, with Clear; the minutes don't change the hours, which stay time in bed | Sleep log card |
+| **Quality ring pill** under the Sleep hero (the week's average rating, 4 of 5 scores 80; "Not rated" until you rate) | Module pages without repeats |
+| **Sleep debt** in the Sleep details: "Sleep debt: 35 min behind your target over 14 nights." Over the last 14 logged nights, today's log included (it is last night); a long night pays back short ones, never below zero | Scores |
+| **Caffeine cutoff** under the schedule: "Last coffee by 15:00 to protect a 23:00 bedtime." (8 hours before bed, no later than 15:00 for a bedtime near midnight) | Sleep schedule |
+| **Morning lines** in the Sleep details, once 3 nights are answered: "Usually about 28 min to fall asleep (over 30 min on 2 of 5 nights)." and "Woke up refreshed on 3 of 5 mornings." | Morning answers |
+| **What moves your sleep**: up to 3 sentences under the chart, a day's check-in tag against the night after it ("After days tagged Caffeine late you rated your sleep 2.4 of 5, against 4.2 after other days."), on hours and rating, with the patterns' 3-night and 15% gates | Check-in tags, Morning answers |
+| **Nights chart**, a third tab beside 7 days / 12 weeks: the last 14 nights as bed-to-wake bands on a clock axis (a 00:30 bedtime sits next to 23:30), the schedule shaded behind, unlogged nights as dashed gaps; under it "Bedtime moved 1 h 40 min across this week." and the weekend drift | Sleep log card |
+
+Claude's calls (change them freely): debt nets long nights against short ones (the plan only counted short ones, which read "4 h behind" in a week above target); tags are matched with the next night, since sleep is logged on the day you wake; the debt wording in tonight's bedtime line was left out, as the debt has its own line.
+
 ### v2 stage 3: Reminders and other pages
 | Feature | Needs |
 |---|---|
 | **Work stop-time reminder** (built 2026-12-06): a browser notification 15 minutes before the Work schedule's end time ("Work ends at 17:00, in 15 minutes. Time to wrap up.") and one at it ("Time to stop work"), on work days only, not on paused days; a night shift's end belongs to the day it started. Each comes once (kept in the browser), the end one up to 10 minutes late; a running Work timer keeps going. On by default, with "Remind me when work ends" under the schedule in the Work page's Edit form, saved as `work.stop_reminder`; only while Compass is open | Work profile, Session-end browser notification |
 | **Steps on the work goal** (built 2026-12-01): up to 10, typed one a line in the Work page's Edit form (onboarding stays short) and ticked under the "Goal:" line on the Work page with "2 of 4 steps done"; a tick is kept when the step's text is unchanged, and clearing the goal clears its steps. Saved as `work.goal_steps`; no schema bump | Work profile |
-| Sleep wind-down countdown using tonight's bedtime | Bedtime guidance, Session-end browser notification |
+| **Sleep wind-down** (built 2026-12-07): a browser notification 30 minutes before tonight's bedtime ("Bed at 23:00, in 30 minutes. Screens away, lights low.") and one at it ("Time for bed"), with a "Wind down · bed in 16 min" pill in the header for those 30 minutes that opens the Sleep page. Tonight's bedtime is the moved one after short nights (the dashboard's `tonight_bedtime`), or the schedule's. Tapping Going to bed stops both for the night (Undo brings them back); a bedtime after midnight belongs to the evening before. Each comes once (kept in the browser), the bedtime one up to 10 minutes late. Sleep schedule only, on by default, with "Remind me to wind down" in the Sleep page's Edit form, saved as `sleep_schedule.wind_down`; only while Compass is open | Bedtime guidance, Session-end browser notification |
 
 ### v2 stage 1b: Progress language (built 2026-11-19, from the Opal and Oura research)
 Design: `docs/specs/2026-11-19-progress-language-design.md`.
@@ -136,5 +150,7 @@ Design: `docs/specs/2026-11-19-progress-language-design.md`.
 
 ## Later (v3)
 Points, levels and avatars (decided 2026-11-13).
+
+Sleep tracking that needs the phone app (decided 2026-12-07, from Sleep Cycle): snoring, sleep talking and coughing found by the microphone overnight, with short clips kept on the phone; then sleep stages from the motion sensor, last, since a phone on the mattress only guesses them. A web page can't keep the microphone on all night. The typed-in parts (wake-up feeling, time to fall asleep) are built: see v2 stage 2d.
 
 Movement (steps) and the Java CSV importer were taken out of v1 on 2026-11-08. Steps need a step counter or another app, so both come back in v2 with the app connections. The importer code stays in `tools/importer/`.

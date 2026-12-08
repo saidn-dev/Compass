@@ -389,6 +389,61 @@ test("dayLabel", () => {
   assert.strictEqual(dayLabel("2026-11-12", "2026-11-13"), "Thu 12");
 });
 
+test("sleep log: the morning answers, with saved ones picked", () => {
+  const sched = { ...SETTINGS, sleep_schedule: { bedtime: "22:30", wake_time: "06:00" } };
+  for (const settings of [SETTINGS, sched]) {
+    const html = renderModulePage(entry(), DATES, TODAY, { ...DAY, sleep_quality: 4, wake_feeling: 3, fell_asleep_min: 20 }, settings);
+    assert.match(html, /How did you sleep\?/);
+    assert.match(html, /name="sleep_quality" value="4" checked/);
+    assert.match(html, /name="wake_feeling" value="3" checked>\s*<span>Refreshed/);
+    assert.match(html, /name="fell_asleep_min"[^>]*value="20"/);
+    assert.match(html, /data-clear-choice="sleep_quality"/);
+    assert.match(html, /data-fill-minutes="30"/);
+  }
+  const blank = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!blank.includes("checked") && !blank.includes("data-clear-choice"));
+  const work = renderModulePage(entry({ id: "work", label: "Work", period: "this week" }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!work.includes("sleep_quality"));
+});
+
+test("sleep page: debt line, what moves your sleep, quality pill", () => {
+  const html = renderModulePage(entry({
+    debt: { minutes: 180, nights: 3, text: "3 h behind your target over 3 nights." },
+    contributors: [{ label: "Quality", text: "4 of 5 on average", score: 80, level: "Optimal" }],
+    sleep_patterns: [{ text: "After days tagged Caffeine late you slept 6.2 h, against 7.5 h after other days.",
+      detail: "3 nights against 3, from the last 4 weeks." }],
+  }), DATES, TODAY, DAY, SETTINGS);
+  assert.match(html, /Sleep debt: 3 h behind your target over 3 nights\./);
+  assert.match(html, /What moves your sleep/);
+  assert.match(html, /Caffeine late you slept 6\.2 h/);
+  assert.match(html, /<path d="M8 2\.5c/); // the Quality pill's sparkle
+  const plain = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!plain.includes("What moves your sleep") && !plain.includes("Sleep debt"));
+});
+
+test("sleep page: the Nights tab draws each night and the gaps", () => {
+  const nights = [
+    { date: "2026-11-10", bedtime: "23:30", wake_time: "07:00" },
+    { date: "2026-11-11", bedtime: null, wake_time: null },
+    { date: TODAY, bedtime: "00:30", wake_time: "08:00" },
+  ];
+  const history = [{ label: "1 Nov", value: 7.5 }];
+  const html = renderModulePage(entry({ nights, history, rhythm: { drift: "1 h", jetlag: null } }), DATES, TODAY, DAY,
+    { ...SETTINGS, sleep_schedule: { bedtime: "23:00", wake_time: "07:00" } });
+  assert.match(html, /data-tab="nights"/);
+  assert.match(html, /--tab-count: 3/);
+  assert.match(html, /Today: in bed 00:30, up 08:00/);
+  assert.match(html, /not logged/);
+  assert.match(html, /Shaded: your schedule, 23:00 to 07:00/);
+  assert.match(html, /Bedtime moved 1 h across this week\./);
+  assert.ok(!html.includes("Weekend nights"));
+  // 00:30 sits an hour after 23:30 on the axis, not a day away.
+  const lefts = [...html.matchAll(/class="night-band" style="left: ([\d.]+)%/g)].map((m) => Number(m[1]));
+  assert.ok(lefts[1] > lefts[0] && lefts[1] - lefts[0] < 15);
+  const study = renderModulePage(entry({ id: "study", label: "Study", history }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!study.includes('data-tab="nights"'));
+});
+
 test("module page: log fields per module", () => {
   const goal = renderModulePage(entry(), DATES, TODAY, { ...DAY, sleep_hours: 7 }, SETTINGS);
   assert.ok(goal.includes('name="sleep_hours"') && goal.includes('value="7"'));

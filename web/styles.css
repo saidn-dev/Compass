@@ -233,6 +233,26 @@ p {
   font-size: 0.9rem;
 }
 
+.wind-down {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(142 196 173 / 0.35);
+  background: rgb(142 196 173 / 0.12);
+  color: #8ec4ad;
+  font-size: 0.85rem;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-down:hover {
+  background: rgb(142 196 173 / 0.2);
+}
+
+.wind-down[hidden] {
+  display: none;
+}
+
 .shell {
   display: flex;
   align-items: flex-start;
@@ -728,6 +748,27 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   max-width: 180px;
 }
 
+.sleep-morning {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--track);
+}
+
+.fall-asleep-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fall-asleep-row .input-unit input {
+  width: 88px;
+  flex: none;
+}
+
 .time-hint {
   margin: 0;
 }
@@ -753,7 +794,8 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   gap: 8px;
 }
 
-.module-log .time-nudge .btn {
+.module-log .time-nudge .btn,
+.module-log .sleep-morning .btn {
   flex: 0 0 auto;
 }
 
@@ -2782,11 +2824,93 @@ input[type="radio"] {
   gap: 8px;
 }
 
-.usual-swatch {
+.usual-swatch,
+.plan-swatch {
   width: 14px;
   height: 10px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--hue) 30%, transparent);
+}
+
+.plan-swatch,
+.night-plan {
+  background: color-mix(in srgb, var(--hue) 16%, transparent);
+}
+
+.nights {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.night,
+.nights-axis {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.night-day {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.night:last-child .night-day {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.night-track {
+  position: relative;
+  height: 12px;
+}
+
+.night-plan,
+.night-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 6px;
+}
+
+.night-band {
+  background: var(--hue);
+  opacity: 0.68;
+}
+
+.night:last-child .night-band {
+  opacity: 1;
+}
+
+.night.is-gap .night-track::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed var(--track);
+}
+
+.nights-axis {
+  margin-top: 8px;
+}
+
+.nights-note {
+  margin: 8px 0 0;
+}
+
+.nights-axis .night-track > span {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hero-usual {
@@ -3571,7 +3695,8 @@ a.focus-icon-btn {
   gap: 6px;
 }
 
-.focus-area-picker .mood-option > span {
+.focus-area-picker .mood-option > span,
+.word-choice .mood-option > span {
   width: auto;
   height: auto;
   min-width: 0;
@@ -3586,7 +3711,8 @@ a.focus-icon-btn {
   font-size: 0.85rem;
 }
 
-.focus-area-picker .mood-option input:checked + span {
+.focus-area-picker .mood-option input:checked + span,
+.word-choice .mood-option input:checked + span {
   background: var(--ring-fill, var(--accent));
   box-shadow: none;
   color: #000;

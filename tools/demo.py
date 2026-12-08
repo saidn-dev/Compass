@@ -84,6 +84,12 @@ def demo_settings(today: date) -> Settings:
     ))
 
 
+def _evening(day: date, what: str, chance: float) -> bool:
+    """Whether that day's evening had late coffee or a night out: fixed per date, so the next
+    day can see it too."""
+    return random.Random(f"{day.isoformat()}-{what}").random() < chance
+
+
 def demo_day(day: date, back: int, rng: random.Random) -> dict | None:
     """One made-up day, `back` days before today. None is a day with nothing logged."""
     weekday = day.weekday()
@@ -91,19 +97,30 @@ def demo_day(day: date, back: int, rng: random.Random) -> dict | None:
     if back in (18, 52, 53, 66):      # the odd day nobody logged
         return None
 
-    caffeine = not sick and rng.random() < 0.28
+    caffeine = not sick and _evening(day, "caffeine", 0.28)
     exercise = not sick and rng.random() < 0.4
     exam_week = 20 <= back <= 26
-    social = weekday in (4, 5) and rng.random() < 0.5
+    social = weekday in (4, 5) and _evening(day, "social", 0.5)
     travel = back in (60, 61)
 
+    # The sleep logged today is last night's, so yesterday evening's coffee or night out
+    # is what pushes the bedtime (and the Sleep page's "What moves your sleep" finds it).
+    yesterday = day - timedelta(days=1)
+    late_coffee = _evening(yesterday, "caffeine", 0.28)
+    went_out = yesterday.weekday() in (4, 5) and _evening(yesterday, "social", 0.5)
     bed = 23 * 60 + rng.randint(-25, 20)
-    if caffeine:
+    if late_coffee:
         bed += rng.randint(50, 110)
-    if social:
+    if went_out:
         bed += rng.randint(30, 80)
     wake = 7 * 60 + rng.randint(-10, 25) + (45 if weekday >= 5 else 0)
     slept = (wake + 24 * 60 - bed) % (24 * 60) / 60
+
+    # The morning answers, skipped now and then: how you slept, how you feel, minutes to sleep.
+    quality = max(1, min(5, 3 + (slept >= 7.5) - (slept < 6.5) - late_coffee + rng.choice([0, 0, 1, -1])))
+    feeling = max(1, min(3, 2 + (slept >= 7.5) - (slept < 6.5) + rng.choice([0, 0, 0, 1, -1])))
+    fell_asleep = rng.randint(8, 25) + (rng.randint(15, 35) if late_coffee else 0)
+    answered = rng.random() < 0.8
 
     study = max(0.0, 2.2 + (slept - 7.5) * 0.9 + rng.uniform(-0.6, 0.6))
     if exam_week:
@@ -123,6 +140,8 @@ def demo_day(day: date, back: int, rng: random.Random) -> dict | None:
                                 ("sick", sick), ("travel", travel), ("social", social)) if on]
     entry = {
         "bedtime": clock(bed), "wake_time": clock(wake),
+        "sleep_quality": quality if answered else None, "wake_feeling": feeling if answered else None,
+        "fell_asleep_min": fell_asleep if answered else None,
         "study_hours": round(study * 4) / 4, "work_hours": work,
         "mood": mood, "tags": tags, "rest": sick,
         "habits": {"walk": exercise or rng.random() < 0.35, "read": rng.random() < 0.6,
