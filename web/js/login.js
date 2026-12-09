@@ -1,3 +1,4 @@
+import "./focusring.js";
 // The sign-in page for phones on the home Wi-Fi. The server sets a cookie on the right
 // passcode; then Compass opens as usual.
 const form = document.getElementById("login-form");

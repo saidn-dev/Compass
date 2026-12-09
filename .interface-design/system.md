@@ -31,7 +31,7 @@ Collection **Binnacle** (one mode, Dark). Existing properties keep their names; 
 | color/track (new) | `--track` | rgb(255 255 255 / 14%) | Gauge track, meter track |
 | color/accent | `--accent` | #8fc4ee | Primary button, today's bar, course label, current tab |
 | color/accent-soft | `--accent-soft` | #1b2a38 | Selected day toggle |
-| color/focus | `--focus` | #8fc4ee | Focus ring |
+| color/focus | `--ring-from`, `--ring-to` | #3b4cf5 → #00e8b0 | Keyboard focus ring: a 2px top-to-bottom gradient, 3px out, drawn by `web/js/focusring.js` (Tab only; text boxes and tabindex="-1" headings skipped) |
 | color/good, good-soft | `--good`, `--good-soft` | #74d095, #17301f | On track |
 | color/warn, warn-soft | `--warn`, `--warn-soft` | #f2a65e, #3a2615 | Behind |
 | color/danger, danger-soft | `--danger`, `--danger-soft` | #f08a8a, #3a1b1c | Errors |
@@ -135,3 +135,12 @@ Nothing animates on load; the gauge does not sweep. Button press 0.97 / 120 ms e
 9. Edge states: first use, skeleton, load error, edit form in the Card, field errors.
 10. Nav: sentence-case group label, pill current item. Home and Settings pick up the shared parts only.
 11. Check at 390 and 1440 against the Figma screens and States, run `node --test "web/tests/*.test.js"` and pytest.
+
+## Scales in styles.css (from the 2026-12-07 audit, applied 2026-12-09)
+- Spacing: `--space-1` to `--space-8` = 4, 8, 12, 16, 20, 24, 32, 48px. Only 1-3px and 5px hairlines stay as px.
+- Text: `--text-2xs` 0.7, `xs` 0.75, `sm` 0.8125, `md` 0.875, `base` 0.9375, `lg` 1.05, `xl` 1.25, `2xl` 1.6, `3xl` 2.25, `4xl` 3.25rem. The big dial numbers keep their `clamp()`.
+- Radius: `--radius-xs` 8px, `--radius-small` 12px, `--radius` 20px, `--radius-pill`, `--radius-round`; 2-3px chart-bar corners stay.
+- Icons: `--icon-sm` 13, `md` 18, `lg` 22, `xl` 44px. Shadows: `--shadow-edge`, `--shadow-float`.
+- Breakpoints: 480 / 600 / 800 / 1100px (max-width one less).
+- Disabled: `--disabled-bg` and `--disabled-text`, no opacity fade. Errors: plain `--danger` text, no side bar.
+- Labels in sentence case, never uppercase. No coloured glows, except the Focus page's LCD and each page's top glow, which are the signature look.
