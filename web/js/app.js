@@ -2,6 +2,8 @@
 // Data comes from api.js, HTML comes from render.js, and the elements are in index.html.
 
 import * as api from "./api.js";
+import "./focusring.js";
+import { installShortcuts } from "./shortcuts.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
@@ -2903,6 +2905,7 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
   $("app").focus();
 });
 
+installShortcuts();
 startTicking();
 safely(start);
 safely(flushSessions);

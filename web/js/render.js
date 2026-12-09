@@ -140,7 +140,7 @@ function hero({ kicker, label = kicker, number, unit = "", headline, score, leve
     <div class="gauge-wrap">
       ${gauge(score)}
       <div class="gauge-readout">
-        <p class="hero-kicker">${escapeHtml(kicker)}</p>
+        <p class="hero-kicker">${escapeHtml(kicker.charAt(0).toUpperCase() + kicker.slice(1))}</p>
         <p class="hero-value"><span class="hero-number">${number}</span>${unit}</p>
       </div>
     </div>

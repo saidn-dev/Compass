@@ -546,7 +546,7 @@ test("module page hero: the week's value, headline, level with its reason, and t
 test("module page hero: a screen reader hears the module's name, not just the period", () => {
   const html = renderModulePage(entry({ label: "Sleep" }), DATES, TODAY, DAY, SETTINGS);
   assert.match(html, /<section class="hero"[^>]* aria-label="Sleep this week">/);
-  assert.ok(html.includes('<p class="hero-kicker">average a night</p>'));
+  assert.ok(html.includes('<p class="hero-kicker">Average a night</p>'));
 });
 
 test("module page hero with no data: a dash, no score arc, never 0", () => {
