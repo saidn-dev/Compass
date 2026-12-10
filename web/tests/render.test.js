@@ -909,7 +909,8 @@ test("streaks show their state: lit, flicker, fade or out", () => {
     streaks: [{ label: "Logging", days: 4, best: 6, state: "fade", text: "Fading · do it today to revive 4 days" }],
   };
   const html = renderInsights(data);
-  assert.ok(html.includes('<li class="streak" data-state="fade">'));
+  assert.ok(html.includes('<li class="streak" data-state="fade" style="--i: 0">'));
+  assert.ok(html.includes('class="streak-compass"'));
   assert.ok(html.includes("Fading · do it today to revive 4 days"));
   assert.ok(html.includes('id="shield-form"'));
 });
