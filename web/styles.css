@@ -574,7 +574,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   flex-shrink: 0;
 }
 
-/* Streaks sit two to a row when there is room: flame, then name, count and best stacked. */
+/* Streaks sit two to a row when there is room: compass, then name, count and best stacked. */
 .page-main .streak-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -586,9 +586,9 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   align-items: start;
 }
 
-.page-main .streak-flame {
+.page-main .streak-compass {
   grid-row: span 3;
-  margin-top: var(--space-1);
+  margin-top: 1px;
 }
 
 .page-main :is(.streak-days, .streak-best) {
@@ -2268,46 +2268,129 @@ input[type="radio"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* A streak's flame: lit (done today), flicker (alive, today still to do), fade (one day missed,
+/* A streak's compass: the needle points north while the streak holds and swings south, dimming,
+   as it weakens. lit (done today), flicker (alive, today still to do), fade (one day missed,
    revive it today), out. The words say the same, so colour and motion are never the only signal. */
 .streak {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
 }
 
-.streak-flame {
+.streak-compass {
+  --heading: 180deg;
+  --glow: var(--text-muted);
   grid-row: span 2;
-  width: 14px;
-  height: 14px;
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  border: 2px dashed var(--text-muted);
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+  opacity: 0.4;
+  border-radius: 50%;
+  box-shadow: 0 0 14px 3px var(--aura, transparent);
 }
 
-.streak[data-state="lit"] .streak-flame {
-  border: 0;
-  background: var(--level-great);
+.streak-compass-ring {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1.5;
 }
 
-.streak[data-state="flicker"] .streak-flame {
-  border: 0;
-  background: var(--level-great);
-  animation: flicker 1.6s ease-in-out infinite;
+.streak-compass-tick {
+  stroke: var(--glow);
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
-.streak[data-state="fade"] .streak-flame {
-  border: 0;
-  background: var(--level-ok);
-  opacity: 0.45;
+.streak-compass-needle {
+  --settle: needle-settle 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) calc(var(--i, 0) * 80ms) both;
+  --after-settle: calc(var(--i, 0) * 80ms + 0.9s);
+  transform-origin: 12px 12px;
+  rotate: var(--heading);
+  animation: var(--settle);
 }
 
-@keyframes flicker {
+.streak-compass-north {
+  fill: var(--glow);
+}
+
+.streak-compass-south {
+  fill: var(--text-muted);
+  opacity: 0.5;
+}
+
+.streak[data-state="lit"] .streak-compass {
+  --heading: 0deg;
+  --glow: var(--level-great);
+  --aura: rgb(116 208 149 / 0.38);
+  opacity: 1;
+  animation: aura-breathe 3.2s ease-in-out infinite;
+}
+
+.streak[data-state="flicker"] .streak-compass {
+  --heading: 20deg;
+  --glow: var(--level-great);
+  --aura: rgb(116 208 149 / 0.2);
+  opacity: 0.8;
+}
+
+.streak[data-state="flicker"] .streak-compass-needle {
+  animation: var(--settle), needle-waver 2.4s ease-in-out var(--after-settle) infinite;
+}
+
+.streak[data-state="fade"] .streak-compass {
+  --heading: 125deg;
+  --glow: var(--level-ok);
+  --aura: rgb(232 201 138 / 0.22);
+  opacity: 0.55;
+}
+
+/* Out: the needle can't find north and drifts around the south side. */
+.streak[data-state="out"] .streak-compass-needle {
+  animation: var(--settle), needle-lost 7s ease-in-out var(--after-settle) infinite;
+}
+
+/* Hover or tap: shake the compass; the needle spins and settles back on its heading. */
+.streak:hover .streak-compass-needle {
+  animation: needle-spin 1.3s cubic-bezier(0.2, 0.85, 0.3, 1.08) both;
+}
+
+@keyframes needle-settle {
+  from {
+    rotate: calc(var(--heading) + 70deg);
+  }
+}
+
+@keyframes needle-waver {
   50% {
-    opacity: 0.55;
+    rotate: calc(var(--heading) - 14deg);
+  }
+}
+
+@keyframes needle-lost {
+  30% {
+    rotate: calc(var(--heading) - 40deg);
+  }
+
+  65% {
+    rotate: calc(var(--heading) + 30deg);
+  }
+}
+
+@keyframes needle-spin {
+  from {
+    rotate: calc(var(--heading) - 720deg);
+  }
+}
+
+@keyframes aura-breathe {
+  50% {
+    box-shadow: 0 0 6px 1px rgb(116 208 149 / 0.14);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .streak[data-state="flicker"] .streak-flame {
+  .streak .streak-compass-needle,
+  .streak[data-state] .streak-compass-needle,
+  .streak[data-state] .streak-compass {
     animation: none;
   }
 }

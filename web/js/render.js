@@ -2193,8 +2193,15 @@ export function renderInsights(data) {
       </li>`).join("")}</ul>`
     : `<p class="empty">No patterns yet. Compass needs at least 3 days on each side of a comparison, from the last 4 weeks.</p>`;
 
-  const streakItems = streaks.map((s) => `<li class="streak" data-state="${escapeHtml(s.state || "out")}">
-      <span class="streak-flame" aria-hidden="true"></span>
+  const streakItems = streaks.map((s, i) => `<li class="streak" data-state="${escapeHtml(s.state || "out")}" style="--i: ${i}">
+      <svg class="streak-compass" viewBox="0 0 24 24" aria-hidden="true">
+        <circle class="streak-compass-ring" cx="12" cy="12" r="10.5"/>
+        <path class="streak-compass-tick" d="M12 1.5v2.5"/>
+        <g class="streak-compass-needle">
+          <path class="streak-compass-north" d="M12 4.5 14.6 12H9.4Z"/>
+          <path class="streak-compass-south" d="M12 19.5 9.4 12h5.2Z"/>
+        </g>
+      </svg>
       <span class="streak-label">${escapeHtml(s.label)}</span>
       <span class="streak-days">${escapeHtml(s.text)}</span>
       <span class="streak-best">Best: ${formatNumber(s.best)}</span>
