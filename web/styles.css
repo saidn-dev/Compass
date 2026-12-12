@@ -298,6 +298,112 @@ p {
   min-height: 100vh;
 }
 
+/* Home: Rome, sharp at the top, blurring step by step into black further down. */
+.home-backdrop {
+  display: none;
+}
+
+body[data-page="home"] .shell {
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+
+body[data-page="home"] .home-backdrop {
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  height: max(120vh, 900px);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+}
+
+/* Eight small steps so the blur grows without a visible line; each one starts a little lower. */
+.blur-step {
+  position: absolute;
+  inset: 0;
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  mask-image: linear-gradient(180deg, transparent var(--from), #000 calc(var(--from) + 14%));
+}
+
+.blur-step:nth-of-type(1) { --blur: 2px; --from: 34%; }
+.blur-step:nth-of-type(2) { --blur: 4px; --from: 39%; }
+.blur-step:nth-of-type(3) { --blur: 8px; --from: 44%; }
+.blur-step:nth-of-type(4) { --blur: 14px; --from: 49%; }
+.blur-step:nth-of-type(5) { --blur: 24px; --from: 54%; }
+.blur-step:nth-of-type(6) { --blur: 40px; --from: 60%; }
+.blur-step:nth-of-type(7) { --blur: 64px; --from: 66%; }
+.blur-step:nth-of-type(8) { --blur: 100px; --from: 72%; }
+
+.home-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.72) 0%,
+    rgb(0 0 0 / 0.58) 6%,
+    rgb(0 0 0 / 0.46) 12%,
+    rgb(0 0 0 / 0.38) 20%,
+    rgb(0 0 0 / 0.35) 30%,
+    rgb(0 0 0 / 0.35) 40%,
+    rgb(0 0 0 / 0.42) 50%,
+    rgb(0 0 0 / 0.58) 60%,
+    rgb(0 0 0 / 0.74) 70%,
+    rgb(0 0 0 / 0.86) 80%,
+    rgb(0 0 0 / 0.94) 88%,
+    rgb(0 0 0 / 0.98) 95%,
+    #000 100%
+  );
+}
+
+body[data-page="home"] .shell-main {
+  position: relative;
+}
+
+body[data-page="home"] .shell-main::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 760px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side at 50% 48%, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.32) 50%, transparent 100%);
+}
+
+@media (max-width: 799px) {
+  body[data-page="home"] .home-backdrop {
+    height: max(110vh, 760px);
+  }
+
+  body[data-page="home"] .shell-main::before {
+    background: radial-gradient(closest-side at 50% 34%, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.28) 50%, transparent 100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-backdrop img {
+    animation: backdrop-in 0.8s var(--ease-out) both;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
 body[data-page="sleep"] {
   --glow: #1f4038;
   --hue: #8ec4ad;
