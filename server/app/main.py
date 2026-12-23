@@ -44,6 +44,16 @@ def _install_error_handlers(app: FastAPI) -> None:
         return error_response(500, "server_error", "Something went wrong on the server.")
 
 
+class PageFiles(StaticFiles):
+    """The web page's files. The browser asks on each load whether a file changed, so an update
+    shows at once instead of an old script talking to a new server."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(db_path: str = "compass.db", lan_config: Path | None = None) -> FastAPI:
     """lan_config: the passcode file, to let phones on the home Wi-Fi in (start.py --lan)."""
     app = FastAPI(title="Compass")
@@ -63,7 +73,7 @@ def create_app(db_path: str = "compass.db", lan_config: Path | None = None) -> F
 
     app.include_router(router)
     # The web page. Mounted last so /api and /health win.
-    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    app.mount("/", PageFiles(directory=WEB_DIR, html=True), name="web")
     return app
 
 

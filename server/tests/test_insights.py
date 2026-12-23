@@ -3,9 +3,10 @@ from datetime import date, timedelta
 import pytest
 
 from app.insights import (
-    active_shield, bedtime_guidance, build_history, build_insights, build_review, carry_over, find_patterns,
+    active_shield, build_history, build_insights, build_review, carry_over, open_tasks, find_patterns,
     find_streaks, sleep_patterns,
 )
+from app.tonight import bedtime_guidance
 from app.models import Habit, Settings, Shield, SleepSchedule, Target, normalize_day
 
 TODAY = "2026-11-13"  # a Friday
@@ -47,11 +48,21 @@ def test_pattern_needs_a_real_difference():
 
 
 def test_tag_pattern():
-    d = days({**{b: {"sleep_hours": 6, "tags": ["caffeine"]} for b in (1, 2, 3)},
-              **{b: {"sleep_hours": 8} for b in (4, 5, 6)}})
-    got = find_patterns(d, settings("sleep"), TODAY)
+    d = days({**{b: {"study_hours": 1, "tags": ["caffeine"]} for b in (1, 2, 3)},
+              **{b: {"study_hours": 3} for b in (4, 5, 6)}})
+    got = find_patterns(d, settings("study"), TODAY)
     assert [p["text"] for p in got] == [
-        "On days tagged Caffeine late you slept 6 h on average, against 8 h on other days."]
+        "On days tagged Caffeine late you studied 1 h on average, against 3 h on other days."]
+
+
+def test_a_tag_is_set_against_the_night_after_it_as_on_the_sleep_page():
+    # Sleep is saved on the day you wake: the short nights are the ones after the tagged days.
+    d = days({7: {"tags": ["caffeine"]}, 6: {"sleep_hours": 6, "tags": ["caffeine"]},
+              5: {"sleep_hours": 6, "tags": ["caffeine"]}, 4: {"sleep_hours": 6},
+              3: {"sleep_hours": 8}, 2: {"sleep_hours": 8}, 1: {"sleep_hours": 8}})
+    got = find_patterns(d, settings("sleep"), TODAY)
+    assert got == sleep_patterns(d, TODAY)
+    assert got[0]["text"] == "After days tagged Caffeine late you slept 6 h, against 8 h after other days."
 
 
 def test_mood_pattern():
@@ -165,7 +176,7 @@ def test_review_compares_this_week_with_the_one_before():
     assert sleep["change_text"] == "Up from 6 h."
     assert sleep["best"] == "Best day: Tuesday (8.5 h)."
     assert (sleep["score"], sleep["score_label"], sleep["previous_score"]) == (100, "Optimal", 80)
-    assert study["value_text"] == "16 h this week"
+    assert study["value_text"] == "16 h in the last 7 days"
     assert study["change_text"] == "Up from 7 h."
     assert r["score"] == {"value": 100, "previous": 69, "label": "Optimal", "headline": "Right on course",
                           "text": "Up 31 from the week before."}
@@ -177,7 +188,7 @@ def test_review_with_nothing_before_and_something_to_change():
     r = build_review(days(entries), settings("sleep", "study"), TODAY)
     assert r["modules"][1]["change_text"] == "Nothing logged the week before."
     assert r["score"]["text"] == ""
-    assert r["change"] == "One thing to change: Do one 30-minute study block on your nearest deadline."
+    assert r["change"] == "One thing to change: do one 30-minute study block on your nearest deadline."
 
 
 def test_review_with_no_data():
@@ -233,6 +244,18 @@ def test_carry_over_lists_yesterdays_unfinished_tasks_not_already_planned():
                                                          {"text": "Old task"}]
     finished = days({1: {"tasks": [{"text": "Email Sam", "done": True, "area": "work"}]}})
     assert carry_over({x["date"]: x for x in finished}, TODAY) == []
+
+
+def test_open_tasks_lists_every_past_unfinished_task_newest_first():
+    d = days({5: {"tasks": [{"text": "Fix bug", "done": False, "area": "work"},
+                            {"text": "Read ch. 2", "done": False, "area": "study"}]},
+              3: {"tasks": [{"text": "Fix bug", "done": True, "area": "work"},
+                            {"text": "Essay plan", "done": False}]},
+              1: {"tasks": [{"text": "Call Sam", "done": False, "area": "work"}]},
+              0: {"tasks": [{"text": "Essay plan", "done": False}]}})
+    # Fix bug was finished later; Essay plan is planned today.
+    assert open_tasks({x["date"]: x for x in d}, TODAY) == [{"text": "Call Sam", "area": "work"},
+                                                         {"text": "Read ch. 2", "area": "study"}]
 
 
 def test_carry_over_offers_every_unfinished_task_however_full_today_is():

@@ -3,6 +3,7 @@ from app.models import WorkProfile, WorkSchedule
 from app.sleep import hours_between
 
 STOP_TIP = "Pick a time to stop work today and keep to it."
+SET_STOP_TIP = "Stop at {end}, the end of your work hours, and keep to it."
 GENERAL_TIP = "Block 30 minutes {when} for your most urgent task."
 DERAILER_TIPS = {
     "priorities": "Pick the one task that matters most this week and give it 30 minutes {when}.",
@@ -32,7 +33,8 @@ def week_hours(schedule: WorkSchedule) -> float:
 def work_tip(profile: WorkProfile, mode: str) -> str:
     """The brief's Work tip: stop tip in limit mode, else the first derailer's tip."""
     if mode == "limit":
-        return STOP_TIP
+        # With set hours the stop time is already picked (and the stop reminder counts to it).
+        return SET_STOP_TIP.format(end=profile.schedule.end) if profile.schedule else STOP_TIP
     # No focus time answered reads the same as "It varies".
     when = WHEN[profile.focus] if profile.focus else NO_FOCUS_WHEN
     for d in profile.derailers:

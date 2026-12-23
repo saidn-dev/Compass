@@ -5,17 +5,20 @@ goal, hours and this week's tip. The page shows these lines as they are.
 Also the contributors: the bars that show what went into this week's score.
 """
 from app.areas import TOP_LEVELS, area_score, area_value, effective_target, score_words
-from app.brief import _fmt, round_value
+from app.brief import _fmt, expects_log, round_value
 from app.models import Settings
 from app.progress import goal_pace
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import LATE_GRACE_MINUTES, minutes_late
-from app.sleep_depth import caffeine_cutoff, morning_lines, quality_average
+from app.sleep_depth import caffeine_cutoff, hm, morning_lines, quality_average, regularity
 from app.focus import duration_text
 from app.study import days_left, goal_sessions, when_text
+from app.tonight import tonight_bedtime
 from app.work import week_hours, work_tip
 
-PERIODS = {"avg": "average a night", "sum": "this week"}
+# "This week" is kept for a calendar week (Focus stats, clients, the weekly plan); the modules'
+# numbers always cover the last 7 days.
+PERIODS = {"avg": "average a night", "sum": "last 7 days"}
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
@@ -27,9 +30,10 @@ def _sleep(settings: Settings, window: list[dict]) -> dict:
         hours = target_for(settings, "sleep").target
         return {"title": "Your goal", "lines": [f"{_fmt(hours)} h a night", *mornings]}
     # Late nights are the Bedtime ring's job; the schedule says the plan and the coffee cutoff.
+    # The coffee line protects tonight's bedtime, which short nights or a plan may have moved.
     return {"title": "Your schedule",
-            "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}", caffeine_cutoff(schedule.bedtime),
-                      *mornings]}
+            "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}",
+                      caffeine_cutoff(tonight_bedtime(settings, window)[0]), *mornings]}
 
 
 def _sessions_text(minutes: int, count: int, hours: float | None) -> str:
@@ -40,12 +44,14 @@ def _sessions_text(minutes: int, count: int, hours: float | None) -> str:
     return f"{count} session{'' if count == 1 else 's'} · {total}"
 
 
-def _study(settings: Settings, today: str, days: list[dict]) -> dict:
+def _study(settings: Settings, today: str, days: list[dict], plan: dict | None = None) -> dict:
     """Each goal with its countdown and hours, then its pace line when it has one.
 
     "goals" carries the same goals for the page to draw: the countdown, the session total
-    (sessions whose task is the goal's name), the pace line and the steps.
+    (sessions whose task is the goal's name), the pace line, today's share of the exam plan
+    and the steps.
     """
+    shares = {p["name"]: p for p in (plan or {}).get("items", [])}
     lines, goals = [], []
     for i, g in enumerate(settings.study_goals):
         parts = [g.name]
@@ -65,6 +71,7 @@ def _study(settings: Settings, today: str, days: list[dict]) -> dict:
             "when": when_text(days_left(g.date, today)) if g.date else None,
             "sessions": _sessions_text(minutes, count, g.hours),
             "pace": pace,
+            "plan": shares.get(g.name),
             "steps": [s.model_dump() for s in g.steps],
             "steps_text": f"{done} of {len(g.steps)} steps done" if g.steps else None,
         })
@@ -107,13 +114,13 @@ def _work(settings: Settings) -> dict:
 
 
 def module_details(area_id: str, settings: Settings, window: list[dict], today: str,
-                   days: list[dict] | None = None) -> dict:
+                   days: list[dict] | None = None, plan: dict | None = None) -> dict:
     """{"title", "lines"} for one module's page. window: the last 7 days, oldest first;
-    days: every day loaded (up to 12 weeks), for the study goals' pace."""
+    days: every day saved, for the study goals' totals and pace; plan: today's exam plan."""
     if area_id == "sleep":
         return _sleep(settings, window)
     if area_id == "study":
-        return _study(settings, today, days or window)
+        return _study(settings, today, days or window, plan)
     return _work(settings)
 
 
@@ -121,8 +128,8 @@ def _contributor(label: str, text: str, score: int | None, mode: str = "up") -> 
     return {"label": label, "text": text, "score": score, "level": score_words(score, mode)[0]}
 
 
-# The Hours line reads "4 of 10 h this week" or "6.5 of 7.5 h a night on average".
-HOURS_PERIODS = {"avg": "a night on average", "sum": "this week"}
+# The Hours line reads "4 of 10 h in the last 7 days" or "6.5 of 7.5 h a night on average".
+HOURS_PERIODS = {"avg": "a night on average", "sum": "in the last 7 days"}
 LATE_NIGHTS_OK = 2  # 1-2 late nights is Ok, more is Too much
 
 
@@ -137,11 +144,13 @@ def _late_nights_score(late: int) -> int:
     return 85 if late <= LATE_NIGHTS_OK else 50
 
 
-def module_contributors(area_id: str, settings: Settings, window: list[dict]) -> list[dict]:
-    """The bars under a module's score: what went into this week's number.
+def module_contributors(area_id: str, settings: Settings, window: list[dict],
+                        nights: list[dict] | None = None) -> list[dict]:
+    """The bars under a module's score: what went into the last 7 days' number.
 
-    Hours (the week's value against its target), Bedtime (for a sleep schedule: nights in
-    bed on time) and Logging (how many of the 7 days have a number).
+    Hours (the value against its target), Bedtime (for a sleep schedule: nights in bed on
+    time), Quality and Regularity (Sleep) and Logging (how many of the days that ask for a log
+    have one). nights: the last two weeks, for Regularity.
     """
     area = AREAS_BY_ID[area_id]
     target = target_for(settings, area_id)
@@ -170,18 +179,23 @@ def module_contributors(area_id: str, settings: Settings, window: list[dict]) ->
         quality = quality_average(window)
         rows.append(_contributor("Quality", "Not rated", None) if quality is None
                     else _contributor("Quality", f"{_fmt(quality)} of 5 on average", area_score(quality, 5, "up")))
+        steady = regularity(nights or [])
+        rows.append(_contributor("Regularity", "Needs 6 nights in a row with both times", None) if steady is None
+                    else _contributor("Regularity", f"Bed and wake times about {hm(steady['apart'])} apart from night to night",
+                                      steady["score"]))
 
-    # A rest day with nothing logged isn't a missed day (for weekly totals).
-    excused = sum(d.get("rest") is True and d.get(area.field) is None for d in window) if area.aggregate == "sum" else 0
-    expected = len(window) - excused
+    # A blank isn't a missed day when nothing was asked for: today (still open), a rest day, or
+    # a day off in the work schedule.
+    today = window[-1]["date"]
     logged = sum(d.get(area.field) is not None for d in window)
+    expected = logged + sum(d.get(area.field) is None and expects_log(area, d, settings, today) for d in window)
     share = round(logged / expected * 100) if expected else None
     rows.append(_contributor("Logging", f"{logged} of {expected} days", share))
     return rows
 
 
 def top_reason(contributors: list[dict]) -> str | None:
-    """"Mostly hours: 4 of 10 h this week": the weakest contributor below the top level, or None."""
+    """"Mostly hours: 4 of 10 h in the last 7 days": the weakest contributor below the top level, or None."""
     # Bedtime's own top word ("On time") counts as the top level too.
     top = (*TOP_LEVELS, BEDTIME_WORDS[100])
     below = [c for c in contributors if c["score"] is not None and c["level"] not in top]

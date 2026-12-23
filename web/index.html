@@ -252,7 +252,7 @@
       <div id="onboarding-step-session" hidden>
         <p class="step-label">Step 8 of 8</p>
         <h2 id="onb-heading-session" tabindex="-1">Your first focus session</h2>
-        <p class="lead">Start one now and Compass opens with the timer running. It counts toward this week.</p>
+        <p class="lead">Start one now and Compass opens with the timer running. It counts toward your hours.</p>
         <form id="onboarding-session-form" class="panel" novalidate>
           <div id="onboarding-session-fields"></div>
           <p class="form-error" id="onboarding-session-error" role="alert" hidden></p>
@@ -283,14 +283,9 @@
         <div class="page-side">
           <section data-order="3" class="panel panel-focus" aria-labelledby="focus-title">
             <h2 id="focus-title">Today's focus</h2>
+            <div id="today-plan"></div>
             <div id="tasks"></div>
-            <div class="task-area-picker" id="task-area"></div>
-            <form id="task-form" class="inline-form" novalidate>
-              <label for="task-text" class="visually-hidden">New focus task</label>
-              <input id="task-text" name="text" type="text" maxlength="200" placeholder="Add a task" autocomplete="off">
-              <button type="submit" class="btn">Add</button>
-            </form>
-            <p class="form-error" id="task-error" role="alert" hidden></p>
+            <div id="task-search"></div>
             <div class="carry-over" id="carry-over"></div>
             <div class="focus-summary" id="focus-summary"></div>
           </section>
@@ -300,7 +295,7 @@
               <p class="save-status" id="note-status" role="status" aria-live="polite"></p>
             </div>
             <label for="note" class="visually-hidden">Notes for today</label>
-            <textarea id="note" name="note" rows="6" maxlength="5000" placeholder="Anything on your mind. Saves automatically."></textarea>
+            <textarea id="note" name="note" rows="3" maxlength="5000" placeholder="Anything on your mind. Saves automatically."></textarea>
           </section>
         </div>
         <div class="page-main">
@@ -381,7 +376,7 @@
                 <input id="focus-goal" name="daily_goal" type="number" inputmode="numeric" min="0" max="720" step="5" aria-describedby="focus-goal-hint">
                 <span class="unit">min</span>
               </div>
-              <p class="hint" id="focus-goal-hint">0 for no goal. With a goal, streaks count the days you reach it.</p>
+              <p class="hint" id="focus-goal-hint">0 for no goal. With a goal, the streak on Focus stats counts the days you reach it. The 7-day badge counts any day with a session.</p>
             </div>
             <div class="focus-prefs-row">
               <div class="field">

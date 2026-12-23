@@ -84,10 +84,10 @@ test("the Focus panel controls the running area even when another module was pic
   assert.ok(html.includes("Work session 1 of 4"));
 });
 
-test("Focus overview uses TickTick-style tiles split today and this week by area", () => {
+test("Focus overview uses TickTick-style tiles split today and the last 7 days by area", () => {
   const html = renderFocusTotals(FOCUS);
-  assert.ok(html.includes("Today's Pomo") && html.includes("Today's Focus"));
-  assert.ok(html.includes("Week's Pomo") && html.includes("Week's Focus"));
+  assert.ok(html.includes("Focus today") && html.includes("Sessions today"));
+  assert.ok(html.includes("Focus, last 7 days") && html.includes("Sessions, last 7 days"));
   assert.ok(html.includes('focus-stat-value">2<') && html.includes('focus-stat-value">5<'));
   assert.ok(html.includes("1 h 15 min") && html.includes("3 h 30 min"));
   assert.ok(html.includes("Study 50 min") && html.includes("Work 25 min"));
@@ -168,7 +168,7 @@ test("each Focus mode has its own task popover above the ring", () => {
   assert.ok(html.includes('<span class="visually-hidden">Task: </span>'));
   const watchPane = html.slice(html.indexOf('id="focus-pane-stopwatch"'));
   assert.ok(watchPane.indexOf('id="watch-task"') < watchPane.indexOf("focus-card-dial"));
-  assert.ok(html.includes(">Pomo</button>") && html.includes(">Stopwatch</button>"));
+  assert.ok(html.includes(">Timer</button>") && html.includes(">Stopwatch</button>"));
 });
 
 test("the Focus page puts the timer pane beside a rail of totals and the record", () => {
@@ -364,7 +364,7 @@ test("the round size in the timer's words follows the options", () => {
   assert.match(renderFocusCard("study", s, [], NOW), /session 1 of 3/i);
 });
 
-// --- the daily goal, notes and pomo estimates ---
+// --- the daily goal, notes and session estimates ---
 
 test("the daily goal shows today's minutes against it, and nothing without a goal", () => {
   assert.strictEqual(renderFocusGoal(50, 0), "");
@@ -396,16 +396,16 @@ test("a session just saved without a note gets the Add a note prompt; one with a
   assert.ok(!renderFocusLog(data, TODAY).includes("focus-note-prompt"));
 });
 
-test("the task picker shows pomos done against the plan, and the chosen task gets a − / + line", () => {
+test("the task picker shows sessions done against the plan, and the chosen task gets a − / + line", () => {
   const pop = renderTaskPopover("focus-task", [{ text: "Essay", done: false }, { text: "Read", done: false }], [], "Essay",
-    { estimates: { Essay: 4 }, pomos: { Essay: 2, Read: 1 } });
-  assert.ok(pop.includes('aria-label="2 of 4 pomos">2/4</span>') && pop.includes('aria-label="1 pomo">1</span>'));
+    { estimates: { Essay: 4 }, tallies: { Essay: 2, Read: 1 } });
+  assert.ok(pop.includes('aria-label="2 of 4 sessions">2/4</span>') && pop.includes('aria-label="1 session">1</span>'));
   assert.strictEqual(renderTaskEstimate("", 0, 0), "");
   const line = renderTaskEstimate("Essay", 2, 4);
-  assert.ok(line.includes("2 of 4 pomos done") && line.includes('data-task="Essay"'));
+  assert.ok(line.includes("2 of 4 sessions done") && line.includes('data-task="Essay"'));
   assert.ok(!/data-estimate-step="-1"[^>]*disabled/.test(line));
   assert.ok(/data-estimate-step="-1"[^>]*disabled/.test(renderTaskEstimate("Read", 1, 0)));
   assert.ok(/data-estimate-step="1"[^>]*disabled/.test(renderTaskEstimate("Big", 0, 20)));
   const page = renderFocusPage(FOCUS, IDLE, TASKS, NOW, "", { ...pageOptions, preset: "Revise <ch 5>", estimates: { "Revise <ch 5>": 3 } });
-  assert.ok(page.includes("1 of 3 pomos done"));
+  assert.ok(page.includes("1 of 3 sessions done"));
 });

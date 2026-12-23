@@ -13,6 +13,7 @@ from app.models import Settings
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import LATE_GRACE_MINUTES, minutes_late
 from app.study import study_line
+from app.tonight import sleep_tip
 from app.work import work_tip
 
 FIRST_BRIEF = "Log today's numbers to get your first brief."
@@ -41,7 +42,7 @@ def _amount(area: Area, value: float) -> str:
 
 
 def _describe(area: Area, value: float, target: float) -> str:
-    period = "average" if area.aggregate == "avg" else "this week"
+    period = "average" if area.aggregate == "avg" else "in the last 7 days"
     return f"{_amount(area, value)} {period} against {_amount(area, target)}"
 
 
@@ -85,23 +86,42 @@ def _behind_by(value: float, target: float, mode: str) -> float:
 
 
 def bedtime_line(window: list[dict], planned: str) -> tuple[str, dict] | None:
-    """"In bed after 22:30 on 3 of 6 nights." and its fact, or None with fewer than 4 bedtimes."""
+    """"Late for your 22:30 bedtime on 3 of 6 nights." and its fact, or None with fewer than 4
+    bedtimes. Up to 30 minutes after it still counts as on time, as on the Sleep page's ring."""
     bedtimes = [d["bedtime"] for d in window if d.get("bedtime")]
     if len(bedtimes) < MIN_BEDTIME_NIGHTS:
         return None
     late = sum(minutes_late(b, planned) > LATE_GRACE_MINUTES for b in bedtimes)
     n = len(bedtimes)
     if late == 0:
-        text = f"In bed by {planned} on all {n} nights."
+        text = f"On time for your {planned} bedtime on all {n} nights."
     else:
-        text = f"In bed after {planned} on {late} of {n} nights."
+        text = f"Late for your {planned} bedtime on {late} of {n} nights."
     return text, {"area_id": "sleep", "kind": "bedtime", "value": late, "nights": n, "bedtime": planned}
 
 
-def build_brief(days: list[dict], settings: Settings, today: str) -> dict:
+def enough_logged(area: Area, window: list[dict], settings: Settings, today: str) -> bool:
+    """True when every day that asks for a log has one: not today (still open), a rest day, or
+    a day off in the work schedule."""
+    return all(d.get(area.field) is not None or not expects_log(area, d, settings, today) for d in window)
+
+
+def expects_log(area: Area, day: dict, settings: Settings, today: str) -> bool:
+    """Whether a blank on this day is a missed log."""
+    if day.get("date", today) == today:
+        return False
+    if area.aggregate == "sum" and day.get("rest") is True:
+        return False
+    if area.id == "work" and settings.work.schedule is not None:
+        return date.fromisoformat(day["date"]).weekday() in settings.work.schedule.days
+    return True
+
+
+def build_brief(days: list[dict], settings: Settings, today: str, plan: dict | None = None) -> dict:
+    """days: the last 7 days; plan: today's exam plan, for the deadline sentence."""
     dates = last_n_dates(today, 7)
     by_date = {d["date"]: d for d in days if d["date"] in dates}
-    window = [by_date.get(k, {}) for k in dates]
+    window = [by_date.get(k, {"date": k}) for k in dates]
 
     rows = []  # (area, value, target, mode)
     for area_id in settings.modules:
@@ -126,7 +146,7 @@ def build_brief(days: list[dict], settings: Settings, today: str) -> dict:
     bedtime = None
     if settings.sleep_schedule is not None and "sleep" in settings.modules:
         bedtime = bedtime_line(window, settings.sleep_schedule.bedtime)
-    study = study_line(settings.study_goals, today) if "study" in settings.modules else None
+    study = study_line(settings.study_goals, today, plan) if "study" in settings.modules else None
 
     points = [(k, d.get(area.field)) for k, d in zip(dates, window) if d.get(area.field) is not None]
     if bedtime and area.id == "sleep":
@@ -147,11 +167,18 @@ def build_brief(days: list[dict], settings: Settings, today: str) -> dict:
         weekday = WEEKDAYS[date.fromisoformat(key).weekday()]
         second = f"{word} was {weekday} ({_amount(area, worst)})."
         facts.append({"area_id": area.id, "value": worst, "target": target, "mode": mode, "date": key})
+    elif enough_logged(area, window, settings, today):
+        second = None  # nothing was missed, so there is nothing to ask for
     else:
         second = f"Log {area.label} on more days to see a pattern."
 
-    tip = work_tip(settings.work, mode) if area.id == "work" else area.suggestion
-    sentences = [first, second, offer(tip, area.id, mode, settings.tone)]
+    if area.id == "work":
+        tip = work_tip(settings.work, mode)
+    elif area.id == "sleep":
+        tip = sleep_tip(settings, window, area.suggestion)
+    else:
+        tip = area.suggestion
+    sentences = [s for s in (first, second, offer(tip, area.id, mode, settings.tone)) if s]
     sleep = next((r for r in rows if r[0].id == "sleep"), None)
     low_sleep = sleep is not None and sleep[1] < LOW_SLEEP_HOURS
 

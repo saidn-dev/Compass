@@ -1,7 +1,7 @@
 // Tests for stats.js and the stats page's period card, run with: node --test web/tests/
 import test from "node:test";
 import assert from "node:assert";
-import { canStep, focusPeriod, focusStreaks, minutesByHour, periodLabel, periodRange, pomoCounts } from "../js/stats.js";
+import { canStep, focusPeriod, focusStreaks, minutesByHour, periodLabel, periodRange, sessionCounts } from "../js/stats.js";
 import { renderFocusAchievements, renderStatsPeriod } from "../js/render.js";
 
 const TODAY = "2026-11-19"; // a Thursday
@@ -75,6 +75,8 @@ test("streaks count focus days, or goal days when there is a goal, and today may
   assert.deepStrictEqual(focusStreaks(year), { longest: 3, current: 3 });
   assert.deepStrictEqual(focusStreaks(year, 60), { longest: 2, current: 2 });
   assert.deepStrictEqual(focusStreaks([]), { longest: 0, current: 0 });
+  // A rest or paused day (the 15th) neither breaks the streak nor adds to it.
+  assert.deepStrictEqual(focusStreaks(year, 0, ["2026-11-15"]), { longest: 4, current: 4 });
 });
 
 const DATA = { sessions: SESSIONS, year: [{ date: "2025-11-20", minutes: 0 }] };
@@ -112,8 +114,8 @@ test("achievements show the level, the way to the next and earned badges", () =>
   assert.ok(top.includes("The top level.") && top.includes("Top level reached"));
 });
 
-test("pomo counts are sessions per named task", () => {
-  assert.deepStrictEqual(pomoCounts(SESSIONS), { Essay: 2, Invoices: 2, Revise: 1 });
+test("session counts are sessions per named task", () => {
+  assert.deepStrictEqual(sessionCounts(SESSIONS), { Essay: 2, Invoices: 2, Revise: 1 });
 });
 
 test("a stacked bar never runs past the top of its chart", () => {

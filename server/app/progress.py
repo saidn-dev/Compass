@@ -1,7 +1,8 @@
-"""Progress over time: the weekly Focus Report and the pace for dated study goals.
+"""Progress over time: the weekly progress report and the pace for dated study goals.
 
-Focus means Study and Work hours together, focus sessions included (the days passed in
-already carry them; see app/focus.py). A gap is never counted as 0.
+The report counts Study and Work hours together, typed in or from the timer (the days passed in
+already carry the sessions; see app/focus.py). "Focus" is left for timer sessions alone, as on
+the Focus page. A gap is never counted as 0.
 """
 import math
 from datetime import date, timedelta
@@ -9,12 +10,12 @@ from datetime import date, timedelta
 from app.areas import last_n_dates
 from app.baseline import first_logged
 from app.brief import WEEKDAYS, _fmt
-from app.focus import duration_text
 from app.models import Settings, StudyGoal
 from app.study import days_left
 
 REPORT_UNLOCK_DAYS = 7
 PACE_DAYS = 14
+FAR_LATE_DAYS = 30  # later than this, the hours you'd reach say more than a date months away
 FOCUS_AREAS = {"study": "study_hours", "work": "work_hours"}
 
 
@@ -40,33 +41,34 @@ def _week_total(by_date: dict[str, dict], keys: list[str], fields: list[str]) ->
 
 
 def focus_report(days: list[dict], settings: Settings, today: str) -> dict | None:
-    """The weekly Focus Report, or None when neither Study nor Work is switched on.
+    """The weekly progress report, or None when neither Study nor Work is switched on.
 
     Locked for the first 7 days: {"locked": True, "text"}. Then {"locked": False, "lines"}:
-    this week's focus with the best and worst day, this week against the starting point
+    the last 7 days' hours with the best and worst day, those hours against the starting point
     (the onboarding estimate, or the first 7 days without one) and the time reclaimed since.
     """
     fields = [FOCUS_AREAS[m] for m in settings.modules if m in FOCUS_AREAS]
     if not fields:
         return None
+    what = " and ".join(m for m in ("study", "work") if m in settings.modules)
     by_date = {d["date"]: d for d in days}
     start_point = settings.starting_point
     start = (start_point.date if start_point and start_point.date else None) or first_logged(days)
     if start is None:
-        return {"locked": True, "text": "Your first Focus Report unlocks 7 days after you start logging."}
+        return {"locked": True, "text": "Your first report unlocks 7 days after you start logging."}
     day_number = (date.fromisoformat(today) - date.fromisoformat(start)).days + 1
     if day_number <= REPORT_UNLOCK_DAYS:
         unlock = (date.fromisoformat(start) + timedelta(days=REPORT_UNLOCK_DAYS)).isoformat()
         return {"locked": True, "day": max(day_number, 1),
-                "text": f"Your first Focus Report unlocks on {_day_text(unlock)} · day {max(day_number, 1)} of 7."}
+                "text": f"Your first report unlocks on {_day_text(unlock)} · day {max(day_number, 1)} of 7."}
 
     week_keys = last_n_dates(today, 7)
     total = _week_total(by_date, week_keys, fields)
     lines = []
     if total is None:
-        lines.append("This week: no focus logged yet.")
+        lines.append(f"Last 7 days: no {what} logged yet.")
     else:
-        lines.append(f"This week: {_hours(total)} of focus.")
+        lines.append(f"Last 7 days: {_hours(total)} of {what}.")
         logged = [(k, _focus(by_date.get(k, {}), fields)) for k in week_keys]
         logged = [(k, v) for k, v in logged if v is not None]
         if len(logged) >= 2:
@@ -90,7 +92,7 @@ def focus_report(days: list[dict], settings: Settings, today: str) -> dict | Non
         if diff > 0:
             lines.append(f"{_hours(diff)} a week over {basis}.")
         elif diff < 0:
-            lines.append(f"{_hours(-diff)} under {basis} this week.")
+            lines.append(f"{_hours(-diff)} under {basis}.")
         else:
             lines.append(f"The same as {basis}.")
 
@@ -109,16 +111,11 @@ def focus_report(days: list[dict], settings: Settings, today: str) -> dict | Non
     return {"locked": False, "lines": lines}
 
 
-def _rounded_minutes(hours: float) -> int:
-    """Hours as whole minutes, rounded up to the next 5 so the advice is enough."""
-    return max(5, math.ceil(hours * 60 / 5) * 5)
-
-
 def goal_pace(goal: StudyGoal, days: list[dict], today: str) -> str | None:
-    """"At this pace you'll reach X by Thu 27 Nov, 2 days late. 30 min more a day closes it."
+    """"At this pace you'll reach X by Thu 27 Nov, 2 days late."
 
     Counts the focus sessions whose task is the goal's name. None without a date still to come
-    or an hours estimate.
+    or an hours estimate. What to do about it is the exam plan's job (app/exam_plan.py).
     """
     if not goal.date or not goal.hours:
         return None
@@ -134,18 +131,17 @@ def goal_pace(goal: StudyGoal, days: list[dict], today: str) -> str | None:
 
     recent_keys = set(last_n_dates(today, PACE_DAYS))
     per_day = sum(m for k, m in sessions if k in recent_keys) / 60 / PACE_DAYS
-    days_to_go = max(left, 1)
     if per_day == 0:
-        need = duration_text(_rounded_minutes(remaining / days_to_go))
-        return (f"No sessions on {goal.name} in the last {PACE_DAYS} days. "
-                f"{need} a day gets you there by {_day_text(goal.date)}.")
+        return f"No sessions on {goal.name} in the last {PACE_DAYS} days."
 
     finish = date.fromisoformat(today) + timedelta(days=math.ceil(remaining / per_day))
     late = (finish - date.fromisoformat(goal.date)).days
+    if late > FAR_LATE_DAYS:
+        reached = done + per_day * left
+        return f"At this pace you'll have {_hours(reached)} of {_fmt(goal.hours)} h done by {_day_text(goal.date)}."
     if late > 0:
-        extra = duration_text(_rounded_minutes(remaining / days_to_go - per_day))
         return (f"At this pace you'll reach {goal.name} by {_day_text(finish.isoformat())}, "
-                f"{late} day{'' if late == 1 else 's'} late. {extra} more a day closes it.")
+                f"{late} day{'' if late == 1 else 's'} late.")
     if late == 0:
         return f"At this pace you'll reach {goal.name} right on {_day_text(goal.date)}."
     early = -late

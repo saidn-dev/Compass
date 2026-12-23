@@ -3,20 +3,27 @@
 Thin glue only. It calls the rule files and the database and returns JSON.
 """
 import json
+from calendar import monthrange
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, Header, Query, Request
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
 
 from app.areas import AREAS, last_n_dates
+from app.clients import timesheet, timesheet_name
 from app.dashboard import build_dashboard
 from app.focus import YEAR_DAYS, add_session, edit_session, focus_page, remove_session, with_focus_hours
 from app.insights import HISTORY_WEEKS, build_insights
 from app.db import Repository
-from app.models import MAX_SESSION_NOTE, MAX_TASK_TEXT, SESSION_AREAS, SESSION_MINUTES, Settings, check_date_key, merge_numbers
+from app.models import (
+    MAX_CLIENT_ID, MAX_SESSION_NOTE, MAX_TASK_TEXT, SESSION_AREAS, SESSION_MINUTES, Settings, check_date_key,
+    merge_day, merge_numbers,
+)
+from app.review import rate_in_goals
 from app.settings_rules import apply_onboarding, check_settings
 from app.sleep import Age, HabitId, Role, parse_time, suggest
+from app.study import renamed_goal
 
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 CONFIRM_DELETE = "delete-all"
@@ -44,6 +51,7 @@ class NewSession(BaseModel):
     minutes: Annotated[int, Field(ge=SESSION_MINUTES[0], le=SESSION_MINUTES[1])]
     ended_at: str
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_SESSION_NOTE)] | None = None
+    client: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_CLIENT_ID)] | None = None
 
     @field_validator("ended_at", mode="before")
     @classmethod
@@ -55,11 +63,12 @@ class NewSession(BaseModel):
 
 
 class SessionChange(BaseModel):
-    """A change to a saved session from the Focus record: its length, end time, task or note."""
+    """A change to a saved session from the Focus record: its length, end time, task, note or client."""
     minutes: Annotated[int, Field(ge=SESSION_MINUTES[0], le=SESSION_MINUTES[1])] | None = None
     ended_at: str | None = None
     task: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_TASK_TEXT)] | None = None
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_SESSION_NOTE)] | None = None
+    client: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_CLIENT_ID)] | None = None
 
     @field_validator("ended_at", mode="before")
     @classmethod
@@ -70,6 +79,19 @@ class SessionChange(BaseModel):
         if time is None:
             raise ValueError("Times must look like HH:MM, e.g. 14:05.")
         return time
+
+
+class Rating(BaseModel):
+    """How a topic went, from the Study page's review list."""
+    goal: str
+    topic: str
+    rating: Literal["weak", "ok", "strong"]
+    date: str
+
+    @field_validator("date")
+    @classmethod
+    def _date(cls, v: str) -> str:
+        return check_date_key(v)
 
 
 class SleepAnswers(BaseModel):
@@ -113,6 +135,43 @@ def replace_settings(settings: Settings, repo: Repo) -> Settings:
     return repo.get_settings()
 
 
+@router.patch("/settings")
+def change_settings(body: Annotated[dict, Body()], repo: Repo) -> Settings:
+    """Change only the fields sent, so a page holding old settings can't undo what another tab
+    or phone saved. A study goal that was only renamed keeps its sessions."""
+    unknown = [k for k in body if k not in Settings.model_fields]
+    if unknown:
+        raise ValueError(f"Unknown setting: {unknown[0]}.")
+    renamed = None
+
+    def change(old: Settings) -> Settings:
+        nonlocal renamed
+        try:
+            new = check_settings(Settings.model_validate({**old.model_dump(), **body}))
+        except ValidationError as e:
+            # The same wording a refused PUT gets (app/main.py).
+            first = e.errors()[0]
+            where = ".".join(str(p) for p in first["loc"])
+            message = first["msg"].removeprefix("Value error, ")
+            raise ValueError(f"{where}: {message}" if where else message) from None
+        renamed = renamed_goal(old.study_goals, new.study_goals)
+        return new
+
+    repo.change_settings(change)
+    if renamed:
+        repo.rename_task(*renamed)
+    return repo.get_settings()
+
+
+@router.post("/study/review")
+def rate_topic(body: Rating, repo: Repo) -> Settings:
+    try:
+        return repo.change_settings(lambda s: s.model_copy(update={
+            "study_goals": rate_in_goals(s.study_goals, body.goal, body.topic, body.rating, body.date)}))
+    except LookupError:
+        raise ApiError(404, "not_found", "That topic isn't on your list any more.") from None
+
+
 @router.post("/onboarding")
 def onboarding(body: Onboarding, repo: Repo) -> Settings:
     repo.put_settings(apply_onboarding(repo.get_settings(), body.modules))
@@ -136,44 +195,42 @@ def read_day(date_key: str, repo: Repo) -> dict:
 
 @router.put("/days/{date_key}")
 def save_day(date_key: str, body: Annotated[dict, Body()], repo: Repo) -> dict:
-    check_date_key(date_key)
     # Sessions change only through their own URLs below, so a page holding an old
     # copy of the day (sent back to save a note, say) can't wipe a new session.
-    stored = repo.get_day(date_key)
-    repo.put_day({**body, "date": date_key, "sessions": stored["sessions"]})
-    return repo.get_day(date_key)
+    return repo.change_day(check_date_key(date_key),
+                           lambda stored: {**body, "date": date_key, "sessions": stored["sessions"]})
+
+
+@router.patch("/days/{date_key}")
+def change_day(date_key: str, body: Annotated[dict, Body()], repo: Repo) -> dict:
+    """Save only the fields sent; the rest of the day stays as it is stored."""
+    return repo.change_day(check_date_key(date_key), lambda stored: merge_day(stored, body))
 
 
 @router.post("/days/{date_key}/sessions")
 def save_focus_session(date_key: str, body: NewSession, repo: Repo) -> dict:
-    day = repo.get_day(check_date_key(date_key))
-    repo.put_day(add_session(day, body.model_dump()))
-    return repo.get_day(date_key)
+    return repo.change_day(check_date_key(date_key), lambda day: add_session(day, body.model_dump()))
 
 
 @router.delete("/days/{date_key}/sessions/{session_id}")
 def remove_focus_session(date_key: str, session_id: str, repo: Repo) -> dict:
-    day = repo.get_day(check_date_key(date_key))
     try:
-        repo.put_day(remove_session(day, session_id))
+        return repo.change_day(check_date_key(date_key), lambda day: remove_session(day, session_id))
     except LookupError:
         raise ApiError(404, "not_found", "There's no such focus session on that day.") from None
-    return repo.get_day(date_key)
 
 
 @router.patch("/days/{date_key}/sessions/{session_id}")
 def change_focus_session(date_key: str, session_id: str, body: SessionChange, repo: Repo) -> dict:
-    day = repo.get_day(check_date_key(date_key))
-    # Only the fields sent change; "task": "" or "note": "" clears it.
+    # Only the fields sent change; "task": "", "note": "" or "client": "" clears it.
     changes = body.model_dump(exclude_unset=True)
-    for field in ("task", "note"):
+    for field in ("task", "note", "client"):
         if field in changes and not changes[field]:
             changes[field] = None
     try:
-        repo.put_day(edit_session(day, session_id, changes))
+        return repo.change_day(check_date_key(date_key), lambda day: edit_session(day, session_id, changes))
     except LookupError:
         raise ApiError(404, "not_found", "There's no such focus session on that day.") from None
-    return repo.get_day(date_key)
 
 
 @router.post("/days/bulk")
@@ -195,14 +252,20 @@ def save_days_bulk(body: Bulk, repo: Repo) -> dict:
 
 # --- dashboard ---
 
+def _every_day(repo: Repository, today: str, at_least: int) -> list[dict]:
+    """From the first saved day (or `at_least` days back, if that is earlier) to today. Totals,
+    streaks and "since you started" are lifetime numbers, so no page may cut them short."""
+    first = last_n_dates(today, at_least)[0]
+    earliest = repo.earliest_date()
+    return repo.days_between(min(first, earliest or first), today)
+
+
 @router.get("/dashboard")
 def dashboard(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = None) -> dict:
     # date.today() is the computer's local date, never UTC.
     today = check_date_key(date_key) if date_key else date.today().isoformat()
-    # 12 weeks: the last 7 days for the numbers, the rest for each area's history.
-    first = last_n_dates(today, HISTORY_WEEKS * 7)[0]
     # Focus session minutes count as Study and Work hours from here on.
-    return build_dashboard(with_focus_hours(repo.days_between(first, today)), repo.get_settings(), today)
+    return build_dashboard(with_focus_hours(_every_day(repo, today, HISTORY_WEEKS * 7)), repo.get_settings(), today)
 
 
 # --- insights ---
@@ -210,8 +273,7 @@ def dashboard(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] =
 @router.get("/insights")
 def insights(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = None) -> dict:
     today = check_date_key(date_key) if date_key else date.today().isoformat()
-    first = last_n_dates(today, HISTORY_WEEKS * 7)[0]
-    return build_insights(with_focus_hours(repo.days_between(first, today)), repo.get_settings(), today)
+    return build_insights(with_focus_hours(_every_day(repo, today, HISTORY_WEEKS * 7)), repo.get_settings(), today)
 
 
 # --- focus page ---
@@ -219,13 +281,28 @@ def insights(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = 
 @router.get("/focus")
 def focus(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = None) -> dict:
     today = check_date_key(date_key) if date_key else date.today().isoformat()
-    # From the first saved day (or a year back, for the year grid) to today: the lifetime
-    # totals and achievements read them all; the stats page's periods read the last 53 weeks.
-    first = last_n_dates(today, YEAR_DAYS)[0]
-    earliest = repo.earliest_date()
-    if earliest and earliest < first:
-        first = earliest
-    return focus_page(repo.days_between(first, today), repo.get_settings(), today)
+    # The lifetime totals and achievements read every day; the periods read the last 53 weeks.
+    return focus_page(_every_day(repo, today, YEAR_DAYS), repo.get_settings(), today)
+
+
+# --- timesheet ---
+
+@router.get("/timesheet")
+def download_timesheet(repo: Repo, client: str, month: str) -> Response:
+    """One client's Work sessions in a month ("2026-12") as a CSV file."""
+    who = next((c for c in repo.get_settings().clients if c.id == client), None)
+    if who is None:
+        raise ApiError(404, "not_found", "There's no such client.")
+    check_date_key(f"{month}-01")
+    # utf-8-sig: Excel reads names with accents right only when the file starts with a BOM.
+    text = timesheet(who, repo.days_between(f"{month}-01", _month_end(month)), month).encode("utf-8-sig")
+    return Response(text, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{timesheet_name(who, month)}"'})
+
+
+def _month_end(month: str) -> str:
+    year, number = map(int, month.split("-"))
+    return f"{month}-{monthrange(year, number)[1]:02d}"
 
 
 # --- backup and delete ---

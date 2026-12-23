@@ -4,28 +4,30 @@
 import * as api from "./api.js";
 import "./focusring.js";
 import { installShortcuts } from "./shortcuts.js";
+import { bindModuleExtras } from "./module-extras.js";
+import { energyLine, modulePanels, renderHomePlan } from "./panels.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
   gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
   renderStudyGoals, studyDateHint,
   renderWorkQuestion, WORK_QUESTIONS, weekHoursText,
-  renderNav, renderModulePage, renderModuleEdit, MODULE_PARTS,
+  renderNav, renderModulePage, renderModuleEdit,
   renderCheckIn, renderCarryOver, renderInsights,
   renderStartingPoint, renderProjection, renderFirstSession,
-  renderFocusCard, renderFocusPanel, renderFocusPage, renderFocusStatsPage, renderStatsPeriod, renderFocusSummary, renderTaskEstimate, renderFocusAreaPicker, durationText,
+  renderFocusCard, renderFocusPanel, renderFocusPage, renderFocusStatsPage, renderStatsPeriod, renderFocusSummary, renderTaskEstimate, renderFocusAreaPicker, renderTaskSearch, durationText,
   timeDigits, renderTaskPopover, recentTasks, escapeHtml,
 } from "./render.js";
 import { pageFromHash, hashFor } from "./route.js";
 import { parseDate } from "./dates.js";
-import { pomoCounts } from "./stats.js";
+import { sessionCounts } from "./stats.js";
 import { dueStopReminder } from "./workstop.js";
 import { dueWindDown, windDownLeft, wentToBedKey } from "./winddown.js";
 import {
   ADJUST_STEP, adjust,
   IDLE, roundSize, isStrict, startSession, pause, resume, reset, finishEarly, skipBreak, stopCycle, tick,
   keepAway, dropAway, fromSaved, isRunning, isPaused, readoutText, ringShare, startWatch, isLength, MAX_MINUTES,
-  sleepStamp,
+  sleepStamp, sameTimer,
 } from "./timer.js";
 
 const MAX_GOALS = 3;
@@ -41,8 +43,10 @@ let today = todayKey();
 let day = null;        // today's logged data
 let editingGoal = null; // index of the goal being edited in Settings, or null
 let modulePage = null; // the module whose page is showing ("sleep", "study", "work"), or null
+let moduleArea = null; // that module's entry from the dashboard, for its panels' buttons
 let pageShown = false; // false until the first page has been shown
 let carryOver = [];    // yesterday's unfinished tasks offered on Home
+let openTasks = [];    // every earlier day's unfinished task, for Home's task search
 let focusToday = null; // the dashboard's focus summary, for Home
 let focusData = null;  // GET /api/focus, for the Focus page
 let statsView = null;  // Focus stats' { period, offset }: see statsOptions
@@ -110,6 +114,13 @@ async function safely(action) {
   }
 }
 
+// Saves the settings in changes that differ from the ones this page holds, and only those:
+// sending all of them would put back whatever a phone or another tab changed since.
+async function saveChanged(changes) {
+  const differs = (key) => JSON.stringify(changes[key]) !== JSON.stringify(settings[key]);
+  settings = await api.patchSettings(Object.fromEntries(Object.keys(changes).filter(differs).map((key) => [key, changes[key]])));
+}
+
 // The value of every ticked "modules" checkbox inside a form.
 function tickedModules(form) {
   return [...form.querySelectorAll('input[name="modules"]:checked')].map((box) => box.value);
@@ -174,9 +185,7 @@ async function showPage(moveFocus = true) {
     modulePage = page;
   }
   showView(view);
-  // On a narrow screen the year grid scrolls sideways: open it at the latest weeks.
-  const year = view === "focus-stats" && $("focus-stats-body").querySelector(".year-wrap");
-  if (year) year.scrollLeft = year.scrollWidth;
+  showLatestWeeks();
   // Move focus to the new page's heading so screen readers read it,
   // but not on the very first page: that would steal focus on load.
   if (pageShown && moveFocus) $(`${view}-view`).querySelector("h1").focus();
@@ -186,18 +195,40 @@ async function showPage(moveFocus = true) {
 // Clicking a nav link, Back and Forward all change the address.
 window.addEventListener("hashchange", () => safely(() => showPage()));
 
-// Loads one module's page and draws it.
-async function loadModulePage(id) {
-  // The focus log feeds the task popover's Recent tab and pomo counts on Study and Work.
+// Minutes since midnight, for the energy panel and the Focus page's energy line.
+function minutesNow() {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+// On a narrow screen a year grid scrolls sideways: open it at the latest weeks.
+function showLatestWeeks() {
+  for (const year of document.querySelectorAll("#focus-stats-body .year-wrap, #module-body .year-wrap")) {
+    year.scrollLeft = year.scrollWidth;
+  }
+}
+
+// What a module's page shows, fetched fresh: { area, html }.
+async function fetchModulePage(id) {
+  // The focus log feeds the task popover's Recent tab and session counts on Study and Work.
   const [dashboard, todayData, focus] = await Promise.all([getDashboard(), api.getDay(today),
     FOCUS_MODULE_IDS.includes(id) ? api.getFocus(today) : null]);
   day = todayData;
   if (focus) focusData = focus;
   const area = dashboard.areas.find((a) => a.id === id);
+  const html = renderModulePage(area, dashboard.dates, today, day, settings, focusPanel(id),
+    id === "sleep" ? stampState(stampSteps()) : "none", modulePanels(area, dashboard, minutesNow()));
+  return { area, html };
+}
+
+// Loads one module's page and draws it.
+async function loadModulePage(id) {
+  const { area, html } = await fetchModulePage(id);
+  moduleArea = area;
   $("module-title").textContent = area.label;
-  $("module-body").innerHTML = renderModulePage(area, dashboard.dates, today, day, settings, focusPanel(id),
-    id === "sleep" ? stampState(stampSteps()) : "none");
+  $("module-body").innerHTML = html;
   showChosenTabs();
+  showLatestWeeks();
 }
 
 // The Focus page uses the same Study/Work modules and the same timer; nothing is stored
@@ -224,16 +255,26 @@ function habitNames() {
 // in that area, and the habits.
 function taskSources(area) {
   return { area, recent: recentTasks(focusData?.log, area), habits: habitNames(), preset: pendingFocusTask,
-    estimates: settings?.focus?.estimates || {}, pomos: pomoCounts(focusData?.sessions || []) };
+    estimates: settings?.focus?.estimates || {}, tallies: sessionCounts(focusData?.sessions || []),
+    clients: settings?.clients || [], lastClient: lastClient() };
 }
 
-// The chosen task's pomos line under the picker, drawn again whenever the task changes.
+// The client of the latest Work session, offered for the next one (null when it is archived).
+function lastClient() {
+  for (const entry of focusData?.log || []) {
+    const last = [...(entry.sessions || [])].reverse().find((s) => s.client);
+    if (last) return (settings?.clients || []).some((c) => c.id === last.client && !c.archived) ? last.client : null;
+  }
+  return null;
+}
+
+// The chosen task's sessions line under the picker, drawn again whenever the task changes.
 function drawEstimate(form) {
   const slot = form?.querySelector("[data-task-estimate-slot]");
   if (!slot) return;
   const name = form.querySelector("#focus-task")?.value || "";
-  const { estimates, pomos } = taskSources(form.dataset.area);
-  slot.innerHTML = renderTaskEstimate(name, pomos[name] || 0, estimates[name] || 0);
+  const { estimates, tallies } = taskSources(form.dataset.area);
+  slot.innerHTML = renderTaskEstimate(name, tallies[name] || 0, estimates[name] || 0);
 }
 
 function chosenFocusArea() {
@@ -249,6 +290,7 @@ function focusOptions(area) {
     areas: focusAreaOptions(), area, goals: studyGoalNames(),
     mode: tabChoices()[`focus-${area}`] || "timer", today, habits: habitNames(), preset: pendingFocusTask,
     dailyGoal: settings.focus?.daily_goal || 0, notePrompt, estimates: settings.focus?.estimates || {},
+    clients: settings.clients, lastClient: lastClient(), energyLine: energyLine(focusData?.energy, minutesNow()),
   };
 }
 
@@ -303,7 +345,7 @@ function showOnboardingStep(step) {
 
 // Draws steps from what is saved, so going back (or coming back later) shows earlier choices.
 function drawOnboardingModules() {
-  $("onboarding-options").innerHTML = renderOnboarding(areas, settings.modules);
+  $("onboarding-options").innerHTML = renderOnboarding(areas, settings.modules, settings.targets);
 }
 
 function drawOnboardingSleep() {
@@ -408,9 +450,7 @@ function showOnboarding() {
 // The last step: marks onboarding as done (the server never does this by itself),
 // saving any goals at the same time, then opens the dashboard.
 async function finishOnboarding(goals = [], page = "home") {
-  const finished = { ...settings, onboarded: true };
-  if (goals.length > 0) finished.goals = goals;
-  settings = await api.putSettings(finished);
+  await saveChanged({ onboarded: true, ...(goals.length > 0 ? { goals } : {}) });
   history.replaceState(null, "", hashFor(page));
   pageShown = true;
   await showPage();
@@ -456,7 +496,7 @@ $("onboarding-sleep-form").addEventListener("submit", async (event) => {
   const choice = readSleepChoice(event.target);
   if (choice.error) return showFormError("onboarding-sleep-error", choice.error);
   try {
-    settings = await api.putSettings(withSleepChoice(settings, choice));
+    await saveChanged(withSleepChoice(settings, choice));
     showFormError("onboarding-sleep-error", "");
     goToStep(nextStep());
   } catch (error) {
@@ -493,7 +533,7 @@ $("onboarding-study-form").addEventListener("submit", async (event) => {
   const { goals, hours, error } = checkStudy(readStudyRows(container), hoursText);
   if (error) return showFormError("onboarding-study-error", error);
   try {
-    settings = await api.putSettings(withStudy(settings, goals, hours));
+    await saveChanged(withStudy(settings, goals, hours));
     showFormError("onboarding-study-error", "");
     goToStep(nextStep());
   } catch (error) {
@@ -513,7 +553,7 @@ $("onboarding-work-form").addEventListener("submit", async (event) => {
   const { changes, hours, error } = readWorkAnswer(workScreen, $("onboarding-work"));
   if (error) return showFormError("onboarding-work-error", error);
   try {
-    settings = await api.putSettings(withWork(settings, changes, hours));
+    await saveChanged(withWork(settings, changes, hours));
     showFormError("onboarding-work-error", "");
     afterWorkScreen();
   } catch (error) {
@@ -526,7 +566,7 @@ $("onboarding-work-skip").addEventListener("click", afterWorkScreen);
 
 // Habits: each Add or Remove saves straight away and redraws the list.
 async function saveOnboardingHabits(habits) {
-  settings = await api.putSettings({ ...settings, habits });
+  await saveChanged({ habits });
   drawOnboardingHabits();
   showFormError("onboarding-habits-error", "");
 }
@@ -570,7 +610,7 @@ $("onboarding-start-form").addEventListener("submit", async (event) => {
     start[input.name] = hours;
   }
   try {
-    settings = await api.putSettings({ ...settings, starting_point: start });
+    await saveChanged({ starting_point: start });
     showFormError("onboarding-start-error", "");
     const estimates = { study: start.study_hours, work: start.work_hours };
     const projection = renderProjection(estimates, settings.targets);
@@ -591,7 +631,7 @@ $("onboarding-start-form").addEventListener("input", () => {
 // Rows left blank are ignored.
 async function afterGoals(goals) {
   if (!onboardingSteps().includes("session")) return finishOnboarding(goals);
-  if (goals.length > 0) settings = await api.putSettings({ ...settings, goals });
+  if (goals.length > 0) await saveChanged({ goals });
   goToStep("session");
 }
 
@@ -694,13 +734,15 @@ function withSleepChoice(current, choice) {
 // The goal rows as typed: [{ name, date, badDate }], names trimmed, a blank date as null.
 // badDate: a half-typed date (e.g. no year), which the browser reports as blank.
 // The Study form's rows as typed. dateText is what was written; date is what it was read as
-// (null when blank), badDate is true when it can't be read. stepsText is null without a Steps box.
+// (null when blank), badDate is true when it can't be read. stepsText and topicsText are null
+// without their boxes (onboarding).
 function readStudyRows(container) {
   return [...container.querySelectorAll(".study-goal-row")].map((row) => {
     const dateText = row.querySelector('input[name="study-date"]').value.trim();
     const read = parseDate(dateText, today);
     const hours = row.querySelector('input[name="study-goal-hours"]').value.trim();
     const steps = row.querySelector('textarea[name="study-steps"]');
+    const topics = row.querySelector('textarea[name="study-topics"]');
     return {
       name: row.querySelector('input[name="study-name"]').value.trim(),
       dateText,
@@ -708,11 +750,13 @@ function readStudyRows(container) {
       badDate: read === null,
       hours: hours === "" ? null : Number(hours),
       stepsText: steps ? steps.value : null,
+      topicsText: topics ? topics.value : null,
     };
   });
 }
 
 const MAX_STEPS = 10;
+const MAX_TOPICS = 40;
 const MAX_STEP_TEXT = 100;
 
 // A Steps box's lines, blank ones dropped.
@@ -723,7 +767,7 @@ function stepLines(text) {
 // Checks the Study page: { goals, hours, error }. Fully blank rows are dropped.
 // Each goal's steps are a list of texts, or null when the form had no Steps box.
 function checkStudy(rows, hoursText) {
-  const kept = rows.filter((g) => g.name || g.dateText || (g.stepsText && g.stepsText.trim()));
+  const kept = rows.filter((g) => g.name || g.dateText || g.stepsText?.trim() || g.topicsText?.trim());
   if (!kept.some((g) => g.name)) return { error: "Tell Compass what you're studying for." };
   if (kept.some((g) => !g.name)) return { error: "Give each goal a name, or remove it." };
   const number = (g) => rows.indexOf(g) + 1;
@@ -732,15 +776,18 @@ function checkStudy(rows, hoursText) {
   const badHours = kept.find((g) => g.hours !== null && !(g.hours > 0 && g.hours <= 1000));
   if (badHours) return { error: `Hours for goal ${number(badHours)} must be between 0 and 1000, or blank.` };
   for (const g of kept) {
-    if (g.stepsText === null) continue;
-    const lines = stepLines(g.stepsText);
-    if (lines.length > MAX_STEPS) return { error: `Goal ${number(g)} has ${lines.length} steps. Keep it to ${MAX_STEPS}.` };
-    if (lines.some((line) => line.length > MAX_STEP_TEXT)) {
-      return { error: `Keep each step for goal ${number(g)} under ${MAX_STEP_TEXT} characters.` };
+    for (const [text, most, one, many] of [[g.stepsText, MAX_STEPS, "step", "steps"], [g.topicsText, MAX_TOPICS, "topic", "topics"]]) {
+      if (text === null) continue;
+      const lines = stepLines(text);
+      if (lines.length > most) return { error: `Goal ${number(g)} has ${lines.length} ${many}. Keep it to ${most}.` };
+      if (lines.some((line) => line.length > MAX_STEP_TEXT)) {
+        return { error: `Keep each ${one} for goal ${number(g)} under ${MAX_STEP_TEXT} characters.` };
+      }
     }
   }
-  const goals = kept.map(({ name, date, hours, stepsText }) => (
-    { name, date, hours, steps: stepsText === null ? null : stepLines(stepsText) }));
+  const lines = (text) => (text === null ? null : stepLines(text));
+  const goals = kept.map(({ name, date, hours, stepsText, topicsText }) => (
+    { name, date, hours, steps: lines(stepsText), topics: lines(topicsText) }));
   const hours = Number(hoursText);
   if (hoursText.trim() === "" || !(hours > 0 && hours <= 168)) {
     return { error: "Hours a week must be between 0 and 168." };
@@ -748,15 +795,20 @@ function checkStudy(rows, hoursText) {
   return { goals, hours };
 }
 
-// The goals to save, with steps. A goal keeps its saved steps when the form had none to show
-// (onboarding), and a step keeps its tick when its text is unchanged. The saved goal is found
-// by name, else by position, so renaming a goal keeps its ticks.
+// The goals to save, with steps and review topics. A goal keeps its saved ones when the form
+// had none to show (onboarding); a step keeps its tick, and a topic its ratings, when its text
+// is unchanged. The saved goal is found by name, else by position, so renaming a goal keeps them.
 function withSteps(oldGoals, goals) {
   return goals.map((g, i) => {
     const old = oldGoals.find((o) => o.name === g.name) || oldGoals[i];
-    const oldSteps = old ? old.steps || [] : [];
-    if (g.steps === null) return { ...g, steps: oldSteps };
-    return { ...g, steps: keepTicks(oldSteps, g.steps) };
+    const oldSteps = old?.steps || [];
+    const oldTopics = old?.topics || [];
+    return {
+      ...g,
+      steps: g.steps === null ? oldSteps : keepTicks(oldSteps, g.steps),
+      topics: g.topics === null ? oldTopics
+        : [...new Set(g.topics)].map((text) => oldTopics.find((t) => t.text === text) || { text }),
+    };
   });
 }
 
@@ -951,36 +1003,61 @@ async function getDashboard() {
 }
 
 async function loadDashboard() {
-  const [dashboard, todayData] = await Promise.all([getDashboard(), api.getDay(today)]);
+  // The focus log feeds the task search's Recent rows; Home still draws if it fails.
+  const [dashboard, todayData, focus] = await Promise.all([getDashboard(), api.getDay(today),
+    api.getFocus(today).catch(() => null)]);
   day = todayData;
+  if (focus) focusData = focus;
   drawDashboard(dashboard);
 }
 
+// Before the first brief: a link to the first module with nothing logged yet.
+function briefAction(dashboard) {
+  if (dashboard.brief.facts.length > 0) return "";
+  const area = dashboard.areas.find((a) => a.value === null);
+  if (!area) return "";
+  return `<a class="btn btn-small brief-action" href="#/${area.id}">Log ${escapeHtml(area.label.toLowerCase())} →</a>`;
+}
+
 function drawDashboard(dashboard) {
-  $("brief").innerHTML = renderBrief(dashboard.brief);
+  $("brief").innerHTML = renderBrief(dashboard.brief) + briefAction(dashboard);
   $("score-chips").innerHTML = dashboard.areas.map(renderScoreChip).join("");
   $("today-hero").innerHTML = renderToday(dashboard.score, baselineLine(dashboard.learning && dashboard.learning.text, null));
   $("check-in").innerHTML = renderCheckIn(day, dashboard.tags);
   carryOver = dashboard.carry_over;
+  openTasks = dashboard.open_tasks || [];
   $("carry-over").innerHTML = renderCarryOver(carryOver);
 
   const completion = dashboard.habits.completion;
-  $("habit-completion").textContent = completion === null ? "" : `${completion}% this week`;
+  $("habit-completion").textContent = completion === null ? "" : `${Math.round(completion)}% in the last 7 days`;
   $("habit-grid").innerHTML = renderHabitGrid(dashboard.habits.grid, settings.habits);
   $("goals").innerHTML = renderGoals(settings.goals);
+  // With neither set up, one line in the Goals panel stands for both.
+  const noneSet = settings.goals.length === 0 && settings.habits.length === 0;
+  document.querySelector(".panel-habits").hidden = noneSet;
+  $("goals-title").textContent = noneSet ? "Goals and habits" : "Goals";
+  if (noneSet) {
+    $("goals").innerHTML = `<p class="empty">None yet. <a href="#/settings">Add goals and habits in Settings →</a></p>`;
+  }
+  $("today-plan").innerHTML = renderHomePlan(dashboard.study_plan, dashboard.reviews_due);
   $("tasks").innerHTML = renderTasks(day.tasks, enabledFocusAreas().length > 0, enabledFocusAreas().length > 1);
-  drawTaskArea();
+  drawTaskSearch();
   focusToday = dashboard.focus;
   $("focus-summary").innerHTML = renderFocusSummary(focusToday, timer, Date.now(), enabledFocusAreas().length > 0);
 
   // Don't overwrite the note while the user is typing in it.
-  if (document.activeElement !== $("note")) $("note").value = day.note;
+  if (document.activeElement !== $("note")) {
+    $("note").value = day.note;
+    fitNote();
+  }
 }
 
 // Saves changes to today, then redraws everything from the server's answer.
+// Only the changed fields are sent, so this page can't undo what a phone or another tab saved.
 async function saveToday(changes) {
-  day = { ...day, ...changes };
-  day = await api.putDay(today, day);
+  const habits = { ...day.habits, ...changes.habits };
+  day = { ...day, ...changes, habits };
+  day = await api.patchDay(today, changes);
   drawDashboard(await getDashboard());
 }
 
@@ -1027,8 +1104,8 @@ function stampState(steps) {
 }
 
 async function putSleepTime(date, field, time) {
-  const stored = date === today ? day : await api.getDay(date);
-  const saved = await api.putDay(date, { ...stored, [field]: time, ...sleepLogRule() });
+  const stored = await api.getDay(date);
+  const saved = await api.patchDay(date, { [field]: time, ...sleepLogRule() });
   if (date === today) day = saved;
   return stored[field];
 }
@@ -1113,16 +1190,23 @@ $("module-view").addEventListener("submit", (event) => {
     }
   }
   safely(async () => {
-    const changes = readLogInputs(event.target.querySelectorAll('input:not([type="radio"]):not([type="checkbox"])'));
+    // Only the boxes that were changed: a blank one that was filled in on the phone since
+    // this page was drawn must not be blanked again.
+    const boxes = [...event.target.querySelectorAll('input:not([type="radio"]):not([type="checkbox"])')];
+    const changes = readLogInputs(boxes.filter((box) => box.value !== box.defaultValue));
+    const retimed = "bedtime" in changes || "wake_time" in changes || "sleep_hours" in changes;
     // The morning answers: a picked radio, or a gap when none is picked.
     for (const name of ["sleep_quality", "wake_feeling"]) {
-      const group = event.target.querySelectorAll(`input[name="${name}"]`);
-      const picked = event.target.querySelector(`input[name="${name}"]:checked`);
-      if (group.length > 0) changes[name] = picked ? Number(picked.value) : null;
+      const group = [...event.target.querySelectorAll(`input[name="${name}"]`)];
+      if (!group.some((radio) => radio.checked !== radio.defaultChecked)) continue;
+      const picked = group.find((radio) => radio.checked);
+      changes[name] = picked ? Number(picked.value) : null;
     }
-    if (event.target.dataset.area === "sleep") Object.assign(changes, sleepLogRule());
-    if (event.target.dataset.area === "sleep") store(STAMPS_KEY, []); // typed times replace the stamps
-    day = await api.putDay(today, { ...day, ...changes });
+    if (retimed) {
+      Object.assign(changes, sleepLogRule());
+      store(STAMPS_KEY, []); // typed times replace the stamps
+    }
+    day = await api.patchDay(today, changes);
     await loadModulePage(modulePage);
     // After the redraw, because the redraw replaces the status line.
     $("module-log-status").textContent = `Saved ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
@@ -1134,13 +1218,18 @@ let detailsBeforeEdit = ""; // the details panel's HTML, kept while the Edit for
 // Edit swaps the details panel for the module's form; Cancel puts the details back
 // as they were, without touching the rest of the page.
 // Inside the Study form, "+ Add another" and "Remove" redraw its rows.
+function openModuleEdit() {
+  if ($("module-edit-form")) return;
+  const hours = { study: studyHours, work: workHours }[modulePage];
+  detailsBeforeEdit = $("module-details").innerHTML;
+  const title = $("module-details-title").textContent;
+  $("module-details").innerHTML = renderModuleEdit(modulePage, settings, hours ? hours() : null, title, today);
+  $("module-edit-form").querySelector("input, select, button").focus();
+}
+
 $("module-view").addEventListener("click", (event) => {
   if (event.target.closest("#module-edit")) {
-    const hours = { study: studyHours, work: workHours }[modulePage];
-    detailsBeforeEdit = $("module-details").innerHTML;
-    const title = $("module-details-title").textContent;
-    $("module-details").innerHTML = renderModuleEdit(modulePage, settings, hours ? hours() : null, title, today);
-    $("module-edit-form").querySelector("input, select, button").focus();
+    openModuleEdit();
   } else if (event.target.closest("#module-edit-cancel")) {
     $("module-details").innerHTML = detailsBeforeEdit;
     $("module-edit").focus();
@@ -1153,7 +1242,7 @@ $("module-view").addEventListener("click", (event) => {
 });
 
 // Tab lists: the module chart's "7 days / 12 weeks", the focus timer's "Timer / Stopwatch"
-// (Pomo / Stopwatch on the Focus page) and the task popover's Recent / Task / Habit.
+// and the task popover's Recent / Task / Habit.
 // Focus choices are remembered across refreshes. Each list's pill slides to the chosen tab
 // through --tab-index (CSS does the motion).
 const TABS_KEY = "compass.tabs";
@@ -1182,7 +1271,7 @@ function showTab(list, value, focus = false) {
   list.style.setProperty("--tab-index", tabs.findIndex((tab) => tab.dataset.tab === value));
 }
 
-// A click or arrow key on a tab. Timer / Stopwatch, Pomo / Stopwatch and the chart's
+// A click or arrow key on a tab. Timer / Stopwatch and the chart's
 // 7 days / 12 weeks change the whole panel, so they morph (the "tabs" and "chart" flavours
 // in styles.css): the panel crossfades and the part both sides share glides into place.
 // The task popover's tabs just switch; their pill slides.
@@ -1425,6 +1514,7 @@ function openRecordPop(opener) {
   const edit = opener?.matches("[data-record-edit]") ? opener.dataset : null;
   form.dataset.date = edit ? edit.sessionDate : "";
   form.dataset.id = edit ? edit.sessionId : "";
+  form.dataset.area = edit ? edit.sessionArea : "";
   $("record-pop-title").textContent = edit ? "Edit focus record" : "Add a focus record";
   for (const part of form.querySelectorAll("[data-record-new-only]")) part.hidden = Boolean(edit);
   $("record-date").value = today;
@@ -1432,6 +1522,9 @@ function openRecordPop(opener) {
   $("record-end").value = edit ? edit.end : "";
   $("record-task").value = edit ? edit.task : "";
   $("record-note").value = edit ? edit.note || "" : "";
+  if (edit) fillClient(edit.client);
+  else if ($("record-client")) $("record-client").value = lastClient() || "";
+  showRecordClient(form);
   $("record-error").textContent = "";
   pop.opener = opener || null;
   pop.hidden = false;
@@ -1441,7 +1534,26 @@ function openRecordPop(opener) {
   requestAnimationFrame(() => first.focus({ preventScroll: true }));
 }
 
-// − / + under the chosen task: plan one pomo fewer or more (0 removes the plan).
+const recordArea = (form) => form.dataset.area
+  || form.querySelector('input[name="record-area"]:checked, input[name="record-area"][type="hidden"]')?.value || chosenFocusArea();
+
+// The record dialog's client: only for Work. An archived client is listed for its own sessions.
+function showRecordClient(form) {
+  const pick = form.querySelector("[data-client-pick]");
+  if (pick) pick.hidden = recordArea(form) !== "work";
+}
+
+function fillClient(id) {
+  const select = $("record-client");
+  if (!select) return;
+  if (id && ![...select.options].some((o) => o.value === id)) {
+    const client = settings.clients.find((c) => c.id === id);
+    if (client) select.add(new Option(client.name, id));
+  }
+  select.value = id || "";
+}
+
+// − / + under the chosen task: plan one session fewer or more (0 removes the plan).
 function changeEstimate(button) {
   const line = button.closest("[data-task-estimate]");
   const name = line.dataset.task;
@@ -1452,11 +1564,11 @@ function changeEstimate(button) {
   const form = button.closest("form");
   const step = button.dataset.estimateStep;
   safely(async () => {
-    settings = await api.putSettings({ ...settings, focus: { ...settings.focus, estimates } });
+    await saveChanged({ focus: { ...settings.focus, estimates } });
     drawEstimate(form);
     const again = form.querySelector(`[data-estimate-step="${step}"]`);
     (again && !again.disabled ? again : form.querySelector("[data-estimate-step]:not([disabled])"))?.focus();
-    announce(planned ? `${planned} ${planned === 1 ? "pomo" : "pomos"} planned for “${name}”.` : `No pomos planned for “${name}”.`);
+    announce(planned ? `${planned} ${planned === 1 ? "session" : "sessions"} planned for “${name}”.` : `No sessions planned for “${name}”.`);
   });
 }
 
@@ -1672,7 +1784,7 @@ $("module-view").addEventListener("change", (event) => {
       ...g,
       steps: g.steps.map((step, j) => (j === stepIndex ? { ...step, done: box.checked } : step)),
     }));
-    settings = await api.putSettings({ ...settings, study_goals: goals });
+    await saveChanged({ study_goals: goals });
     await loadModulePage(modulePage);
     const again = $(boxId);
     if (again) again.focus();
@@ -1687,7 +1799,7 @@ $("module-view").addEventListener("change", (event) => {
   const boxId = box.id;
   safely(async () => {
     const goalSteps = settings.work.goal_steps.map((step, j) => (j === stepIndex ? { ...step, done: box.checked } : step));
-    settings = await api.putSettings({ ...settings, work: { ...settings.work, goal_steps: goalSteps } });
+    await saveChanged({ work: { ...settings.work, goal_steps: goalSteps } });
     await loadModulePage(modulePage);
     const again = $(boxId);
     if (again) again.focus();
@@ -1725,7 +1837,7 @@ $("module-view").addEventListener("submit", async (event) => {
   if (modulePage === "work" && next.work.schedule && next.work.stop_reminder !== false) askForNotifications();
   if (modulePage === "sleep" && next.sleep_schedule && next.sleep_schedule.wind_down) askForNotifications();
   try {
-    settings = await api.putSettings(next);
+    await saveChanged(next);
     await loadModulePage(modulePage);
     $("module-edit").focus();
   } catch (error) {
@@ -1847,44 +1959,97 @@ function setTimer(next, moveFocus = false, how = null) {
   });
 }
 
+// Has anything in this form been changed since it was drawn?
+const touched = (form) => [...form.elements].some((field) => {
+  if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked;
+  if (field.tagName === "SELECT") return field.selectedIndex !== Math.max(0, [...field.options].findIndex((o) => o.defaultSelected));
+  return field.matches("input, textarea") && field.value !== field.defaultValue;
+});
+
+// Is someone setting up a session: a task picked, a length typed, a popover open?
+const settingUp = (panel) => Boolean(panel.querySelector("#focus-form")) && (
+  [...panel.querySelectorAll('input[name="task"]')].some((input) => input.value !== "")
+  || [...panel.querySelectorAll('[name="duration-mins"]')].some((input) => input.value !== input.defaultValue)
+  || Boolean(panel.querySelector('.pop:not([hidden]), [data-duration][data-open="true"]')));
+
+// The start forms keep what was set up; only their list of clients follows a change.
+function swapClientPicks(old, next) {
+  for (const id of ["focus-form", "watch-form"]) {
+    const form = old.querySelector(`#${id}`);
+    const pick = form?.querySelector("[data-client-pick]");
+    const fresh = next.querySelector(`#${id} [data-client-pick]`);
+    if (pick && fresh) {
+      const chosen = pick.querySelector("select").value;
+      pick.replaceWith(fresh);
+      const select = fresh.querySelector("select");
+      if ([...select.options].some((o) => o.value === chosen)) select.value = chosen;
+    } else if (pick) pick.remove();
+    else if (fresh && form) form.querySelector(".focus-task-picker").after(fresh);
+  }
+}
+
+// Puts a fresh drawing of the module page's panels in place of the old ones, matched by
+// data-part. A panel in use stays: an open form, a log being filled in, a session being set up.
+function swapPanels(fresh) {
+  const body = $("module-body");
+  const inUse = (panel) => panel.querySelector("#module-edit-form, [data-panel-form]")
+    || (panel.dataset.part === "log" && (panel.contains(document.activeElement) || touched(panel.querySelector("form"))));
+  const swap = (old, next) => {
+    if (old.dataset.part === "focus" && settingUp(old)) {
+      swapClientPicks(old, next);
+      old.querySelector("#focus-sessions").replaceWith(next.querySelector("#focus-sessions"));
+    } else if (!inUse(old)) {
+      old.replaceWith(next);
+    } else if (old.dataset.part === "log" && next.querySelector("#focus-breakdown")) {
+      old.querySelector("#focus-breakdown").replaceWith(next.querySelector("#focus-breakdown"));
+    }
+  };
+  body.querySelector(":scope > .hero").replaceWith(fresh.querySelector(":scope > .hero"));
+  for (const column of [".module-side", ".module-main"]) {
+    const box = body.querySelector(column);
+    const panels = [...fresh.querySelector(column).children];
+    for (const old of [...box.children]) {
+      if (!panels.some((next) => next.dataset.part === old.dataset.part) && !inUse(old)) old.remove();
+    }
+    panels.forEach((next, i) => {
+      const old = [...box.children].find((panel) => panel.dataset.part === next.dataset.part);
+      if (old) swap(old, next);
+      else box.insertBefore(next, box.children[i] ?? null);
+    });
+  }
+}
+
+// The open module page's numbers and panels again.
+async function refreshModule() {
+  const id = modulePage;
+  const { area, html } = await fetchModulePage(id);
+  if (modulePage !== id) return;
+  moduleArea = area;
+  const fresh = document.createElement("div");
+  fresh.innerHTML = html;
+  const active = document.activeElement;
+  const activeId = active && active.id;
+  const inTimer = Boolean(active && active.closest(".module-focus"));
+  swapPanels(fresh);
+  showChosenTabs();
+  showLatestWeeks();
+  if (document.activeElement === document.body || !document.activeElement) {
+    const target = (activeId && $(activeId)) || (inTimer && $("focus-timer").querySelector("[data-focus], button, input"));
+    if (target) target.focus();
+  }
+}
+
 // After sessions change: the page's numbers again, without touching what is being typed.
-// On a module page every panel is swapped for a fresh one except the log form (only its
-// breakdown line changes) and an open Edit form.
 async function refreshAfterSessions() {
   if (modulePage) {
-    const id = modulePage;
-    const [dashboard, todayData, focus] = await Promise.all([getDashboard(), api.getDay(today),
-      FOCUS_MODULE_IDS.includes(id) ? api.getFocus(today) : null]);
-    if (modulePage !== id) return;
-    day = todayData;
-    if (focus) focusData = focus;
-    const area = dashboard.areas.find((a) => a.id === id);
-    const fresh = document.createElement("div");
-    fresh.innerHTML = renderModulePage(area, dashboard.dates, today, day, settings, focusPanel(id));
-    const panels = [...fresh.querySelectorAll(MODULE_PARTS)];
-    const active = document.activeElement;
-    const activeId = active && active.id;
-    const inTimer = Boolean(active && active.closest(".module-focus"));
-    const editing = $("module-edit-form") !== null;
-    [...$("module-body").querySelectorAll(MODULE_PARTS)].forEach((old, i) => {
-      const next = panels[i];
-      if (!next) return;
-      if (old.classList.contains("module-log")) {
-        const line = next.querySelector("#focus-breakdown");
-        const oldLine = old.querySelector("#focus-breakdown");
-        if (line && oldLine) {
-          oldLine.textContent = line.textContent;
-          oldLine.hidden = line.hidden;
-        }
-      } else if (!(old.classList.contains("module-details") && editing)) {
-        old.replaceWith(next);
-      }
-    });
-    showChosenTabs();
-    if (document.activeElement === document.body || !document.activeElement) {
-      const target = (activeId && $(activeId)) || (inTimer && $("focus-timer").querySelector("[data-focus], button, input"));
-      if (target) target.focus();
-    }
+    await refreshModule();
+  } else if (!$("focus-stats-view").hidden) {
+    focusData = await api.getFocus(today);
+    $("focus-stats-body").innerHTML = renderFocusStatsPage(focusData, today, statsOptions());
+    showLatestWeeks();
+  } else if (!$("insights-view").hidden) {
+    const form = $("shield-form");
+    if (!form || !touched(form)) await redrawInsights();
   } else if (!$("focus-view").hidden && focusData) {
     // Refetch the Focus payload but leave the timer holder alone: someone may be typing.
     const payload = await api.getFocus(today);
@@ -1896,7 +2061,7 @@ async function refreshAfterSessions() {
     const active = document.activeElement;
     const activeId = active && active.id;
     const inTimer = Boolean(active && active.closest("#focus-page-timer"));
-    for (const id of ["focus-page-totals", "focus-page-log"]) {
+    for (const id of ["focus-page-totals", "focus-page-log", "focus-page-energy"]) {
       const old = $(id);
       const next = fresh.querySelector(`#${id}`);
       if (old && next) old.replaceWith(next);
@@ -1907,9 +2072,22 @@ async function refreshAfterSessions() {
       if (target) target.focus();
     }
   } else if (!$("dashboard-view").hidden) {
-    drawDashboard(await getDashboard());
+    await loadDashboard();
   }
   updateClock(Date.now());
+}
+
+// Back on this page after a while: show what a phone or another tab changed since. Nothing is
+// redrawn under someone who is typing or has a form open.
+async function catchUp() {
+  if (!settings || !settings.onboarded || !$("onboarding-view").hidden) return;
+  const typing = document.activeElement?.matches("textarea, select, input:not([type='checkbox']):not([type='radio'])");
+  if (typing || document.querySelector("#module-edit-form, [data-panel-form], dialog[open], .view:not([hidden]) .pop:not([hidden])")) return;
+  const before = settings;
+  settings = await api.getSettings();
+  if (JSON.stringify(settings.modules) !== JSON.stringify(before.modules)) return showPage(false);
+  if ($("settings-view").hidden) await refreshAfterSessions();
+  else if (![...$("settings-view").querySelectorAll("form")].some(touched)) drawSettings();
 }
 
 // Saves finished sessions, oldest first. One the server can't take now (it isn't running)
@@ -2037,8 +2215,21 @@ function checkWindDown(now) {
   announce(due.text);
 }
 
+// Another tab may have paused, stopped or finished this timer: follow what is stored, so two
+// tabs never run (and save) the same session apart.
+function followStoredTimer() {
+  const raw = readStored(TIMER_KEY);
+  if (!raw) return;
+  const stored = fromSaved(raw);
+  if (sameTimer(stored, timer)) return;
+  timer = stored;
+  focusMessage = "";
+  morph(() => redrawFocus());
+}
+
 function onTick() {
   const now = Date.now();
+  followStoredTimer();
   checkStopReminder(now);
   checkWindDown(now);
   const { state, events } = tick(timer, now);
@@ -2291,6 +2482,8 @@ function bindTimerEvents(view) {
     const area = event.target.value;
     form.dataset.area = area;
     store(FOCUS_AREA_KEY, area);
+    const clientPick = form.querySelector("[data-client-pick]");
+    if (clientPick) clientPick.hidden = area !== "work";
     const holder = form.querySelector(".focus-task-picker");
     if (!holder) return;
     const id = watch ? "watch-task" : "focus-task";
@@ -2298,6 +2491,16 @@ function bindTimerEvents(view) {
     const current = holder.querySelector("input[type='hidden']")?.value || null;
     holder.innerHTML = renderTaskPopover(id, (day && day.tasks) || [], goals, current, taskSources(area));
     drawEstimate(holder.closest("form"));
+  });
+
+  view.addEventListener("change", (event) => {
+    if (event.target.matches('input[name="record-area"]')) showRecordClient(event.target.form);
+  });
+
+  // Tabbing out of a small popover closes it; the record dialog stays, so nothing typed is lost.
+  view.addEventListener("focusout", (event) => {
+    const pop = event.target.closest(".task-pop, .own-pop");
+    if (pop && event.relatedTarget && !pop.contains(event.relatedTarget) && !event.relatedTarget.closest("[data-pop-open]")) closePops();
   });
 
   // The wheel is the preview: keep it centred on the chosen value, and the ring's reading
@@ -2380,10 +2583,11 @@ function bindTimerEvents(view) {
     }
     const task = form.querySelector("#focus-task").value || null;
     const area = form.querySelector('input[name="focus-area"]:checked')?.value || form.dataset.area;
+    const client = form.querySelector('select[name="client"]')?.value || null;
     askForNotifications();
     focusMessage = "";
     pendingFocusTask = null;
-    setTimer(startSession({ area, task, minutes, options: settings.focus }, Date.now()), true, "start");
+    setTimer(startSession({ area, task, client, minutes, options: settings.focus }, Date.now()), true, "start");
     announce(`Session 1 of ${roundSize(timer)} started: ${minutes} minutes.`);
   });
 
@@ -2394,9 +2598,10 @@ function bindTimerEvents(view) {
     const form = event.target;
     const task = form.querySelector("#watch-task").value || null;
     const area = form.querySelector('input[name="watch-area"]:checked')?.value || form.dataset.area;
+    const client = form.querySelector('select[name="client"]')?.value || null;
     focusMessage = "";
     pendingFocusTask = null;
-    setTimer(startWatch({ area, task }, Date.now()), true, "start");
+    setTimer(startWatch({ area, task, client }, Date.now()), true, "start");
     announce("Stopwatch started.");
   });
 
@@ -2425,12 +2630,13 @@ function bindTimerEvents(view) {
     const editing = Boolean(form.dataset.id);
     const date = editing ? form.dataset.date : $("record-date").value || today;
     if (!editing && date > today) return error("A record can't be in the future.", $("record-date"));
-    const area = form.querySelector('input[name="record-area"]:checked, input[name="record-area"][type="hidden"]')?.value || chosenFocusArea();
+    const area = recordArea(form);
+    const client = (area === "work" && $("record-client")?.value) || "";
     safely(async () => {
       try {
         const answer = editing
-          ? await api.changeSession(date, form.dataset.id, { minutes, ended_at: end, task: task || "", note })
-          : await api.postSession(date, { area, task, minutes, ended_at: end, note: note || null });
+          ? await api.changeSession(date, form.dataset.id, { minutes, ended_at: end, task: task || "", note, client })
+          : await api.postSession(date, { area, task, minutes, ended_at: end, note: note || null, client: client || null });
         if (editing && notePrompt?.id === form.dataset.id) notePrompt = null;
         if (date === today) day = answer;
       } catch (e) {
@@ -2447,6 +2653,28 @@ function bindTimerEvents(view) {
 
 bindTimerEvents($("module-view"));
 bindTimerEvents($("focus-view"));
+
+// Opens the Focus page with a task or study goal picked.
+function focusOn(name, area = null) {
+  pendingFocusTask = name || null;
+  if (area) store(FOCUS_AREA_KEY, area); // the Focus page opens on the task's module
+  location.hash = "#/focus";
+}
+
+bindModuleExtras($("module-view"), {
+  settings: () => settings,
+  area: () => moduleArea,
+  today: () => today,
+  save: saveChanged,
+  saveDay: api.patchDay,
+  rate: async (answer) => {
+    settings = await api.rateTopic(answer);
+  },
+  refresh: refreshModule,
+  focusOn: (name) => focusOn(name, "study"),
+  editModule: openModuleEdit,
+  safely, announce, showFormError,
+});
 
 // Focus stats: Day / Week / Month and the ‹ › arrows redraw the period card on its own.
 // The period is remembered (statsView, at the top); the arrows start again from the current one.
@@ -2498,34 +2726,151 @@ $("error-dismiss").addEventListener("click", () => {
 
 // --- Focus tasks ---
 
-// With both Study and Work on, a new task is added to one of them (the choice is kept
-// between redraws). With one on, tasks go to it; with neither, they have no module.
-function drawTaskArea() {
-  const options = focusAreaOptions();
-  const holder = $("task-area");
-  const kept = holder.querySelector("input:checked")?.value;
-  const chosen = options.some((o) => o.id === kept) ? kept : options[0]?.id;
-  holder.innerHTML = options.length > 1 ? renderFocusAreaPicker(options, chosen, "task-area") : "";
-}
-
-function newTaskArea() {
+// A new task goes to the area it came from (a recent session's task, a study goal), or else
+// to the Focus page's current area. Its tag on the row switches it.
+function newTaskArea(from) {
   const enabled = enabledFocusAreas();
-  const picked = $("task-area").querySelector("input:checked")?.value;
-  return enabled.includes(picked) ? picked : enabled.length === 1 ? enabled[0] : null;
+  if (enabled.includes(from)) return from;
+  return enabled.length ? chosenFocusArea() : null;
 }
 
 // A task as stored: { text, done } plus its module when it has one.
 const newTask = (text, area) => ({ text, done: false, ...(area ? { area } : {}) });
 
-$("task-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const text = $("task-text").value.trim();
-  if (!text) return showFormError("task-error", "Type a task first.");
-  showFormError("task-error", "");
+// What Home's task search lists, minus today's tasks: every earlier unfinished task, recent
+// focus-session tasks per area, study goals, then habits.
+function drawTaskSearch() {
+  const taken = new Set(day.tasks.map((t) => t.text.toLowerCase()));
+  const rows = [];
+  const add = (text, area, group) => {
+    if (taken.has(text.toLowerCase())) return;
+    taken.add(text.toLowerCase());
+    rows.push({ text, area, group });
+  };
+  for (const t of openTasks) add(t.text, t.area, "Unfinished");
+  for (const area of enabledFocusAreas()) {
+    for (const text of recentTasks(focusData?.log, area)) add(text, area, "Recent");
+  }
+  if (enabledFocusAreas().includes("study")) for (const text of studyGoalNames()) add(text, "study", "Study goals");
+  for (const text of habitNames()) add(text, null, "Habits");
+  const open = !$("task-search-pop")?.hidden && $("task-search-pop");
+  const typed = $("task-text")?.value || "";
+  $("task-search").innerHTML = renderTaskSearch(rows);
+  if (open) {
+    $("task-text").value = typed;
+    showTaskSearch(true);
+    $("task-text").focus();
+  }
+}
+
+function showTaskSearch(show) {
+  const pop = $("task-search-pop");
+  if (!pop) return;
+  pop.hidden = !show;
+  $("task-text").setAttribute("aria-expanded", String(show));
+  if (show) filterTaskSearch();
+}
+
+// Narrows the rows as you type and offers "Add “…”" for a name not listed.
+function filterTaskSearch() {
+  const pop = $("task-search-pop");
+  const typed = $("task-text").value.trim();
+  const query = typed.toLowerCase();
+  const listed = day.tasks.find((t) => t.text.toLowerCase() === query);
+  for (const row of pop.querySelectorAll(".task-pop-list > li")) {
+    row.hidden = query !== "" && !row.textContent.toLowerCase().includes(query);
+  }
+  for (const group of pop.querySelectorAll(".task-pop-group")) {
+    group.hidden = !group.querySelector("li:not([hidden])");
+  }
+  const exists = listed || [...pop.querySelectorAll("[data-task-add]")].some((r) => r.dataset.taskAdd.toLowerCase() === query);
+  const create = pop.querySelector("[data-task-add-typed]");
+  pop.toggleAttribute("data-searching", query !== "");
+  create.hidden = typed === "" || Boolean(exists);
+  create.querySelector("[data-task-create-name]").textContent = typed;
+  pop.querySelector("[data-task-search-note]").textContent = listed ? `“${listed.text}” is already on today's list.` : "";
+}
+
+// Back in the box after adding, ready for the next task, without its list opening again. Not
+// on a touch screen, where that would bring the keyboard back up.
+let quietFocus = false;
+function focusTaskBox() {
+  if (matchMedia("(pointer: coarse)").matches) return;
+  quietFocus = true;
+  $("task-text").focus({ preventScroll: true });
+  quietFocus = false;
+}
+
+function addTask(text, from) {
+  text = text.trim().slice(0, 200);
+  if (!text) return;
+  if (day.tasks.some((t) => t.text.toLowerCase() === text.toLowerCase())) return showTaskSearch(true); // it says so
+  showTaskSearch(false);
+  $("task-text").value = "";
   safely(async () => {
-    await saveToday({ tasks: [...day.tasks, newTask(text, newTaskArea())] });
-    $("task-text").value = "";
+    await saveToday({ tasks: [...day.tasks, newTask(text, newTaskArea(from))] });
+    announce(`Added “${text}”.`);
+    focusTaskBox();
   });
+}
+
+$("task-search").addEventListener("focusin", (event) => {
+  if (event.target.matches("[data-home-task-search]") && !quietFocus) showTaskSearch(true);
+});
+$("task-search").addEventListener("input", (event) => {
+  if (event.target.matches("[data-home-task-search]")) showTaskSearch(true);
+});
+// Tabbing out of the box and its list closes the list.
+$("task-search").addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !event.relatedTarget.closest(".task-search")) showTaskSearch(false);
+});
+$("task-search").addEventListener("click", (event) => {
+  const row = event.target.closest("[data-task-add]");
+  if (row) return addTask(row.dataset.taskAdd, row.dataset.area);
+  if (event.target.closest("[data-task-add-typed]")) addTask($("task-text").value);
+  if (event.target.closest("[data-task-add-button]")) {
+    if ($("task-text").value.trim()) addTask($("task-text").value);
+    else $("task-text").focus();
+  }
+});
+$("task-search").addEventListener("keydown", (event) => {
+  if (!event.target.matches("[data-home-task-search]")) return;
+  if (event.key === "Escape") {
+    showTaskSearch(false);
+    return;
+  }
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const pop = $("task-search-pop");
+  const create = pop.querySelector("[data-task-add-typed]");
+  const first = [...pop.querySelectorAll("[data-task-add]")].find((r) => !r.closest("li").hidden);
+  if (!create.hidden) addTask($("task-text").value);
+  else if (first && $("task-text").value.trim()) addTask(first.dataset.taskAdd, first.dataset.area);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest(".task-search")) showTaskSearch(false);
+});
+
+// Saves today's tasks, then puts focus back on the control that was used (the redraw replaces it).
+function saveTasks(tasks, selector) {
+  safely(async () => {
+    await saveToday({ tasks });
+    $("tasks").querySelector(selector)?.focus({ preventScroll: true });
+  });
+}
+
+// A task's area tag switches it to the other area.
+$("tasks").addEventListener("click", (event) => {
+  const tag = event.target.closest("[data-task-area]");
+  if (!tag) return;
+  const enabled = enabledFocusAreas();
+  const index = Number(tag.dataset.taskArea);
+  const tasks = day.tasks.map((t, i) => {
+    if (i !== index) return t;
+    const next = enabled[(enabled.indexOf(t.area) + 1) % enabled.length];
+    return { ...t, area: next };
+  });
+  saveTasks(tasks, `[data-task-area="${index}"]`);
 });
 
 // A task's Focus button: open the Focus page with that task picked.
@@ -2533,16 +2878,20 @@ $("tasks").addEventListener("click", (event) => {
   const button = event.target.closest("[data-focus-task]");
   if (!button) return;
   const task = day.tasks[Number(button.dataset.focusTask)];
-  pendingFocusTask = task?.text || null;
-  if (task?.area) store(FOCUS_AREA_KEY, task.area); // the Focus page opens on the task's module
-  location.hash = "#/focus";
+  focusOn(task?.text, task?.area);
+});
+
+// The study plan's Focus button does the same with the goal.
+$("today-plan").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-focus-goal]");
+  if (button) focusOn(button.dataset.focusGoal, "study");
 });
 
 // One listener for all task checkboxes (they are redrawn often).
 $("tasks").addEventListener("change", (event) => {
   const index = Number(event.target.dataset.index);
   const tasks = day.tasks.map((t, i) => (i === index ? { ...t, done: !t.done } : t));
-  safely(() => saveToday({ tasks }));
+  saveTasks(tasks, `[data-index="${index}"]`);
 });
 
 // Yesterday's unfinished tasks: a click adds one to today.
@@ -2551,7 +2900,12 @@ $("carry-over").addEventListener("click", (event) => {
   if (!button) return;
   const item = carryOver[Number(button.dataset.carry)];
   // A task from before tasks had a module joins the one picked above.
-  safely(() => saveToday({ tasks: [...day.tasks, newTask(item.text, item.area || newTaskArea())] }));
+  safely(async () => {
+    await saveToday({ tasks: [...day.tasks, newTask(item.text, item.area || newTaskArea())] });
+    const next = $("carry-over").querySelector("[data-carry]");
+    if (next) next.focus({ preventScroll: true });
+    else focusTaskBox();
+  });
 });
 
 // --- Check-in ---
@@ -2595,13 +2949,14 @@ $("habit-grid").addEventListener("click", (event) => {
   const { habit, date } = cell.dataset;
   safely(async () => {
     if (date === today) {
-      await saveToday({ habits: { ...day.habits, [habit]: !day.habits[habit] } });
-      return;
+      await saveToday({ habits: { [habit]: !day.habits[habit] } });
+    } else {
+      // An earlier day in the grid: load it, flip the habit, save it back.
+      const other = await api.getDay(date);
+      await api.patchDay(date, { habits: { [habit]: !other.habits[habit] } });
+      drawDashboard(await getDashboard());
     }
-    // An earlier day in the grid: load it, flip the habit, save it back.
-    const other = await api.getDay(date);
-    await api.putDay(date, { ...other, habits: { ...other.habits, [habit]: !other.habits[habit] } });
-    drawDashboard(await getDashboard());
+    $("habit-grid").querySelector(`[data-habit="${CSS.escape(habit)}"][data-date="${date}"]`)?.focus({ preventScroll: true });
   });
 });
 
@@ -2615,7 +2970,7 @@ async function saveNote() {
   if (note === day.note) return;
   $("note-status").textContent = "Saving...";
   try {
-    day = await api.putDay(today, { ...day, note });
+    day = await api.patchDay(today, { note });
     $("note-status").textContent = "Saved";
   } catch (error) {
     $("note-status").textContent = "Not saved";
@@ -2623,7 +2978,15 @@ async function saveNote() {
   }
 }
 
+// The box grows with what's written, up to its max-height.
+function fitNote() {
+  const note = $("note");
+  note.style.height = "auto";
+  note.style.height = `${note.scrollHeight + 2}px`;
+}
+
 // Save 500 ms after the user stops typing, and when they leave the box.
+$("note").addEventListener("input", fitNote);
 $("note").addEventListener("input", () => {
   clearTimeout(noteTimer);
   noteTimer = setTimeout(saveNote, NOTE_SAVE_DELAY_MS);
@@ -2651,7 +3014,7 @@ $("insights-view").addEventListener("submit", (event) => {
   if (!end || end < today) return showFormError("shield-error", "Pick an end date from today on.");
   const shield = { start: today, end, reason: event.target.elements.reason.value };
   safely(async () => {
-    settings = await api.putSettings({ ...settings, shields: [...settings.shields, shield].slice(-20) });
+    await saveChanged({ shields: [...settings.shields, shield].slice(-20) });
     await redrawInsights();
     $("insights-view").querySelector("[data-shield-end]").focus();
   });
@@ -2664,7 +3027,7 @@ $("insights-view").addEventListener("click", (event) => {
     .map((s) => (s.start <= today && today <= s.end ? (s.start === today ? null : { ...s, end: dayBefore(today) }) : s))
     .filter(Boolean);
   safely(async () => {
-    settings = await api.putSettings({ ...settings, shields });
+    await saveChanged({ shields });
     await redrawInsights();
     $("shield-reason").focus();
   });
@@ -2673,7 +3036,7 @@ $("insights-view").addEventListener("click", (event) => {
 // --- Settings ---
 
 function drawSettings() {
-  $("settings-modules").innerHTML = renderOnboarding(areas, settings.modules);
+  $("settings-modules").innerHTML = renderOnboarding(areas, settings.modules, settings.targets);
   $("settings-habits").innerHTML = renderHabitList(settings.habits);
   $("settings-goals").innerHTML = renderGoalList(settings.goals);
   for (const radio of $("tone-choice").querySelectorAll("input")) radio.checked = radio.value === settings.tone;
@@ -2683,9 +3046,9 @@ function drawSettings() {
   }
 }
 
-// Saves the whole settings object and redraws the Settings screen.
-async function saveSettings(newSettings) {
-  settings = await api.putSettings(newSettings);
+// Saves some settings and redraws the Settings screen.
+async function saveSettings(changes) {
+  await saveChanged(changes);
   drawSettings();
 }
 
@@ -2694,12 +3057,21 @@ function drawFocusPrefs() {
   const form = $("focus-prefs-form");
   const prefs = settings.focus || {};
   $("settings-focus").hidden = !settings.modules.some((id) => FOCUS_MODULE_IDS.includes(id));
-  form.elements.daily_goal.value = prefs.daily_goal ?? 0;
-  form.elements.short_break.value = prefs.short_break ?? 5;
-  form.elements.long_break.value = prefs.long_break ?? 15;
-  form.elements.long_break_every.value = prefs.long_break_every ?? 4;
-  for (const name of ["auto_break", "auto_focus"]) form.elements[name].checked = prefs[name] !== false;
-  form.elements.strict.checked = prefs.strict === true;
+  // The defaults too, so touched() can tell what someone has changed.
+  const fill = (name, value) => {
+    form.elements[name].defaultValue = value;
+    form.elements[name].value = value;
+  };
+  const check = (name, on) => {
+    form.elements[name].defaultChecked = on;
+    form.elements[name].checked = on;
+  };
+  fill("daily_goal", prefs.daily_goal ?? 0);
+  fill("short_break", prefs.short_break ?? 5);
+  fill("long_break", prefs.long_break ?? 15);
+  fill("long_break_every", prefs.long_break_every ?? 4);
+  for (const name of ["auto_break", "auto_focus"]) check(name, prefs[name] !== false);
+  check("strict", prefs.strict === true);
 }
 
 $("focus-prefs-form").addEventListener("submit", (event) => {
@@ -2723,7 +3095,7 @@ $("focus-prefs-form").addEventListener("submit", (event) => {
   }
   showFormError("focus-prefs-error", "");
   safely(async () => {
-    await saveSettings({ ...settings, focus: { ...settings.focus, ...prefs,
+    await saveSettings({ focus: { ...settings.focus, ...prefs,
       auto_break: form.elements.auto_break.checked, auto_focus: form.elements.auto_focus.checked,
       strict: form.elements.strict.checked } });
     $("focus-prefs-status").textContent = "Saved. The next round you start uses them.";
@@ -2733,7 +3105,7 @@ $("focus-prefs-form").addEventListener("submit", (event) => {
 // Tone: saved as soon as one is picked.
 $("tone-choice").addEventListener("change", (event) => {
   safely(async () => {
-    await saveSettings({ ...settings, tone: event.target.value });
+    await saveSettings({ tone: event.target.value });
     $("tone-status").textContent = "Saved. The brief uses it from now on.";
   });
 });
@@ -2758,7 +3130,7 @@ $("habit-form").addEventListener("submit", async (event) => {
   // A short id that stays the same if the habit is renamed later.
   const id = "h" + Date.now().toString(36);
   try {
-    await saveSettings({ ...settings, habits: [...settings.habits, { id, name }] });
+    await saveSettings({ habits: [...settings.habits, { id, name }] });
     $("habit-name").value = "";
   } catch (error) {
     showFormError("habit-error", error.message);
@@ -2769,7 +3141,7 @@ $("settings-habits").addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-habit]");
   if (!button) return;
   const index = Number(button.dataset.removeHabit);
-  safely(() => saveSettings({ ...settings, habits: settings.habits.filter((_, i) => i !== index) }));
+  safely(() => saveSettings({ habits: settings.habits.filter((_, i) => i !== index) }));
 });
 
 $("goal-form").addEventListener("submit", async (event) => {
@@ -2792,7 +3164,7 @@ $("goal-form").addEventListener("submit", async (event) => {
   }
 
   try {
-    await saveSettings({ ...settings, goals });
+    await saveSettings({ goals });
     editingGoal = null;
     event.target.reset();
   } catch (error) {
@@ -2814,7 +3186,7 @@ $("settings-goals").addEventListener("click", (event) => {
   } else if (remove) {
     const index = Number(remove.dataset.removeGoal);
     editingGoal = null;
-    safely(() => saveSettings({ ...settings, goals: settings.goals.filter((_, i) => i !== index) }));
+    safely(() => saveSettings({ goals: settings.goals.filter((_, i) => i !== index) }));
   }
 });
 
@@ -2879,9 +3251,13 @@ $("delete-dialog").addEventListener("close", () => {
 
 // --- Midnight ---
 
-// If the page stays open past midnight, switch to the new day when the user comes back.
+// Coming back to the page: catch up with other devices, or, past midnight, switch to the new day.
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || todayKey() === today) return;
+  if (document.hidden) return;
+  if (todayKey() === today) {
+    safely(catchUp);
+    return;
+  }
   safely(async () => {
     const onboarded = settings && settings.onboarded;
     // Save yesterday's note to yesterday first, and leave the box, so its

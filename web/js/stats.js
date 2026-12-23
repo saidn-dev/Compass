@@ -137,25 +137,28 @@ export function canStep(period, offset, today, earliest) {
 
 // Streaks over the year grid ({ date, minutes } oldest first). A day counts when it has any
 // focus, or, with a daily goal, when it reaches the goal. The current streak may end
-// yesterday: today isn't over yet.
-export function focusStreaks(year, goal = 0) {
+// yesterday: today isn't over yet. excused: rest and paused days, which neither count nor
+// break a streak (the same rule as the streaks on Insights).
+export function focusStreaks(year, goal = 0, excused = []) {
+  const off = new Set(excused);
   const counts = (d) => (goal > 0 ? d.minutes >= goal : d.minutes > 0);
   let longest = 0;
   let run = 0;
   for (const d of year) {
-    run = counts(d) ? run + 1 : 0;
+    if (counts(d)) run += 1;
+    else if (!off.has(d.date)) run = 0;
     longest = Math.max(longest, run);
   }
   let current = 0;
   for (let i = year.length - 1; i >= 0; i -= 1) {
     if (counts(year[i])) current += 1;
-    else if (i < year.length - 1) break;
+    else if (i < year.length - 1 && !off.has(year[i].date)) break;
   }
   return { longest, current };
 }
 
-// Sessions per task name, for the pomos done against a task's estimate.
-export function pomoCounts(sessions) {
+// Sessions per task name, for the sessions done against a task's plan.
+export function sessionCounts(sessions) {
   const counts = {};
   for (const s of sessions) if (s.task) counts[s.task] = (counts[s.task] || 0) + 1;
   return counts;

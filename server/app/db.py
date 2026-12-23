@@ -6,6 +6,7 @@ Every query uses ? placeholders, never string formatting.
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from datetime import date, timedelta
 
 from pydantic import ValidationError
@@ -45,7 +46,8 @@ class Repository:
         # One shared connection (needed for ":memory:"), guarded by a lock
         # because FastAPI runs handlers on several threads.
         self._conn = sqlite3.connect(path, check_same_thread=False)
-        self._lock = threading.Lock()
+        # Re-entrant, so change_day and change_settings can read and write in one go.
+        self._lock = threading.RLock()
         with self._lock, self._conn:
             self._conn.executescript(_TABLES)
             self._conn.execute(
@@ -67,6 +69,26 @@ class Repository:
                 "INSERT OR REPLACE INTO days (date, json) VALUES (?, ?)",
                 (clean["date"], json.dumps(clean)),
             )
+
+    def change_day(self, date_key: str, change: Callable[[dict], dict]) -> dict:
+        """Read a day, change it and save it with nothing else saving in between."""
+        with self._lock:
+            self.put_day(change(self.get_day(date_key)))
+            return self.get_day(date_key)
+
+    def rename_task(self, old: str, new: str) -> None:
+        """Give every Study session and focus task named old the new name, so a renamed study
+        goal keeps the time put into it."""
+        with self._lock:
+            rows = self._conn.execute("SELECT date, json FROM days").fetchall()
+            for key, text in rows:
+                day = self._load_day(text, key)
+                sessions = [{**s, "task": new} if s["area"] == "study" and s["task"] == old else s
+                            for s in day["sessions"]]
+                tasks = [{**t, "text": new} if t.get("area") == "study" and t["text"] == old else t
+                         for t in day["tasks"]]
+                if sessions != day["sessions"] or tasks != day["tasks"]:
+                    self.put_day({**day, "sessions": sessions, "tasks": tasks})
 
     def earliest_date(self) -> str | None:
         """The first date anything was saved on, or None before the first save."""
@@ -114,6 +136,12 @@ class Repository:
                 "INSERT OR REPLACE INTO settings (id, json) VALUES (1, ?)",
                 (settings.model_dump_json(),),
             )
+
+    def change_settings(self, change: Callable[[Settings], Settings]) -> Settings:
+        """Read the settings, change them and save them with nothing else saving in between."""
+        with self._lock:
+            self.put_settings(change(self.get_settings()))
+            return self.get_settings()
 
     # --- backup ---
 
