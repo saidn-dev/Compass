@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import pytest
 
 from app.models import Settings, SleepSchedule, StudyGoal, Target, WorkProfile, WorkSchedule
@@ -7,8 +9,14 @@ TODAY = "2026-11-12"
 STOP = "This week's tip: Pick a time to stop work today and keep to it."
 
 
+def dated(rows):
+    """The rows as the days ending on TODAY, oldest first, as the dashboard sends them."""
+    last = date.fromisoformat(TODAY)
+    return [{"date": (last - timedelta(days=len(rows) - 1 - i)).isoformat(), **r} for i, r in enumerate(rows)]
+
+
 def nights(*bedtimes):
-    return [{"bedtime": b} for b in bedtimes]
+    return dated([{"bedtime": b} for b in bedtimes])
 
 
 def with_schedule():
@@ -66,7 +74,7 @@ def test_study_goal_sessions_steps_and_countdown():
     assert exam["pace"]
     # A Work session with the same task name never counts toward a study goal.
     assert essay == {"index": 1, "name": "Essay", "when": None, "sessions": "No sessions yet",
-                     "pace": None, "steps": [], "steps_text": None}
+                     "pace": None, "plan": None, "steps": [], "steps_text": None}
 
 
 def test_study_one_session_without_hours():
@@ -137,30 +145,41 @@ from app.pages import module_contributors
 
 
 def days(field, values):
-    return [{field: v, "bedtime": None} for v in values]
+    return dated([{field: v, "bedtime": None} for v in values])
 
 
 def test_contributors_hours_and_logging():
     s = Settings(modules=["study"], targets=[Target(area_id="study", target=12, mode="up")])
     got = module_contributors("study", s, days("study_hours", [2, None, 3, None, None, 1, None]))
     assert got == [
-        {"label": "Hours", "text": "6 of 12 h this week", "score": 50, "level": "Pay attention"},
-        {"label": "Logging", "text": "3 of 7 days", "score": 43, "level": "Pay attention"},
+        {"label": "Hours", "text": "6 of 12 h in the last 7 days", "score": 50, "level": "Pay attention"},
+        # Today is still open, so its blank isn't a missed day.
+        {"label": "Logging", "text": "3 of 6 days", "score": 50, "level": "Pay attention"},
     ]
+
+
+def test_logging_expects_nothing_on_days_off_and_rest_days():
+    # TODAY is a Thursday; the schedule is Mon, Wed, Fri. Fri 6 worked, Mon 9 missed, Wed 11 worked.
+    s = work(schedule=WorkSchedule(days=[0, 2, 4], start="09:00", end="17:00"))
+    window = days("work_hours", [4, None, None, None, None, 4, None])
+    assert module_contributors("work", s, window)[1]["text"] == "2 of 3 days"
+    window[3]["rest"] = True  # Monday was a rest day after all
+    assert module_contributors("work", s, window)[1] == {
+        "label": "Logging", "text": "2 of 2 days", "score": 100, "level": "Optimal"}
 
 
 def test_contributors_with_nothing_logged():
     s = Settings(modules=["work"])
     got = module_contributors("work", s, days("work_hours", [None] * 7))
     assert got[0] == {"label": "Hours", "text": "Not logged", "score": None, "level": "No data"}
-    assert got[1] == {"label": "Logging", "text": "0 of 7 days", "score": 0, "level": "Pay attention"}
+    assert got[1] == {"label": "Logging", "text": "0 of 6 days", "score": 0, "level": "Pay attention"}
 
 
 def test_sleep_contributors_average_and_bedtime():
-    window = [{"sleep_hours": h, "bedtime": b} for h, b in [
-        (7.5, "22:00"), (7.5, "22:15"), (7.5, "23:30"), (7.5, "23:45"), (None, None), (None, None), (None, None)]]
+    window = dated([{"sleep_hours": h, "bedtime": b} for h, b in [
+        (7.5, "22:00"), (7.5, "22:15"), (7.5, "23:30"), (7.5, "23:45"), (None, None), (None, None), (None, None)]])
     got = module_contributors("sleep", with_schedule(), window)
-    assert [c["label"] for c in got] == ["Hours", "Bedtime", "Quality", "Logging"]
+    assert [c["label"] for c in got] == ["Hours", "Bedtime", "Quality", "Regularity", "Logging"]
     assert got[0]["text"] == "7.5 of 7.5 h a night on average"
     # Bedtime has its own words: 2 late nights is Ok.
     assert got[1] == {"label": "Bedtime", "text": "2 of 4 nights on time", "score": 85, "level": "Ok"}
@@ -169,7 +188,7 @@ def test_sleep_contributors_average_and_bedtime():
 @pytest.mark.parametrize("late, level", [(0, "On time"), (1, "Ok"), (2, "Ok"), (3, "Late")])
 def test_bedtime_contributor_uses_its_own_words(late, level):
     bedtimes = ["23:45"] * late + ["22:00"] * (5 - late)
-    window = [{"sleep_hours": 7.5, "bedtime": b} for b in bedtimes] + [{}, {}]
+    window = dated([{"sleep_hours": 7.5, "bedtime": b} for b in bedtimes] + [{}, {}])
     assert module_contributors("sleep", with_schedule(), window)[1]["level"] == level
 
 
@@ -182,15 +201,15 @@ def test_hours_over_a_limit_use_limit_words():
 
 def test_top_reason_names_the_weakest_contributor_below_the_top():
     rows = [
-        {"label": "Hours", "text": "4 of 10 h this week", "score": 40, "level": "Pay attention"},
+        {"label": "Hours", "text": "4 of 10 h in the last 7 days", "score": 40, "level": "Pay attention"},
         {"label": "Logging", "text": "5 of 7 days", "score": 71, "level": "Good"},
     ]
-    assert top_reason(rows) == "Mostly hours: 4 of 10 h this week"
+    assert top_reason(rows) == "Mostly hours: 4 of 10 h in the last 7 days"
 
 
 def test_no_top_reason_when_everything_is_at_the_top():
     rows = [
-        {"label": "Hours", "text": "12 of 12 h this week", "score": 100, "level": "Optimal"},
+        {"label": "Hours", "text": "12 of 12 h in the last 7 days", "score": 100, "level": "Optimal"},
         {"label": "Bedtime", "text": "5 of 5 nights on time", "score": 100, "level": "Great"},
         {"label": "Logging", "text": "Not logged", "score": None, "level": "No data"},
     ]
@@ -200,8 +219,9 @@ def test_no_top_reason_when_everything_is_at_the_top():
 def test_sleep_goal_has_no_bedtime_contributor():
     s = Settings(modules=["sleep"])
     got = module_contributors("sleep", s, days("sleep_hours", [8] * 7))
-    assert [c["label"] for c in got] == ["Hours", "Quality", "Logging"]
-    assert got[2] == {"label": "Logging", "text": "7 of 7 days", "score": 100, "level": "Optimal"}
+    assert [c["label"] for c in got] == ["Hours", "Quality", "Regularity", "Logging"]
+    assert got[2]["score"] is None  # hours alone don't say when you slept
+    assert got[3] == {"label": "Logging", "text": "7 of 7 days", "score": 100, "level": "Optimal"}
 
 
 def test_sleep_schedule_with_no_bedtimes_logged():
@@ -228,9 +248,9 @@ def test_late_bedtime_is_still_a_reason():
 
 
 def test_sleep_quality_pill_averages_the_rated_mornings():
-    window = [{"sleep_hours": 7.5, "sleep_quality": q} for q in (4, 5, None, 3)]
+    window = dated([{"sleep_hours": 7.5, "sleep_quality": q} for q in (4, 5, None, 3)])
     got = module_contributors("sleep", with_schedule(), window)
     assert got[2]["label"] == "Quality"
     assert got[2]["text"] == "4 of 5 on average" and got[2]["score"] == 80
-    unrated = module_contributors("sleep", with_schedule(), [{"sleep_hours": 7.5}])
+    unrated = module_contributors("sleep", with_schedule(), dated([{"sleep_hours": 7.5}]))
     assert unrated[2] == {"label": "Quality", "text": "Not rated", "score": None, "level": "No data"}

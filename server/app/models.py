@@ -37,12 +37,18 @@ MAX_NOTE = 5000
 MAX_STUDY_GOALS = 5
 MAX_STEPS = 10
 MAX_STEP_TEXT = 100
+MAX_TOPICS = 40
+MAX_COURSES = 8
+MAX_PARTS = 12
+MAX_CLIENTS = 20
+MAX_OUTCOMES = 3
 
 # Focus sessions: time spent with the timer on the Study and Work pages.
 SESSION_AREAS = ("study", "work")
 SESSION_MINUTES = (1, 180)
 MAX_SESSIONS = 48
 MAX_SESSION_ID = 32
+MAX_CLIENT_ID = 16
 MAX_SESSION_NOTE = 500
 
 
@@ -130,8 +136,11 @@ def clean_session(raw: object) -> dict | None:
         return None
     task = (task or "").strip()[:MAX_TASK_TEXT] or None
     note = (note or "").strip()[:MAX_SESSION_NOTE] or None
+    # Whose work it was (Settings.clients), for Work sessions only.
+    client = raw.get("client")
+    client = client.strip()[:MAX_CLIENT_ID] or None if isinstance(client, str) and area == "work" else None
     return {"id": session_id, "area": area, "task": task, "minutes": round(minutes), "ended_at": ended_at,
-            "note": note}
+            "note": note, "client": client}
 
 
 def _sessions(raw: object) -> list[dict]:
@@ -145,6 +154,17 @@ def _sessions(raw: object) -> list[dict]:
             seen.add(session["id"])
             sessions.append(session)
     return sessions[:MAX_SESSIONS]
+
+
+def _outcomes(raw: object) -> list[dict]:
+    """A week's outcomes, saved on its Monday: up to 3 of {"text", "done"}."""
+    if not isinstance(raw, list):
+        return []
+    outcomes = []
+    for item in raw:
+        if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip():
+            outcomes.append({"text": item["text"].strip()[:MAX_STEP_TEXT], "done": item.get("done") is True})
+    return outcomes[:MAX_OUTCOMES]
 
 
 def check_date_key(date_key: str) -> str:
@@ -171,6 +191,16 @@ def merge_numbers(day: dict, raw: dict) -> dict:
     return {**day, **{f: clean[f] for f in fields}}
 
 
+def merge_day(day: dict, changes: dict) -> dict:
+    """day with only the fields in changes replaced, so a page holding an old copy of the day
+    can't undo what another tab or phone saved. Habits merge one by one. The date stays, and
+    sessions change only through their own URLs."""
+    merged = {**day, **{k: v for k, v in changes.items() if k in day and k not in ("date", "sessions")}}
+    if isinstance(changes.get("habits"), dict):
+        merged["habits"] = {**day["habits"], **changes["habits"]}
+    return merged
+
+
 def normalize_day(raw: dict, date_key: str) -> dict:
     """A complete, clean Day for date_key. Raises ValueError on a bad date."""
     day: dict = {"date": check_date_key(date_key)}
@@ -195,6 +225,8 @@ def normalize_day(raw: dict, date_key: str) -> dict:
     # Focus sessions. Their minutes are added to the hours only when days are read
     # (app/focus.py), so the hours typed in above stay as they were.
     day["sessions"] = _sessions(raw.get("sessions"))
+    # The week's outcomes (Work's weekly plan), kept on the week's Monday.
+    day["outcomes"] = _outcomes(raw.get("outcomes"))
     return day
 
 
@@ -251,22 +283,96 @@ class StudyStep(BaseModel):
     done: bool = False
 
 
+def _optional_date(v: object) -> str | None:
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise ValueError("Dates must look like YYYY-MM-DD.")
+    return check_date_key(v.strip()) if v.strip() else None
+
+
+class Topic(BaseModel):
+    """A topic to review under a study goal (app/review.py).
+
+    step: how far along the 1, 3, 7, 14 days it is; last: when it was last rated (None for a
+    new topic); before: the step it had before that day's rating, so a rating can be changed.
+    """
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_STEP_TEXT)]
+    step: Annotated[int, Field(ge=0, le=3)] = 0
+    last: str | None = None
+    rating: Literal["weak", "ok", "strong"] | None = None
+    before: Annotated[int, Field(ge=-1, le=3)] = -1
+
+    _date = field_validator("last", mode="before")(_optional_date)
+
+
 class StudyGoal(BaseModel):
     """Something the user is studying for, e.g. "Data Structures exam", with an optional date,
-    optionally how many hours it needs (for the pace line), and up to 10 steps."""
+    optionally how many hours it needs (for the exam plan), up to 10 steps, and the topics
+    to review."""
     name: Name
     date: str | None = None
     hours: Annotated[float, Field(gt=0, le=1000, allow_inf_nan=False)] | None = None
     steps: Annotated[list[StudyStep], Field(max_length=MAX_STEPS)] = []
+    topics: Annotated[list[Topic], Field(max_length=MAX_TOPICS)] = []
 
-    @field_validator("date", mode="before")
+    _date = field_validator("date", mode="before")(_optional_date)
+
+
+Percent = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
+
+
+class CoursePart(BaseModel):
+    """One piece of a course's grade: its share of the total and, once marked, the mark."""
+    name: Name
+    weight: Annotated[float, Field(gt=0, le=100, allow_inf_nan=False)]
+    mark: Percent | None = None
+
+
+class Course(BaseModel):
+    """A course for the grade calculator: the grade wanted and what it is made of."""
+    name: Name
+    target: Percent = 70
+    parts: Annotated[list[CoursePart], Field(min_length=1, max_length=MAX_PARTS)]
+
+    @model_validator(mode="after")
+    def _weights(self) -> "Course":
+        total = sum(p.weight for p in self.parts)
+        if total > 100.01:
+            raise ValueError(f"The weights add up to {total:g}%. They can't pass 100%.")
+        return self
+
+
+class Client(BaseModel):
+    """Someone the user works for. Work sessions point at the id, so a client with saved
+    sessions is archived rather than removed."""
+    id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_CLIENT_ID)]
+    name: Name
+    rate: Annotated[float, Field(ge=0, le=1_000_000_000, allow_inf_nan=False)] | None = None
+    currency: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4)] = ""
+    archived: bool = False
+
+
+class SleepPlan(BaseModel):
+    """A sleep debt plan the user started: in bed by bedtime for this many nights.
+
+    start: the day it was started; its first night is the one that follows. debt: the minutes
+    behind on that day.
+    """
+    start: str
+    bedtime: str
+    nights: Annotated[int, Field(ge=1, le=14)]
+    debt: Annotated[int, Field(ge=0, le=20_160)]
+
+    _date = field_validator("start", mode="before")(_optional_date)
+
+    @field_validator("bedtime", mode="before")
     @classmethod
-    def _date(cls, v: object) -> str | None:
-        if v is None:
-            return None
-        if not isinstance(v, str):
-            raise ValueError("Dates must look like YYYY-MM-DD.")
-        return check_date_key(v.strip()) if v.strip() else None
+    def _time(cls, v: object) -> str:
+        time = parse_time(v)
+        if time is None:
+            raise ValueError("Times must look like HH:MM, e.g. 22:30.")
+        return time
 
 
 WORK_KINDS = ("employed", "freelance", "student", "job_hunting", "other")
@@ -442,3 +548,13 @@ class Settings(BaseModel):
     shields: Annotated[list[Shield], Field(max_length=MAX_SHIELDS)] = []
     starting_point: StartingPoint | None = None
     focus: FocusPrefs = FocusPrefs()
+    sleep_plan: SleepPlan | None = None
+    courses: Annotated[list[Course], Field(max_length=MAX_COURSES)] = []
+    clients: Annotated[list[Client], Field(max_length=MAX_CLIENTS)] = []
+
+    @field_validator("clients")
+    @classmethod
+    def _client_ids(cls, v: list[Client]) -> list[Client]:
+        if len({c.id for c in v}) != len(v):
+            raise ValueError("Each client needs its own id.")
+        return v

@@ -115,7 +115,7 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Home's Focus button opens Focus with that task picked; leaving and coming back resets it to No task (checked by Claude in the browser, 2026-11-22)
 - [x] Focus stats' Day / Week / Month switch and ‹ › arrows: Month then ‹ shows "October 2026", › is off on the current period, keyboard focus stays on the arrow, and the choice survives a reload (`compass.focus.statsPeriod`); a month's bars sit in one row, and no stacked bar runs past the chart (render tests + checked by Claude in the browser, 2026-11-22)
 - [x] Focus stats shows the Focus split ring with the task ranking, the goal tiles ("Goal met 3 of 7"), the longest goal streak, and Level with badges (screenshots + checked by Claude in the browser, 2026-11-22)
-- [x] With a daily goal of 1 h 30 min the Focus rail shows the goal bar and "Goal reached for today."; picking a task with a plan shows "N of M pomos done" with − / +, and the task popover shows done/planned (checked by Claude in the browser, 2026-11-22)
+- [x] With a daily goal of 1 h 30 min the Focus rail shows the goal bar and "Goal reached for today."; picking a task with a plan shows "N of M sessions done" with − / +, and the task popover shows done/planned (checked by Claude in the browser, 2026-11-22)
 - [x] After a timed session saves, the Focus record offers "Add a note"; the note saves, shows under the session, and the prompt goes (checked by Claude in the browser, 2026-11-22)
 - [x] Settings → Focus saves the daily goal, break lengths, long break after N, auto-start and strict mode; strict mode hides Pause, Finish and Reset while a session runs (timer tests + server tests, 2026-11-22)
 - [ ] By hand: add a record for an earlier day with Work picked and check that day's Work hours on the Work page go up
@@ -126,6 +126,18 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Ticking a step saves it, "2 of 4 steps done" updates, focus stays on the checkbox, and the ticks survive a reload and an edit that keeps their text (checked by Claude in a headless browser, 2026-12-01)
 - [x] Steps without a goal show "Add a work goal for these steps, or clear them."; 11 steps show "Keep it to 10."; clearing the goal clears its steps (server tests + checked by Claude in a headless browser, 2026-12-01)
 - [x] 1280 and 360 px: no sideways scrolling on the Work page or its Edit form; no console errors or warnings (screenshots, 2026-12-01)
+
+### More for each module, and one set of numbers (v2 stage 4)
+
+- [x] Every page at 1280 and 360 px on demo data, and every page on a fresh install: no sideways scrolling, no console errors, no "undefined" or "NaN" (checked by Claude in a headless browser, 2026-12-23)
+- [x] Study: rating a topic moves it to "Rated today" with the day it comes back, and the rating can be changed; topics typed in Edit study keep their ratings; a course is added, refused at 130%, edited and removed with a second tap; the plan's Focus button opens Focus with that goal picked (headless browser, 2026-12-23)
+- [x] Work: outcomes are added, ticked, carried over and removed, and stop at 3; a client is added, refused twice under one name, archived when it has time, and brought back; a 09:00-10:30 session for a client shows 1 h 30 min and its money, and the timesheet file has the same row (headless browser, 2026-12-23)
+- [x] Sleep: the debt plan starts and stops, marks tonight, and moves tonight's bedtime; the energy line on Focus follows the hour and hides while a session runs (headless browser + page tests, 2026-12-23)
+- [x] Two tabs: pause and resume show in both, a session that ends in both is saved once, and settings changed in each are both kept (headless browser, 2026-12-23)
+- [x] Coming back to a tab shows what changed elsewhere and keeps hours typed but not saved (headless browser, 2026-12-23)
+- [x] Home: after adding a task the box has focus and its list is closed; the same task again says it is on the list; tabbing out closes the list; ticking and the area tag keep focus (headless browser, 2026-12-23)
+- [ ] By hand: does the energy forecast match how a few of your days feel?
+- [ ] By hand: compare one client's timesheet with your own count before you send it
 
 ## 2. Settings and data
 

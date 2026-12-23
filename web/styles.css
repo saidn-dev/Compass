@@ -625,12 +625,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   }
 
   .page-side > .panel-capture {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .page-side > .panel-capture textarea {
-    flex-grow: 1;
+    flex-grow: 0;
   }
 }
 
@@ -711,6 +706,13 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 
 .panel-capture textarea {
   min-height: 96px;
+  max-height: 360px;
+  resize: none;
+  overflow-y: auto;
+}
+
+.brief-action {
+  margin-top: var(--space-2);
 }
 
 .loading {
@@ -733,7 +735,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 .panel {
   background: var(--glass);
   border-radius: var(--radius);
-  padding: var(--space-4) var(--space-4);
+  padding: var(--space-6);
   box-shadow: var(--shadow-edge);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
@@ -2737,7 +2739,7 @@ input[type="radio"] {
   cursor: pointer;
 }
 
-/* A task's Focus button: quiet until the row is pointed at (always shown on touch). */
+/* A task's Focus button: faded until pointed at (full on touch). */
 .task-focus {
   flex: none;
   min-height: 0;
@@ -2747,23 +2749,56 @@ input[type="radio"] {
   font-size: var(--text-sm);
 }
 
+.task-focus-icon {
+  width: 18px;
+  height: 18px;
+}
+
 .task-focus:hover {
   color: var(--text);
 }
 
 @media (hover: hover) {
   .task-focus {
-    opacity: 0;
+    opacity: 0.25;
+    transition: opacity 150ms ease;
   }
 
-  .task:hover .task-focus,
+  .task-focus:hover,
   .task-focus:focus-visible {
     opacity: 1;
   }
 }
 
-.task input {
+/* A small square: no fill, a faint border; ticked shows a muted check. */
+.task input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   margin-top: 3px;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.task input[type="checkbox"]:hover {
+  border-color: var(--bracket);
+}
+
+.task input[type="checkbox"]:checked {
+  border-color: var(--border);
+}
+
+.task input[type="checkbox"]:checked::before {
+  content: "\2713";
 }
 
 .task-text {
@@ -2772,16 +2807,33 @@ input[type="radio"] {
 
 .task-area {
   flex: none;
-  margin-left: auto;
   padding: 2px var(--space-2);
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--field);
   color: var(--text-muted);
+  font: inherit;
   font-size: var(--text-xs);
+  cursor: pointer;
 }
 
-.task-area-picker:not(:empty) {
-  margin-top: var(--space-3);
+.task-area:hover {
+  background: var(--track);
+}
+
+.task-search {
+  position: relative;
+}
+
+.task-search .task-search-pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  translate: 0 0;
+}
+
+.task-search-pop .task-pop-create:not([hidden]) {
+  margin-bottom: var(--space-1);
 }
 
 .task.is-done .task-text {
@@ -3455,16 +3507,18 @@ input[type="radio"] {
   flex: 1 1 100%;
 }
 
-/* Study and Work below 1100 px: one column in the order log, details, chart. */
+/* Below 1100 px: one column, with what to do today first and the charts last. */
 @media (max-width: 1099px) {
-  .module-timed :is(.module-side, .module-main) {
+  .module-layout > :is(.module-side, .module-main) {
     display: contents;
   }
 
-  .module-timed .module-focus { order: 1; }
-  .module-timed .module-log { order: 2; }
-  .module-timed .module-details { order: 3; }
-  .module-timed .module-chart { order: 4; }
+  .module-layout .panel { order: 6; }
+  .module-layout .module-focus { order: 1; }
+  .module-layout :is(.module-plan, .module-review, .module-outcomes) { order: 2; }
+  .module-layout :is(.module-log, .module-energy, .module-debt) { order: 3; }
+  .module-layout .module-details { order: 4; }
+  .module-layout .module-chart { order: 5; }
 }
 
 .module-details > p {
@@ -3669,9 +3723,22 @@ input[type="radio"] {
   margin-top: var(--space-3);
 }
 
-.focus-summary-line,
+.focus-summary-value,
+.focus-summary-label,
 .focus-line {
   margin: 0;
+}
+
+.focus-summary-value {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.focus-summary-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .focus-line {
@@ -3879,7 +3946,7 @@ a.focus-icon-btn {
   width: 100%;
 }
 
-/* Pomo / Stopwatch sits in the pane's header row, centred, like TickTick's switch. */
+/* Timer / Stopwatch sits in the pane's header row, centred, like TickTick's switch. */
 .focus-card-mode {
   align-self: center;
 }
@@ -4059,7 +4126,7 @@ a.focus-icon-btn {
   font-size: clamp(3rem, 9vw, 4.5rem);
 }
 
-/* The hint hangs below the time without taking space, so the Pomo reading sits in the
+/* The hint hangs below the time without taking space, so the Timer reading sits in the
    ring's exact middle, in the same place as the stopwatch's. */
 .focus-card-hint {
   position: absolute;
@@ -4219,7 +4286,7 @@ a.focus-icon-btn {
   transform-origin: top left;
 }
 
-/* The pomos line has its room kept, so picking a task doesn't push Start down. */
+/* The sessions line has its room kept, so picking a task doesn't push Start down. */
 .focus-form:not(.focus-card-form) .task-estimate-slot {
   min-height: 32px;
 }
@@ -4452,8 +4519,8 @@ a.focus-icon-btn {
   white-space: nowrap;
 }
 
-/* Pomos done / planned for a task, after TickTick's estimated pomos. */
-.task-pop-pomos {
+/* Sessions done / planned for a task, after TickTick's estimated pomos. */
+.task-pop-tally {
   margin-left: auto;
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -5766,7 +5833,7 @@ main:has(.is-entering) {
   }
 
   /* The header row floats over the pane, so the timer centres in the whole pane. The row
-     itself lets clicks through to the Pomo / Stopwatch switch under its middle; only its
+     itself lets clicks through to the Timer / Stopwatch switch under its middle; only its
      title and buttons take them. */
   .focus-stage .focus-page-head {
     position: absolute;
@@ -5784,7 +5851,7 @@ main:has(.is-entering) {
   #focus-page-timer {
     flex: 1;
     /* "safe": on a short window the group starts under the header instead of spilling up
-       over the Pomo / Stopwatch switch. */
+       over the Timer / Stopwatch switch. */
     justify-content: safe center;
     /* The top clears the header row; the extra room below puts the ring itself (not the
        whole group with the chips above it and Start below) in the middle of the pane. */
@@ -5848,7 +5915,7 @@ main:has(.is-entering) {
 
 /* Motion, after the reference video: the reading opens into the wheel with a soft spring
    and a blur, digits roll, the ring sweeps in on Start and drains smoothly, and every state
-   change (Start, Pause, Stop, Pomo / Stopwatch) morphs through a View Transition. */
+   change (Start, Pause, Stop, Timer / Stopwatch) morphs through a View Transition. */
 @media (prefers-reduced-motion: no-preference) {
   .focus-card {
     --spring: cubic-bezier(0.34, 1.32, 0.64, 1);
@@ -5967,7 +6034,7 @@ main:has(.is-entering) {
   animation: focus-vt-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both;
 }
 
-/* A Focus mode switch (Timer / Stopwatch, Pomo / Stopwatch; html[data-morph="tabs"]):
+/* A Focus mode switch (Timer / Stopwatch; html[data-morph="tabs"]):
    the tab list stays in the live page so its pill slides, the panel crossfades (out in
    ~100 ms, in by ~250 ms, overlapping), and the parts both modes share (the dial and its
    reading, the Start button) glide to their new place and size on the slower tab curve,
@@ -6264,3 +6331,423 @@ html[data-morph="tabs"]::view-transition-new(focus-actions) {
   font-size: var(--text-sm);
   text-align: center;
 }
+
+/* The modules' own panels (panels.js). */
+.panel[data-part] > p {
+  margin: var(--space-2) 0 0;
+}
+
+.panel[data-part] > h2 + p {
+  margin-top: 0;
+}
+
+.panel[data-part] > .form-actions {
+  margin-top: var(--space-3);
+}
+
+.plan-when {
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* Energy: today's windows on a 24-hour track, then the same as a list with times. */
+.energy-track + .timeline-axis {
+  margin-left: 0;
+}
+
+.energy-track .timeline-block,
+.energy-mark {
+  background: var(--pill-track);
+}
+
+.energy-track [data-window="peak"],
+[data-window="peak"] .energy-mark {
+  background: var(--hue);
+}
+
+.energy-track [data-window="second"],
+[data-window="second"] .energy-mark {
+  background: color-mix(in srgb, var(--hue) 60%, transparent);
+}
+
+.energy-track [data-window="wind-down"],
+[data-window="wind-down"] .energy-mark {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--course-line);
+}
+
+.energy-now {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.energy-list {
+  margin: var(--space-4) 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.energy-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  color: var(--text-muted);
+}
+
+.energy-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.energy-list li[data-now] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.energy-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.energy-time,
+.plan-side {
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-energy {
+  max-width: 44ch;
+  margin: var(--space-4) auto 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  text-align: center;
+  text-wrap: balance;
+}
+
+#focus-page-timer:has(.focus-running) + .focus-energy {
+  display: none;
+}
+
+/* Sleep debt plan: a mark per night. */
+.plan-nights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-nights li {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+}
+
+.plan-night {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-round);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.plan-nights [data-state="kept"] .plan-night {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
+.plan-nights [data-state="tonight"] .plan-night {
+  border-color: var(--text);
+}
+
+.plan-nights :is([data-state="gap"], [data-state="open"]) .plan-night {
+  border-style: dashed;
+}
+
+.plan-nights [data-state="ahead"] .plan-night {
+  border-color: var(--border);
+}
+
+.plan-night-day {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A year of nights: the Focus year grid with squares sized to fit the panel; it scrolls on a phone. */
+.module-year {
+  container-type: inline-size;
+}
+
+.module-year .focus-year {
+  --cell: 10px;
+  --cell-gap: 2px;
+}
+
+@container (min-width: 500px) {
+  .module-year .focus-year {
+    --cell: round(down, calc((100cqi - 142px) / 53), 0.5px);
+  }
+}
+
+/* A name on the left, a figure on the right, then an action: plans, grades and clients. */
+.plan-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-row + .plan-row {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.plan-name,
+.plan-head .study-goal-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-name {
+  font-weight: 600;
+}
+
+.plan-side,
+.plan-when {
+  font-size: var(--text-md);
+}
+
+.plan-side {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.plan-head .btn {
+  flex: none;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.plan-bar {
+  margin: var(--space-2) 0 0;
+}
+
+.plan-row .hint {
+  margin: var(--space-2) 0 0;
+}
+
+.home-plan {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.home-plan h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.plan-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+
+.plan-link:hover {
+  color: var(--text-hover);
+}
+
+/* Topics to review: the topic, and how well it is known. */
+.review-list-topics {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-topic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.review-topic + .review-topic {
+  border-top: 1px solid var(--border);
+}
+
+.review-topic-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.review-topic-text > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.review-rates {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.is-done .task-text {
+  text-decoration: none;
+}
+
+/* Grades: a course's parts and their marks, and the rows that edit them. */
+.grade-parts,
+.client-times {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.grade-parts li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.grade-rows {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.grade-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+}
+
+.grade-row .field,
+.client-rate .field {
+  margin: 0;
+}
+
+.grade-row .field:first-child {
+  grid-column: 1 / -1;
+}
+
+.grade-row > .btn {
+  justify-self: start;
+}
+
+.grade-row + .grade-row {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* Clients: time and money for the week and month, then the timesheet. */
+.client-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.client-times dt {
+  font-size: var(--text-xs);
+}
+
+.client-times dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.client-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.client-sheet select {
+  width: auto;
+  min-height: 32px;
+  padding-block: var(--space-1);
+  font-size: var(--text-md);
+}
+
+.client-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--space-3);
+}
+
+/* Who a Work session is for, under the task picker. */
+.client-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+}
+
+.client-pick select {
+  width: auto;
+  max-width: 14rem;
+  min-height: 32px;
+  padding-block: var(--space-1);
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+}
+
+.focus-form:not(.focus-card-form) .client-pick {
+  justify-content: flex-start;
+}
+
+.record-pop .client-pick {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.record-pop .client-pick select {
+  width: 100%;
+  max-width: none;
+  min-height: 36px;
+}
+
+.client-pick[hidden] {
+  display: none;
+}
+
+.balance-warning {
+  color: var(--text);
+}
+
+.module-log .form-actions {
+  margin-top: var(--space-4);
+}
+

@@ -42,18 +42,22 @@ async function request(method, path, body, extraHeaders = {}) {
 
 export const getAreas = () => request("GET", "/api/areas");
 export const getSettings = () => request("GET", "/api/settings");
-export const putSettings = (settings) => request("PUT", "/api/settings", settings);
+// Only the settings that changed, so a page left open elsewhere can't undo the rest.
+export const patchSettings = (changes) => request("PATCH", "/api/settings", changes);
 export const postOnboarding = (ids) => request("POST", "/api/onboarding", { modules: ids });
 export const getSleepSuggestion = (answers) => request("POST", "/api/sleep/suggestion", answers);
 export const getDashboard = (date) => request("GET", `/api/dashboard?date=${date}`);
 export const getInsights = (date) => request("GET", `/api/insights?date=${date}`);
 export const getFocus = (date) => request("GET", `/api/focus?date=${date}`);
 export const getDay = (date) => request("GET", `/api/days/${date}`);
-export const putDay = (date, day) => request("PUT", `/api/days/${date}`, day);
+// Only the fields that changed; habits are merged one by one.
+export const patchDay = (date, changes) => request("PATCH", `/api/days/${date}`, changes);
 // session: { area, task, minutes, ended_at }; both answer with the whole day.
 export const postSession = (date, session) => request("POST", `/api/days/${date}/sessions`, session);
 export const changeSession = (date, id, changes) => request("PATCH", `/api/days/${date}/sessions/${encodeURIComponent(id)}`, changes);
 export const deleteSession = (date, id) => request("DELETE", `/api/days/${date}/sessions/${encodeURIComponent(id)}`);
+// answer: { goal, topic, rating, date }; replies with the settings.
+export const rateTopic = (answer) => request("POST", "/api/study/review", answer);
 export const exportData = () => request("GET", "/api/export");
 export const importData = (backup) => request("POST", "/api/import", backup);
 export const deleteAll = () => request("DELETE", "/api/data", undefined, { "X-Confirm": "delete-all" });

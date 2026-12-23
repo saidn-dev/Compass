@@ -116,8 +116,8 @@ def test_put_settings_with_study_goals_round_trips(client):
     assert client.put("/api/settings", json=s, headers=HOST).status_code == 200
     saved = client.get("/api/settings", headers=HOST).json()
     assert saved["study_goals"] == [
-        {"name": "Data Structures exam", "date": "2026-12-12", "hours": None, "steps": []},
-        {"name": "Linear Algebra", "date": None, "hours": None, "steps": []},
+        {"name": "Data Structures exam", "date": "2026-12-12", "hours": None, "steps": [], "topics": []},
+        {"name": "Linear Algebra", "date": None, "hours": None, "steps": [], "topics": []},
     ]
 
 
@@ -470,6 +470,13 @@ def test_page_files_are_served(client):
     assert client.get("/js/app.js", headers=HOST).status_code == 200
 
 
+def test_browsers_ask_for_newer_page_files(client):
+    script = client.get("/js/app.js", headers=HOST)
+    assert script.headers["cache-control"] == "no-cache"
+    again = client.get("/js/app.js", headers={**HOST, "If-None-Match": script.headers["etag"]})
+    assert again.status_code == 304
+
+
 def test_page_is_protected_by_host_check(client):
     assert client.get("/", headers={"Host": "evil.com"}).status_code == 403
 
@@ -594,8 +601,8 @@ def test_dashboard_areas_carry_period_and_details(client):
     onboard(client)
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
     assert area(d, "sleep")["period"] == "average a night"
-    assert area(d, "study")["period"] == "this week"
-    assert area(d, "work")["period"] == "this week"
+    assert area(d, "study")["period"] == "last 7 days"
+    assert area(d, "work")["period"] == "last 7 days"
     assert area(d, "sleep")["details"] == {"title": "Your goal", "lines": ["7.5 h a night"]}
     assert area(d, "study")["details"]["lines"] == ["No study goals yet."]
     assert area(d, "work")["details"]["title"] == "Your work"
@@ -613,7 +620,7 @@ def test_dashboard_scores(client):
     assert area(d, "sleep")["usual"] is None
     assert area(d, "work")["score"] == 100
     assert area(d, "study")["score"] is None and area(d, "study")["score_label"] == "No data"
-    assert [c["label"] for c in area(d, "sleep")["contributors"]] == ["Hours", "Quality", "Logging"]
+    assert [c["label"] for c in area(d, "sleep")["contributors"]] == ["Hours", "Quality", "Regularity", "Logging"]
     # The overall score is the average of the modules that have one: (80 + 100) / 2.
     assert d["score"] == {"value": 90, "label": "Optimal", "headline": "Right on course",
                           "reason": "Mostly Sleep: 6 of 7.5 h a night on average"}
@@ -712,7 +719,7 @@ def test_dashboard_sleep_depth(client):
     assert sleep["sleep_patterns"] == []
     assert "Usually about 20 min to fall asleep." in sleep["details"]["lines"]
     assert "Woke up refreshed on 3 of 3 mornings." in sleep["details"]["lines"]
-    assert [c["label"] for c in sleep["contributors"]] == ["Hours", "Bedtime", "Quality", "Logging"]
+    assert [c["label"] for c in sleep["contributors"]] == ["Hours", "Bedtime", "Quality", "Regularity", "Logging"]
 
 
 def test_insights_endpoint(client):
@@ -761,8 +768,8 @@ def test_focus_session_on_a_bad_date_is_rejected(client):
 
 
 def test_the_49th_focus_session_is_rejected(client):
-    for _ in range(48):
-        add(client, minutes=1)
+    for i in range(48):
+        add(client, minutes=1, ended_at=f"09:{i:02d}")
     assert_error(client.post(f"{DAY_URL}/sessions", json=NEW_SESSION, headers=HOST), 422)
 
 
@@ -780,7 +787,7 @@ def test_change_a_focus_session(client):
     r = client.patch(f"{DAY_URL}/sessions/{sid}", json={"minutes": 40, "ended_at": "15:00"}, headers=HOST)
     assert r.status_code == 200, r.text
     [changed] = r.json()["sessions"]
-    assert changed == {**NEW_SESSION, "id": sid, "minutes": 40, "ended_at": "15:00", "note": None}
+    assert changed == {**NEW_SESSION, "id": sid, "minutes": 40, "ended_at": "15:00", "note": None, "client": None}
     r = client.patch(f"{DAY_URL}/sessions/{sid}", json={"task": ""}, headers=HOST)
     assert r.json()["sessions"][0]["task"] is None and r.json()["sessions"][0]["minutes"] == 40
     assert_error(client.patch(f"{DAY_URL}/sessions/{sid}", json={"minutes": 181}, headers=HOST), 422)
@@ -839,7 +846,8 @@ def test_focus_endpoint_returns_the_page_payload(client):
     r = client.get("/api/focus?date=2026-11-13", headers=HOST)
     assert r.status_code == 200, r.text
     data = r.json()
-    assert set(data) == {"summary", "log", "tasks", "days", "weeks", "year", "hours", "sessions", "achievements"}
+    assert set(data) == {"summary", "log", "tasks", "days", "weeks", "year", "hours", "sessions", "achievements",
+                         "excused", "energy"}
     assert data["summary"]["week"] == {"count": 1, "minutes": 25, "study": 25, "work": 0}
     assert data["log"][0]["sessions"][0]["task"] == "Read chapter 4"
     assert data["tasks"]["7d"] == [

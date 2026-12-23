@@ -103,7 +103,7 @@ def test_note_keeps_html_as_plain_text():
 def test_unknown_keys_dropped_and_shape_complete():
     day = normalize_day({"evil": 1, "date": "1999-01-01"}, DATE)
     assert set(day) == {"date", "habits", "tasks", "note", "bedtime", "wake_time", "tags", "mood", "rest",
-                        "sessions", "sleep_quality", "wake_feeling", "fell_asleep_min", *NUMERIC_FIELDS}
+                        "sessions", "outcomes", "sleep_quality", "wake_feeling", "fell_asleep_min", *NUMERIC_FIELDS}
     assert day["date"] == DATE
 
 
@@ -319,7 +319,7 @@ def test_day_without_sessions_has_none():
 
 
 def test_good_session_is_kept():
-    assert normalize_day({"sessions": [SESSION]}, DATE)["sessions"] == [{**SESSION, "note": None}]
+    assert normalize_day({"sessions": [SESSION]}, DATE)["sessions"] == [{**SESSION, "note": None, "client": None}]
 
 
 def test_session_task_is_trimmed_and_blank_task_is_none():

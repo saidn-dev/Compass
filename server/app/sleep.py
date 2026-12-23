@@ -28,7 +28,7 @@ DEFAULT_AGE = (8, "7-9 h")
 # One tip per habit, in the order the page lists them.
 HABIT_TIPS: dict[str, str] = {
     "alcohol": "Stop drinking alcohol about 3 hours before bed.",
-    "caffeine": "Have your last coffee or tea before 2 pm.",
+    "caffeine": "Have your last coffee or tea about 8 hours before bed.",
     "screens": "Put screens away 30 minutes before bed.",
     "naps": "Keep naps under 30 minutes and before 3 pm.",
     "late_meals": "Finish big meals 2 to 3 hours before bed.",
@@ -70,6 +70,20 @@ def minutes_late(actual: str, planned: str) -> int:
 def time_minus_hours(hhmm: str, hours: float) -> str:
     """The clock time `hours` before hhmm: 06:30 minus 8 is 22:30."""
     return _clock(_minutes(hhmm) - round(hours * 60))
+
+
+COFFEE_HOURS = 8          # last coffee this long before bed
+COFFEE_LATEST = "15:00"   # ...but never later than mid-afternoon for a night sleeper
+
+
+def last_coffee(bedtime: str) -> str:
+    """The time for the last coffee: 8 hours before bed.
+
+    For a bedtime around midnight that would land in the late afternoon, so it stops at 15:00;
+    a day sleeper (bed in the morning) keeps the plain 8 hours.
+    """
+    cutoff = _clock(_minutes(bedtime) - COFFEE_HOURS * 60)
+    return COFFEE_LATEST if COFFEE_LATEST < cutoff <= "19:00" else cutoff
 
 
 USUAL_NIGHTS = 14  # the nights before today that the usual time is read from
@@ -117,11 +131,16 @@ def suggest(age: str | None, role: str | None, habits: list[str], wake_time: str
         notes.append(SHIFT_NOTE)
         wake = None  # a fixed schedule may not fit, so suggest hours only
 
+    bedtime = time_minus_hours(wake, hours) if wake else None
+    tips = dict(HABIT_TIPS)
+    if bedtime:
+        # The same time the Sleep page will give for this bedtime.
+        tips["caffeine"] = f"Have your last coffee or tea by {last_coffee(bedtime)}."
     return {
         "hours": hours,
         "range": range_text,
-        "bedtime": time_minus_hours(wake, hours) if wake else None,
+        "bedtime": bedtime,
         "wake_time": wake,
-        "tips": [tip for habit, tip in HABIT_TIPS.items() if habit in habits],
+        "tips": [tip for habit, tip in tips.items() if habit in habits],
         "notes": notes,
     }

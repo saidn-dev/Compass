@@ -25,9 +25,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
 
 from app.db import Repository  # noqa: E402
+from app.focus import add_session  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models import (  # noqa: E402
-    Goal, Habit, Settings, SleepSchedule, StudyGoal, Target, WorkProfile, WorkSchedule,
+    Client, Course, CoursePart, FocusPrefs, Goal, Habit, Settings, SleepSchedule, StudyGoal, Target, Topic,
+    WorkProfile, WorkSchedule,
 )
 from app.settings_rules import check_settings  # noqa: E402
 
@@ -43,6 +45,12 @@ TASK_AREAS = {
     "Past paper: 2024": "study", "Call the bank": "work", "Plan next week's shifts": "work",
 }
 TASKS = list(TASK_AREAS)
+
+# What the focus sessions were spent on: a task or a study goal, and a client for work.
+STUDY_SESSIONS = ["Data Structures exam", "Data Structures exam", "Networks assignment", "Read chapter 6", None]
+WORK_SESSIONS = [("Fix the nav bug on the client site", "lodge"), ("Booking form", "lodge"),
+                 ("Menu page", "bakery"), (None, None)]
+OUTCOMES = [("Ship the booking form", True), ("Send both invoices", True), ("Update the portfolio", False)]
 NOTES = [
     "Good focus this morning. The library is quieter before 10.",
     "Client wants the booking form by Friday.",
@@ -59,16 +67,35 @@ def clock(minutes: int) -> str:
 
 
 def demo_settings(today: date) -> Settings:
+    def ago(days: int) -> str:
+        return (today - timedelta(days=days)).isoformat()
+
     return check_settings(Settings(
         onboarded=True,
         modules=["sleep", "study", "work"],
         targets=[Target(area_id="study", target=14, mode="up")],
         sleep_schedule=SleepSchedule(bedtime="23:00", wake_time="07:00"),
         study_goals=[
-            StudyGoal(name="Networks assignment", date=(today + timedelta(days=4)).isoformat()),
-            StudyGoal(name="Data Structures exam", date=(today + timedelta(days=12)).isoformat()),
+            StudyGoal(name="Networks assignment", date=(today + timedelta(days=4)).isoformat(), hours=16),
+            StudyGoal(name="Data Structures exam", date=(today + timedelta(days=12)).isoformat(), hours=45, topics=[
+                Topic(text="Big O", rating="strong", step=2, before=1, last=ago(2)),
+                Topic(text="Binary trees", rating="ok", step=1, before=0, last=ago(3)),
+                Topic(text="Heaps", rating="weak", step=0, before=1, last=ago(1)),
+                Topic(text="Hash tables"), Topic(text="Graphs"), Topic(text="Dynamic programming"),
+            ]),
             StudyGoal(name="Final year project"),
         ],
+        courses=[
+            Course(name="Data Structures", target=70, parts=[
+                CoursePart(name="Coursework", weight=30, mark=74), CoursePart(name="Midterm", weight=20, mark=61),
+                CoursePart(name="Exam", weight=50)]),
+            Course(name="Networks", target=65, parts=[
+                CoursePart(name="Labs", weight=20, mark=82), CoursePart(name="Assignment", weight=20),
+                CoursePart(name="Exam", weight=60)]),
+        ],
+        clients=[Client(id="lodge", name="Lakeside Lodge", rate=15, currency="USD"),
+                 Client(id="bakery", name="Corner Bakery", rate=12.5, currency="USD")],
+        focus=FocusPrefs(daily_goal=60, estimates={"Networks assignment": 32}),
         work=WorkProfile(
             kind="student", role="Freelance web developer",
             schedule=WorkSchedule(days=[0, 2, 4, 5], start="17:00", end="20:00"),
@@ -164,6 +191,30 @@ def demo_day(day: date, back: int, rng: random.Random) -> dict | None:
     return entry
 
 
+def with_sessions(entry: dict, day: date) -> dict:
+    """The day with some of its hours as focus sessions; the rest stays typed in.
+
+    Seeded per date, so the rest of the made-up person stays the same.
+    """
+    rng = random.Random(f"{day.isoformat()}-sessions")
+    for area, starts in (("study", (9 * 60, 9 * 60 + 30, 10 * 60, 14 * 60)), ("work", (17 * 60, 17 * 60 + 15))):
+        field = f"{area}_hours"
+        left = round((entry.get(field) or 0) * 60)
+        end = rng.choice(starts)
+        for _ in range(rng.choice((0, 1, 2, 2, 3))):
+            minutes = rng.choice((25, 25, 50))
+            if minutes > left:
+                break
+            task, client = (rng.choice(STUDY_SESSIONS), None) if area == "study" else rng.choice(WORK_SESSIONS)
+            end += minutes + rng.randint(5, 20)
+            left -= minutes
+            entry = add_session(entry, {"area": area, "task": task, "client": client, "minutes": minutes,
+                                        "ended_at": clock(end)})
+        if entry.get(field):
+            entry[field] = round(left / 60, 2) or None
+    return entry
+
+
 def build_demo(path: Path, today: date) -> None:
     """Write a fresh demo database ending on `today`."""
     for leftover in (path, path.with_name(path.name + "-journal")):
@@ -176,7 +227,10 @@ def build_demo(path: Path, today: date) -> None:
         day = today - timedelta(days=back)
         entry = demo_day(day, back, rng)
         if entry is not None:
-            repo.put_day({**entry, "date": day.isoformat()})
+            repo.put_day(with_sessions({"sessions": [], **entry, "date": day.isoformat()}, day))
+    monday = today - timedelta(days=today.weekday())
+    for first, outcomes in ((monday - timedelta(days=7), OUTCOMES), (monday, [("Finish the networks report", False)])):
+        repo.put_day({**repo.get_day(first.isoformat()), "outcomes": [{"text": t, "done": d} for t, d in outcomes]})
 
 
 def main() -> None:

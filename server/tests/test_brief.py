@@ -206,7 +206,7 @@ def test_every_number_in_the_sentences_is_in_facts():
         brief = build_brief(days, s, TODAY)
         known = {n for f in brief["facts"] for n in (f.get("value"), f.get("target"), f.get("days_left"))}
         for sentence in measured_sentences(brief):
-            for n in numbers_in(sentence):
+            for n in numbers_in(sentence.replace("in the last 7 days", "")):
                 assert n in known, (sentence, brief["facts"])
 
 
@@ -261,12 +261,12 @@ def nights(bedtimes: list[str | None], **series) -> list[dict]:
 
 def test_bedtime_line_counts_late_nights():
     brief = build_brief(nights(LATE_WEEK), with_schedule("sleep"), TODAY)
-    assert "In bed after 22:30 on 3 of 6 nights." in brief["sentences"]
+    assert "Late for your 22:30 bedtime on 3 of 6 nights." in brief["sentences"]
 
 
 def test_bedtime_line_all_on_time():
     brief = build_brief(nights(["22:30", "22:45", "22:20", "23:00", None, "22:30", "22:35"]), with_schedule("sleep"), TODAY)
-    assert "In bed by 22:30 on all 6 nights." in brief["sentences"]
+    assert "On time for your 22:30 bedtime on all 6 nights." in brief["sentences"]
 
 
 def test_no_bedtime_line_under_four_nights():
@@ -282,14 +282,14 @@ def test_no_bedtime_line_without_schedule():
 def test_bedtime_line_replaces_pattern_when_sleep_is_focus():
     brief = build_brief(nights(LATE_WEEK), with_schedule("sleep"), TODAY)
     assert brief["sentences"][0].startswith("Sleep")
-    assert brief["sentences"][1] == "In bed after 22:30 on 3 of 6 nights."
+    assert brief["sentences"][1] == "Late for your 22:30 bedtime on 3 of 6 nights."
     assert not any("date" in f for f in brief["facts"])
 
 
 def test_bedtime_line_after_action_when_other_area_is_focus():
     brief = build_brief(nights(LATE_WEEK, study_hours=[0.5] * 7), with_schedule("sleep", "study"), TODAY)
     assert brief["sentences"][0].startswith("Study")
-    assert brief["sentences"][3] == "In bed after 22:30 on 3 of 6 nights."
+    assert brief["sentences"][3] == "Late for your 22:30 bedtime on 3 of 6 nights."
     assert len(brief["sentences"]) == 4
 
 
@@ -345,7 +345,7 @@ def test_upcoming_study_line_beats_bedtime_line():
 
 def test_bedtime_line_beats_passed_study_line():
     brief = build_brief(*three_areas("2026-10-19"), TODAY)
-    assert brief["sentences"][3] == "In bed after 22:30 on 3 of 6 nights."
+    assert brief["sentences"][3] == "Late for your 22:30 bedtime on 3 of 6 nights."
     assert deadline_facts(brief) == []
 
 
@@ -420,7 +420,7 @@ def test_work_tip_only_when_work_is_the_focus():
 
 def test_supportive_brief_offers_with_a_gentle_limit():
     brief = build_brief(week(study_hours=[1] * 7), settings("study"), TODAY)
-    assert brief["sentences"][0] == "Study is furthest from its target: 7 h this week against 12 h."
+    assert brief["sentences"][0] == "Study is furthest from its target: 7 h in the last 7 days against 12 h."
     assert brief["sentences"][2] == ("If it feels right, do one 30-minute study block on your nearest deadline, "
                                      "but there's no need to make up the whole week today.")
 
@@ -428,7 +428,7 @@ def test_supportive_brief_offers_with_a_gentle_limit():
 def test_direct_brief_says_the_gap_and_the_tip_plainly():
     direct = settings("study").model_copy(update={"tone": "direct"})
     brief = build_brief(week(study_hours=[1] * 7), direct, TODAY)
-    assert brief["sentences"][0] == "Study: 7 h this week against 12 h, 5 h short."
+    assert brief["sentences"][0] == "Study: 7 h in the last 7 days against 12 h, 5 h short."
     assert brief["sentences"][2] == AREAS[1].suggestion
 
 
@@ -436,9 +436,9 @@ def test_a_limit_is_over_not_behind():
     days = week(work_hours=[8] * 7)
     supportive = build_brief(days, work_limit(40), TODAY)["sentences"]
     direct = build_brief(days, work_limit(40).model_copy(update={"tone": "direct"}), TODAY)["sentences"]
-    assert supportive[0] == "Work is furthest over its limit: 56 h this week against 40 h."
+    assert supportive[0] == "Work is furthest over its limit: 56 h in the last 7 days against 40 h."
     assert supportive[2].endswith("but stopping on time matters more than finishing the list.")
-    assert direct[0] == "Work: 56 h this week against 40 h, 16 h over."
+    assert direct[0] == "Work: 56 h in the last 7 days against 40 h, 16 h over."
 
 
 def test_no_tone_says_behind():

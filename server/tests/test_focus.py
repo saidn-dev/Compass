@@ -9,8 +9,9 @@ from app.models import FocusPrefs, Settings, StudyGoal, normalize_day
 TODAY = "2026-11-19"
 
 
-def session(area="study", minutes=25, id="s1", task=None, ended_at="10:00", note=None) -> dict:
-    return {"id": id, "area": area, "task": task, "minutes": minutes, "ended_at": ended_at, "note": note}
+def session(area="study", minutes=25, id="s1", task=None, ended_at="10:00", note=None, client=None) -> dict:
+    return {"id": id, "area": area, "task": task, "minutes": minutes, "ended_at": ended_at, "note": note,
+            "client": client}
 
 
 def day(date=TODAY, **fields) -> dict:
@@ -37,7 +38,7 @@ def test_add_session_never_ticks_a_task():
 def test_add_session_refuses_the_49th():
     full = day(sessions=[session(id=f"s{i}") for i in range(48)])
     with pytest.raises(ValueError, match="48"):
-        add_session(full, {"area": "study", "task": None, "minutes": 25, "ended_at": "10:00"})
+        add_session(full, {"area": "study", "task": None, "minutes": 25, "ended_at": "11:00"})
 
 
 def test_remove_session():

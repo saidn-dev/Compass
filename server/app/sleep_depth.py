@@ -6,12 +6,14 @@ nothing to an average. Sleep is logged on the day you wake up.
 """
 from datetime import date
 
-from app.sleep import MINUTES_A_DAY, _clock, _minutes
+from app.areas import last_n_dates
+from app.sleep import MINUTES_A_DAY, _minutes, last_coffee
 
 NOON = 12 * 60
-CUTOFF_HOURS = 8           # last coffee this long before bed
-CUTOFF_LATEST = "15:00"    # ...but never later than mid-afternoon for a night sleeper
 MIN_RHYTHM_NIGHTS = 3      # bedtimes needed for drift, and nights for the morning summaries
+MIN_REGULAR_PAIRS = 5      # nights in a row to compare before a regularity score
+YEAR_NIGHTS = 53 * 7       # the year grid: 53 full weeks, like the Focus stats one
+MIN_MONTH_NIGHTS = 10      # a month needs this many nights logged to be the best one
 MIN_JETLAG_SIDE = 2        # weekend and weekday nights needed for the weekend drift
 LONG_FALL_ASLEEP_MIN = 30  # taking longer than this to fall asleep is a long night
 
@@ -60,6 +62,46 @@ def bedtime_drift(nights: list[dict]) -> str | None:
     return hm(max(times) - min(times))
 
 
+def regularity(nights: list[dict]) -> dict | None:
+    """{"score", "apart", "pairs"}: how steady your sleep and wake times are, or None.
+
+    Every night is laid over the night before it, and the minutes when you were asleep on one
+    but awake on the other are counted (the idea behind the Sleep Regularity Index). 100 is the
+    same times every night; an hour later to bed and an hour later up costs about 17 points.
+    apart: about how many minutes the times move from one night to the next.
+    """
+    spans = {d["date"]: (_after_noon(d["bedtime"]), (_minutes(d["wake_time"]) - _minutes(d["bedtime"])) % MINUTES_A_DAY)
+             for d in nights if d.get("bedtime") and d.get("wake_time")}
+    gaps = []
+    for key, (start, length) in spans.items():
+        before = spans.get(last_n_dates(key, 2)[0])
+        if before is None:
+            continue
+        overlap = max(0, min(start + length, sum(before)) - max(start, before[0]))
+        gaps.append(length + before[1] - 2 * overlap)
+    if len(gaps) < MIN_REGULAR_PAIRS:
+        return None
+    mean = sum(gaps) / len(gaps)
+    return {"score": max(0, round(100 - 200 * mean / MINUTES_A_DAY)), "apart": round(mean / 2), "pairs": len(gaps)}
+
+
+def year_of_nights(days: list[dict], today: str, target: float) -> dict:
+    """{"nights", "total", "best"}: the hours of every night for 53 weeks (None is a gap), how
+    many nights were ever logged, and the month that reached the target most often."""
+    hours = {d["date"]: d["sleep_hours"] for d in days if d.get("sleep_hours") is not None and d["date"] <= today}
+    months: dict[str, list[bool]] = {}
+    for key, h in hours.items():
+        months.setdefault(key[:7], []).append(h >= target)
+    ranked = [(sum(hits) / len(hits), sum(hits), key) for key, hits in months.items()
+              if len(hits) >= MIN_MONTH_NIGHTS and any(hits)]
+    best = None
+    if ranked:
+        _, hit, key = max(ranked)
+        best = {"label": date.fromisoformat(key + "-01").strftime("%B %Y"), "hit": hit, "nights": len(months[key])}
+    return {"nights": [{"date": k, "hours": hours.get(k)} for k in last_n_dates(today, YEAR_NIGHTS)],
+            "total": len(hours), "target": target, "best": best}
+
+
 def _midpoint(bedtime: str, wake_time: str) -> float:
     asleep = (_minutes(wake_time) - _minutes(bedtime)) % MINUTES_A_DAY
     return (_after_noon(bedtime) + asleep / 2) % MINUTES_A_DAY
@@ -83,15 +125,8 @@ def social_jetlag(days: list[dict]) -> str | None:
 
 
 def caffeine_cutoff(bedtime: str) -> str:
-    """"Last coffee by 14:30 to protect a 22:30 bedtime.": 8 hours before bed.
-
-    For a bedtime around midnight the 8 hours would land in the late afternoon, so it stops
-    at 15:00; a day sleeper (bed in the morning) keeps the plain 8 hours.
-    """
-    cutoff = _clock(_minutes(bedtime) - CUTOFF_HOURS * 60)
-    if CUTOFF_LATEST < cutoff <= "19:00":
-        cutoff = CUTOFF_LATEST
-    return f"Last coffee by {cutoff} to protect a {bedtime} bedtime."
+    """"Last coffee by 14:30 to protect a 22:30 bedtime." (see sleep.last_coffee)."""
+    return f"Last coffee by {last_coffee(bedtime)} to protect a {bedtime} bedtime."
 
 
 def fall_asleep_summary(days: list[dict]) -> dict | None:

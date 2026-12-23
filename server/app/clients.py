@@ -1,0 +1,119 @@
+"""Clients: the hours and money of Work focus sessions, and a month's timesheet as CSV.
+
+A session carries its client's id. Hours typed into the log have no client, so they show up as
+time without one. Weeks run Monday to today and months from the 1st, as an invoice would.
+"""
+import csv
+import io
+import re
+from datetime import date, timedelta
+
+from app.models import Client, Settings
+
+MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _work(day: dict) -> list[dict]:
+    return [s for s in day.get("sessions", []) if s.get("area") == "work"]
+
+
+def amount(minutes: int, rate: float | None) -> float | None:
+    return None if rate is None else round(minutes / 60 * rate, 2)
+
+
+def client_hours(settings: Settings, days: list[dict], today: str) -> dict:
+    """{"clients", "loose", "totals", "last"} for the Work page.
+
+    clients: each with this week's and this month's minutes and amount, the minutes ever logged
+    and the months with sessions (for the timesheet). An archived client stays listed while it has
+    time this month. loose: this month's work minutes with no client, typed-in hours included.
+    totals: this month's money per currency. last: the client of the latest session.
+    days: every day loaded, with session minutes already counted in work_hours.
+    """
+    monday = (date.fromisoformat(today) - timedelta(days=date.fromisoformat(today).weekday())).isoformat()
+    month = today[:7]
+    known = {c.id for c in settings.clients}
+    week_minutes = {c: 0 for c in known}
+    month_minutes = {c: 0 for c in known}
+    ever = {c: 0 for c in known}
+    months: dict[str, set[str]] = {c: set() for c in known}
+    worked = 0.0
+    last = None
+    for d in days:
+        if d["date"] > today:
+            continue
+        if d["date"][:7] == month:
+            worked += (d.get("work_hours") or 0) * 60
+        for s in _work(d):
+            c = s.get("client")
+            if c not in known:
+                continue
+            last = c
+            ever[c] += s["minutes"]
+            months[c].add(d["date"][:7])
+            if d["date"] >= monday:
+                week_minutes[c] += s["minutes"]
+            if d["date"][:7] == month:
+                month_minutes[c] += s["minutes"]
+
+    rows, totals = [], {}
+    for c in settings.clients:
+        earned = amount(month_minutes[c.id], c.rate)
+        if earned:
+            totals[c.currency] = round(totals.get(c.currency, 0) + earned, 2)
+        rows.append({
+            **c.model_dump(),
+            "week": {"minutes": week_minutes[c.id], "amount": amount(week_minutes[c.id], c.rate)},
+            "month": {"minutes": month_minutes[c.id], "amount": earned},
+            "minutes": ever[c.id], "months": sorted(months[c.id], reverse=True),
+        })
+    archived = {c.id for c in settings.clients if c.archived}
+    return {
+        "clients": rows,
+        "loose": max(0, round(worked) - sum(month_minutes.values())),
+        "totals": [{"currency": k, "amount": v} for k, v in totals.items()],
+        "last": None if last in archived else last,
+    }
+
+
+def _safe(text: str) -> str:
+    """Text that starts like a formula gets a quote, so a spreadsheet won't run it."""
+    return f"'{text}" if text.startswith(FORMULA_STARTS) else text
+
+
+def _start(ended_at: str, minutes: int) -> str:
+    hours, rest = ended_at.split(":")
+    start = (int(hours) * 60 + int(rest) - minutes) % 1440
+    return f"{start // 60:02d}:{start % 60:02d}"
+
+
+def timesheet(client: Client, days: list[dict], month: str) -> str:
+    """One client's sessions in a month ("2026-12") as CSV, oldest first, with a total row."""
+    if not MONTH_PATTERN.match(month):
+        raise ValueError("Months must look like YYYY-MM.")
+    out = io.StringIO()
+    sheet = csv.writer(out)
+    money = f"Amount ({client.currency})" if client.currency else "Amount"
+    sheet.writerow(["Date", "Start", "End", "Task", "Note", "Hours", *([money] if client.rate is not None else [])])
+    total = 0
+    for d in sorted(days, key=lambda d: d["date"]):
+        if d["date"][:7] != month:
+            continue
+        for s in sorted(_work(d), key=lambda s: s["ended_at"]):
+            if s.get("client") != client.id:
+                continue
+            total += s["minutes"]
+            sheet.writerow([d["date"], _start(s["ended_at"], s["minutes"]), s["ended_at"], _safe(s["task"] or ""),
+                            _safe(s["note"] or ""), f"{s['minutes'] / 60:.2f}",
+                            *([f"{amount(s['minutes'], client.rate):.2f}"] if client.rate is not None else [])])
+    # The amount comes from the total minutes, so rounding each row can't change the bill.
+    sheet.writerow(["Total", "", "", "", "", f"{total / 60:.2f}",
+                    *([f"{amount(total, client.rate):.2f}"] if client.rate is not None else [])])
+    return out.getvalue()
+
+
+def timesheet_name(client: Client, month: str) -> str:
+    """"timesheet-acme-studio-2026-12.csv": plain letters and digits only."""
+    slug = re.sub(r"[^a-z0-9]+", "-", client.name.lower()).strip("-") or "client"
+    return f"timesheet-{slug}-{month}.csv"

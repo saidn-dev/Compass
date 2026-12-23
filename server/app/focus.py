@@ -9,6 +9,7 @@ import secrets
 from datetime import date
 
 from app.areas import last_n_dates
+from app.energy import energy_forecast
 from app.models import MAX_SESSIONS, SESSION_AREAS, Settings, clean_session
 
 HOUR_FIELDS = {"study": "study_hours", "work": "work_hours"}
@@ -17,12 +18,19 @@ YEAR_DAYS = 53 * 7  # the Focus page's year grid: 53 full weeks
 
 
 def add_session(day: dict, raw: dict) -> dict:
-    """day with one more session. The id is made here. Raises ValueError if the day is full."""
-    if len(day["sessions"]) >= MAX_SESSIONS:
-        raise ValueError(f"You can save up to {MAX_SESSIONS} focus sessions a day.")
+    """day with one more session. The id is made here. Raises ValueError if the day is full.
+
+    A session that is already there is not added twice: two open tabs both finish the same
+    timer, and a page sends a session again when the answer to the first try got lost.
+    """
     session = clean_session({**raw, "id": secrets.token_hex(4)})
     if session is None:
         raise ValueError("That focus session isn't valid.")
+    same = ("area", "task", "minutes", "ended_at")
+    if any(all(old[k] == session[k] for k in same) for old in day["sessions"]):
+        return day
+    if len(day["sessions"]) >= MAX_SESSIONS:
+        raise ValueError(f"You can save up to {MAX_SESSIONS} focus sessions a day.")
     return {**day, "sessions": [*day["sessions"], session]}
 
 
@@ -35,13 +43,13 @@ def remove_session(day: dict, session_id: str) -> dict:
 
 
 def edit_session(day: dict, session_id: str, changes: dict) -> dict:
-    """day with one session changed (minutes, ended_at, task, note). The id and area stay.
+    """day with one session changed (minutes, ended_at, task, note, client). The id and area stay.
 
     Raises LookupError if there is no such session, ValueError if the result isn't valid.
     """
     for i, old in enumerate(day["sessions"]):
         if old["id"] == session_id:
-            allowed = {k: v for k, v in changes.items() if k in ("minutes", "ended_at", "task", "note")}
+            allowed = {k: v for k, v in changes.items() if k in ("minutes", "ended_at", "task", "note", "client")}
             session = clean_session({**old, **allowed})
             if session is None:
                 raise ValueError("That focus session isn't valid.")
@@ -97,6 +105,11 @@ def duration_text(minutes: int) -> str:
     return f"{hours} h" if not rest else f"{hours} h {rest} min"
 
 
+def only_modules(days: list[dict], modules: list[str]) -> list[dict]:
+    """The days without the sessions of a switched-off module, so every page counts the same ones."""
+    return [{**d, "sessions": [s for s in d.get("sessions", []) if s.get("area") in modules]} for d in days]
+
+
 def focus_summary(days: list[dict], today: str) -> dict:
     """Today's sessions (count, minutes, minutes per area) and the last 7 days' (count, minutes)."""
     by_date = {d["date"]: d for d in days}
@@ -129,9 +142,7 @@ def focus_page(days: list[dict], settings: Settings, today: str) -> dict:
     all_dates = last_n_dates(today, HISTORY_WEEKS * 7)
 
     # Reuse the existing summary, but drop switched-off areas and add per-area week totals.
-    filtered = [{**d, "sessions": [s for s in d.get("sessions", []) if s.get("area") in areas]}
-                for d in days]
-    summary = focus_summary(filtered, today)
+    summary = focus_summary(only_modules(days, areas), today)
     week_pairs = sessions_in(week_dates)
     for group in (summary["today"], summary["week"]):
         for area in SESSION_AREAS:
@@ -184,8 +195,13 @@ def focus_page(days: list[dict], settings: Settings, today: str) -> dict:
 
     every = [(d["date"], s) for d in days if d["date"] <= today
              for s in d.get("sessions", []) if s.get("area") in areas]
+    # Rest days and paused days: a goal streak steps over them, like the streaks on Insights.
+    excused = [d["date"] for d in days if d["date"] <= today
+               and (d.get("rest") is True or any(s.start <= d["date"] <= s.end for s in settings.shields))]
     return {"summary": summary, "log": log, "tasks": tasks, "days": chart_days, "weeks": weeks,
-            "year": year, "hours": hours, "sessions": sessions,
+            "year": year, "hours": hours, "sessions": sessions, "excused": excused,
+            # Today's likely peaks, so the timer can suggest a session in one (Sleep on only).
+            "energy": energy_forecast(settings, by_date, today),
             "achievements": achievements(every, settings.focus.daily_goal)}
 
 

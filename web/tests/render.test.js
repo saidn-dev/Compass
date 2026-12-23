@@ -435,7 +435,7 @@ test("sleep page: the Nights tab draws each night and the gaps", () => {
   assert.match(html, /Today: in bed 00:30, up 08:00/);
   assert.match(html, /not logged/);
   assert.match(html, /Shaded: your schedule, 23:00 to 07:00/);
-  assert.match(html, /Bedtime moved 1 h across this week\./);
+  assert.match(html, /Bedtime moved 1 h over the last 7 days\./);
   assert.ok(!html.includes("Weekend nights"));
   // 00:30 sits an hour after 23:30 on the axis, not a day away.
   const lefts = [...html.matchAll(/class="night-band" style="left: ([\d.]+)%/g)].map((m) => Number(m[1]));
@@ -545,7 +545,7 @@ test("module page hero: the week's value, headline, level with its reason, and t
 
 test("module page hero: a screen reader hears the module's name, not just the period", () => {
   const html = renderModulePage(entry({ label: "Sleep" }), DATES, TODAY, DAY, SETTINGS);
-  assert.match(html, /<section class="hero"[^>]* aria-label="Sleep this week">/);
+  assert.match(html, /<section class="hero"[^>]* aria-label="Sleep, average a night">/);
   assert.ok(html.includes('<p class="hero-kicker">Average a night</p>'));
 });
 
@@ -688,7 +688,7 @@ test("module page without the extras shows none of them", () => {
   assert.ok(!html.includes("12 weeks"));
   assert.ok(!html.includes("rest day"));
   assert.ok(!html.includes("hero-note"));
-  assert.ok(renderModulePage(entry({ rest_days: 1 }), DATES, TODAY, DAY, SETTINGS).includes("1 rest day this week<"));
+  assert.ok(renderModulePage(entry({ rest_days: 1 }), DATES, TODAY, DAY, SETTINGS).includes("1 rest day in the last 7 days<"));
 });
 
 const INSIGHTS = {
@@ -847,9 +847,13 @@ test("module page: Study gets the focus timer, its sessions and the breakdown; S
 
 test("Home focus summary: today's sessions per module, and a running timer", () => {
   const focus = { today: { count: 3, minutes: 100, study: 50, work: 50 }, week: { count: 3, minutes: 100 } };
-  assert.ok(renderFocusSummary(focus).includes("Focus sessions today: 3, 1 h 40 min (Study 50 min, Work 50 min)."));
+  const summary = renderFocusSummary(focus);
+  assert.ok(summary.includes('<p class="focus-summary-value">1 h 40 min</p>'));
+  assert.ok(summary.includes("3 sessions today · Study 50 min · Work 50 min"));
+  const one = { today: { count: 1, minutes: 25, study: 25, work: 0 }, week: { count: 1, minutes: 25 } };
+  assert.ok(renderFocusSummary(one).includes(">1 session today<"));
   const none = { today: { count: 0, minutes: 0, study: 0, work: 0 }, week: { count: 0, minutes: 0 } };
-  assert.ok(renderFocusSummary(none).includes("No focus sessions yet today."));
+  assert.strictEqual(renderFocusSummary(none), "");
   const running = startSession({ area: "work", task: null, minutes: 50 }, NOW);
   assert.ok(renderFocusSummary(none, running, NOW).includes('<a href="#/focus">Work session 1 of 4</a>'));
 });
@@ -1046,8 +1050,8 @@ test("tasks belong to a module: each popover lists only its own (and untagged ol
 
 test("with both modules on, Home tags each task with its module", () => {
   const tasks = [{ text: "Read ch 5", done: false, area: "study" }, { text: "Old one", done: false }];
-  assert.ok(renderTasks(tasks, true, true).includes('<span class="task-area">Study</span>'));
-  assert.strictEqual(renderTasks(tasks, true, true).match(/task-area/g).length, 1);
+  assert.ok(renderTasks(tasks, true, true).includes('data-task-area="0"'));
+  assert.strictEqual(renderTasks(tasks, true, true).match(/class="task-area"/g).length, 1);
   assert.ok(!renderTasks(tasks, true).includes("task-area"));
 });
 
@@ -1059,4 +1063,11 @@ test("sleep stamps: the row carries its state; merged, Going to bed is inert", a
   assert.match(up, /data-state="up"/);
   assert.match(up, /data-stamp="bedtime" inert/);
   assert.ok(up.includes("Tap again to undo"));
+});
+
+test("Settings shows the saved target, not the module's default", () => {
+  const area = { ...AREAS[0], default_target: 8, default_mode: "up" };
+  const html = renderOnboarding([area], [area.id], [{ area_id: area.id, target: 6.5, mode: "up" }]);
+  assert.ok(html.includes("6.5") && !html.includes("8 h"));
+  assert.ok(renderOnboarding([area], [area.id]).includes("8"));
 });

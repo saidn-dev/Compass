@@ -22,7 +22,7 @@ function toKey(date) {
   return date.toISOString().slice(0, 10);
 }
 
-function addDays(key, n) {
+export function addDays(key, n) {
   return toKey(new Date(toUtc(key).getTime() + n * DAY_MS));
 }
 

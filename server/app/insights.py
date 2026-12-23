@@ -1,19 +1,21 @@
 """Looking back: patterns, streaks, the weekly review, 12 weeks of history.
 
-Also two small helpers for today: yesterday's unfinished tasks and tonight's bedtime.
+Also two small helpers for today: yesterday's unfinished tasks and the open ones before that.
 Everything is worked out from the days you logged; "today" always comes from the caller.
 """
 from datetime import date, timedelta
 
 from app.areas import Area, area_score, area_value, effective_target, last_n_dates, score_words
 from app.brief import WEEKDAYS, _fmt, round_value
-from app.focus import focus_review_line
+from app.focus import focus_review_line, only_modules
 from app.lists import habit_completion
 from app.models import TAGS, Settings
 from app.pages import PERIODS
 from app.progress import focus_report
 from app.settings_rules import AREAS_BY_ID, target_for
-from app.sleep import LATE_GRACE_MINUTES, minutes_late, time_minus_hours
+from app.sleep import LATE_GRACE_MINUTES, minutes_late
+from app.tonight import sleep_tip
+from app.week_plan import outcomes_line
 from app.work import work_tip
 
 PATTERN_DAYS = 28          # patterns look at the last 4 weeks
@@ -21,9 +23,6 @@ MIN_PATTERN_DAYS = 3       # days needed on each side of a comparison
 MIN_PATTERN_DIFFERENCE = 0.15
 MAX_PATTERNS = 5
 HISTORY_WEEKS = 12
-GUIDANCE_NIGHTS = 3
-GUIDANCE_MIN_MINUTES = 30
-GUIDANCE_MAX_MINUTES = 60
 
 VERBS = {"sleep": "slept", "study": "studied", "work": "worked"}
 
@@ -56,7 +55,9 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
     """Sentences like "On days after 7.5+ h of sleep you studied 3 h on average, against 1 h on other days."
 
     Compares days in a group (slept enough, or carrying a tag) with the other days of the
-    last 4 weeks. Needs 3 days on each side and a difference of 15% or more.
+    last 4 weeks. Needs 3 days on each side and a difference of 15% or more. A tag is set
+    against the night after it, never the one before, so the sleep patterns come from
+    sleep_patterns and match the Sleep page.
     """
     window = set(last_n_dates(today, PATTERN_DAYS))
     recent = [d for d in days if d["date"] in window]
@@ -76,7 +77,7 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
     found = []
     for start, in_group, about in groups:
         for area_id in modules:
-            if area_id == about:
+            if area_id == about or area_id == "sleep":
                 continue
             area = AREAS_BY_ID[area_id]
             result = _compare(recent, in_group, area.field)
@@ -91,22 +92,27 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
             text = f"{start} your mood averaged {_fmt(a)} out of 5, against {_fmt(b)} on other days."
             found.append((abs(a - b) / max(a, b), text, n_a, n_b))
 
-    found.sort(key=lambda p: -p[0])
-    return [
-        {"text": text, "detail": f"{n_a} days against {n_b}, from the last 4 weeks."}
-        for _, text, n_a, n_b in found[:MAX_PATTERNS]
-    ]
+    ranked = [(size, text, f"{n_a} days against {n_b}, from the last 4 weeks.") for size, text, n_a, n_b in found]
+    if "sleep" in modules:
+        ranked += _sleep_patterns(days, today)
+    ranked.sort(key=lambda p: -p[0])
+    return [{"text": text, "detail": detail} for _, text, detail in ranked[:MAX_PATTERNS]]
 
 
 MAX_SLEEP_PATTERNS = 3
 
 
 def sleep_patterns(days: list[dict], today: str) -> list[dict]:
+    """The Sleep page's "What moves your sleep": at most 3, the biggest difference first."""
+    return [{"text": text, "detail": detail} for _, text, detail in _sleep_patterns(days, today)[:MAX_SLEEP_PATTERNS]]
+
+
+def _sleep_patterns(days: list[dict], today: str) -> list[tuple[float, str, str]]:
     """"After days tagged Caffeine late you slept 6.2 h, against 7.4 h after other days."
 
     Sleep is logged on the day you wake up, so a tag on one day is matched with the night
     that follows it (the next day's sleep). Compares hours and the 1-5 rating over the last
-    4 weeks, with the same gates as find_patterns. At most 3, the biggest difference first.
+    4 weeks, with the same gates as find_patterns: (size of the difference, text, detail).
     """
     by_date = {d["date"]: d for d in days}
     pairs = []  # the day's tags with the next night's sleep
@@ -129,10 +135,7 @@ def sleep_patterns(days: list[dict], today: str) -> list[dict]:
                 found.append((abs(a - b) / max(a, b), text, n_a, n_b))
 
     found.sort(key=lambda p: -p[0])
-    return [
-        {"text": text, "detail": f"{n_a} nights against {n_b}, from the last 4 weeks."}
-        for _, text, n_a, n_b in found[:MAX_SLEEP_PATTERNS]
-    ]
+    return [(size, text, f"{n_a} nights against {n_b}, from the last 4 weeks.") for size, text, n_a, n_b in found]
 
 
 # --- streaks ---
@@ -277,7 +280,7 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
         if value is None:
             value_text, change_text = "Nothing logged", ""
         else:
-            value_text = f"{_fmt(value)} {area.unit} {PERIODS[area.aggregate]}"
+            value_text = f"{_fmt(value)} {area.unit} {'in the ' if area.aggregate == 'sum' else ''}{PERIODS[area.aggregate]}"
             change = _change(value, previous, f" {area.unit}")
             change_text = f"{change[0].upper()}{change[1:]}." if change else "Nothing logged the week before."
 
@@ -313,9 +316,13 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
     tasks = [t for d in week for t in d.get("tasks", [])]
     if tasks:
         extras.append(f"Focus tasks: {sum(t['done'] for t in tasks)} of {len(tasks)} done.")
-    focus = focus_review_line(week, before)
+    # Sessions of a switched-off module are left out, as on the Focus page.
+    focus = focus_review_line(only_modules(week, settings.modules), only_modules(before, settings.modules))
     if focus:
         extras.append(focus)
+    outcomes = outcomes_line(by_date, today) if "work" in settings.modules else None
+    if outcomes:
+        extras.append(outcomes)
     moods = [d["mood"] for d in week if d.get("mood") is not None]
     if moods:
         moods_before = [d["mood"] for d in before if d.get("mood") is not None]
@@ -333,8 +340,13 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
         else:
             area = AREAS_BY_ID[weakest["id"]]
             mode = target_for(settings, area.id).mode
-            tip = work_tip(settings.work, mode) if area.id == "work" else area.suggestion
-            change_line = f"One thing to change: {tip}"
+            if area.id == "work":
+                tip = work_tip(settings.work, mode)
+            elif area.id == "sleep":
+                tip = sleep_tip(settings, week, area.suggestion)
+            else:
+                tip = area.suggestion
+            change_line = f"One thing to change: {tip[0].lower()}{tip[1:]}"
 
     return {
         "range": f"{_short_date(dates[7])} to {_short_date(dates[-1])}",
@@ -378,39 +390,29 @@ def carry_over(by_date: dict[str, dict], today: str) -> list[dict]:
     Each is {"text"} plus its "area" (study or work) when it had one.
     """
     yesterday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
-    planned = [t["text"] for t in by_date.get(today, {}).get("tasks", [])]
+    # Case is ignored, as in Home's task search.
+    planned = {t["text"].lower() for t in by_date.get(today, {}).get("tasks", [])}
     undone = [t for t in by_date.get(yesterday, {}).get("tasks", []) if not t["done"]]
     carried = [{"text": t["text"], **({"area": t["area"]} if t.get("area") else {})} for t in undone]
-    return [t for t in carried if t["text"] not in planned]
+    return [t for t in carried if t["text"].lower() not in planned]
 
 
-def tonight_bedtime(settings: Settings, window: list[dict]) -> tuple[str, int, int] | None:
-    """Tonight's bedtime for someone with a sleep schedule: (time, minutes short, nights).
+def open_tasks(by_date: dict[str, dict], today: str) -> list[dict]:
+    """The last 12 weeks' unfinished focus tasks, newest first, for Home's task search.
 
-    The planned bedtime, moved earlier (by 15 minutes at a time, an hour at most) when the
-    last 3 logged nights fell short of the sleep target by half an hour or more.
+    A task is left out once the same name was finished on a later day or is planned today.
+    Each is {"text"} plus its "area" when it had one.
     """
-    schedule = settings.sleep_schedule
-    if schedule is None:
-        return None
-    nights = [d["sleep_hours"] for d in sorted(window, key=lambda d: d["date"], reverse=True)
-              if d.get("sleep_hours") is not None][:GUIDANCE_NIGHTS]
-    if nights:
-        short = (target_for(settings, "sleep").target - _mean(nights)) * 60
-        if short >= GUIDANCE_MIN_MINUTES:
-            earlier = min(GUIDANCE_MAX_MINUTES, round(short / 15) * 15)
-            return time_minus_hours(schedule.bedtime, earlier / 60), round(short / 15) * 15, len(nights)
-    return schedule.bedtime, 0, len(nights)
-
-
-def bedtime_guidance(settings: Settings, window: list[dict]) -> str | None:
-    """"Tonight: aim to be in bed by 22:15." and, when it moved, why (tonight_bedtime)."""
-    tonight = tonight_bedtime(settings, window)
-    if tonight is None:
-        return None
-    bedtime, short, nights = tonight
-    if short:
-        count = f"{nights} night{'' if nights == 1 else 's'}"
-        return (f"Tonight: aim to be in bed by {bedtime}. "
-                f"You're about {short} minutes a night short over your last {count}.")
-    return f"Tonight: aim to be in bed by {bedtime}."
+    planned = {t["text"].lower() for t in by_date.get(today, {}).get("tasks", [])}
+    seen: set[str] = set()
+    found = []
+    first = last_n_dates(today, HISTORY_WEEKS * 7)[0]
+    for key in sorted((k for k in by_date if first <= k < today), reverse=True):
+        for t in by_date[key].get("tasks", []):
+            name = t["text"].lower()
+            if name in seen or name in planned:
+                continue
+            seen.add(name)  # the newest entry decides: finished there means it's done
+            if not t["done"]:
+                found.append({"text": t["text"], **({"area": t["area"]} if t.get("area") else {})})
+    return found

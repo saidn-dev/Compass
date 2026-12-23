@@ -4,7 +4,7 @@ import assert from "node:assert";
 import {
   IDLE, startSession, pause, resume, reset, finishEarly, skipBreak, stopCycle, tick, keepAway, dropAway,
   remainingMs, ringShare, countdownText, fromSaved, startWatch, elapsedMs, countupText, readoutText,
-  adjust, pause as pauseTimer, timerOptions, roundSize, isStrict, DEFAULT_OPTIONS, isPaused,
+  adjust, pause as pauseTimer, timerOptions, roundSize, isStrict, DEFAULT_OPTIONS, isPaused, sameTimer,
 } from "../js/timer.js";
 
 const MIN = 60_000;
@@ -39,7 +39,7 @@ test("the end of a session saves it and starts a 5-minute break on its own", () 
   const { state, events } = run(begin(), T0, at(25));
   assert.deepStrictEqual(events.map((e) => e.type), ["session", "break"]);
   assert.deepStrictEqual(events[0].session, {
-    date: "2026-11-19", area: "study", task: "Essay", minutes: 25, ended_at: "14:25",
+    date: "2026-11-19", area: "study", task: "Essay", client: null, minutes: 25, ended_at: "14:25",
   });
   assert.strictEqual(state.phase, "break");
   assert.strictEqual(state.long, false);
@@ -83,7 +83,7 @@ test("pause stops the clock; resume carries on from where it was", () => {
 test("finish early saves the whole minutes done and stops the cycle", () => {
   const { state, session } = finishEarly(begin(), at(18) + 40_000);
   assert.strictEqual(state.phase, "idle");
-  assert.deepStrictEqual(session, { date: "2026-11-19", area: "study", task: "Essay", minutes: 18, ended_at: "14:18" });
+  assert.deepStrictEqual(session, { date: "2026-11-19", area: "study", task: "Essay", client: null, minutes: 18, ended_at: "14:18" });
 });
 
 test("finish early counts only the time the clock ran", () => {
@@ -121,7 +121,7 @@ test("away: a session that ended while the page couldn't watch is not saved with
   const { state, events } = tick(s, at(120));
   assert.deepStrictEqual(events.map((e) => e.type), ["away"]);
   assert.strictEqual(state.phase, "away");
-  assert.deepStrictEqual(state.pending, { date: "2026-11-19", area: "study", task: "Essay", minutes: 25, ended_at: "14:25" });
+  assert.deepStrictEqual(state.pending, { date: "2026-11-19", area: "study", task: "Essay", client: null, minutes: 25, ended_at: "14:25" });
   assert.deepStrictEqual(run(state, at(120), at(130)).events, []);
   const kept = keepAway(state);
   assert.deepStrictEqual(kept.session, state.pending);
@@ -147,7 +147,7 @@ test("a session keeps the date it started on, even past midnight", () => {
   const late = startSession({ area: "work", task: null, minutes: 50 }, new Date(2026, 10, 19, 23, 40).getTime());
   const end = new Date(2026, 10, 20, 0, 30).getTime();
   const { events } = run(late, end - 2000, end);
-  assert.deepStrictEqual(events[0].session, { date: "2026-11-19", area: "work", task: null, minutes: 50, ended_at: "00:30" });
+  assert.deepStrictEqual(events[0].session, { date: "2026-11-19", area: "work", task: null, client: null, minutes: 50, ended_at: "00:30" });
 });
 
 test("fromSaved: a good saved state comes back; junk becomes idle", () => {
@@ -183,7 +183,7 @@ test("stopwatch: counts up, pauses, and Stop saves the whole minutes", () => {
   w = run(w, at(50) + 1000, at(55) + 30_000).state; // the page ticks every second while it runs
   const { state, session } = finishEarly(w, at(55) + 30_000);
   assert.deepStrictEqual(state, IDLE);
-  assert.deepStrictEqual(session, { date: "2026-11-19", area: "work", task: "Site", minutes: 25, ended_at: "14:55" });
+  assert.deepStrictEqual(session, { date: "2026-11-19", area: "work", task: "Site", client: null, minutes: 25, ended_at: "14:55" });
   assert.strictEqual(finishEarly(startWatch({ area: "work" }, T0), at(0.5)).session, null);
 });
 
@@ -258,7 +258,7 @@ test("+ / − changes a running or paused focus session by 5 minutes, within its
   assert.strictEqual(adjust(one, -5, t0), one); // already the shortest: unchanged
 });
 
-// --- the round's options (TickTick's Pomo settings) ---
+// --- the round's options (after TickTick's Pomo settings) ---
 
 test("timer options come from the settings' focus prefs, with defaults for anything off", () => {
   assert.deepStrictEqual(timerOptions(undefined), DEFAULT_OPTIONS);
@@ -344,4 +344,24 @@ test("sleep stamps: a wake-up always goes on today", async () => {
   assert.deepStrictEqual(sleepStamp("wake_time", new Date(2026, 10, 28, 7, 5).getTime()),
     { date: "2026-11-28", field: "wake_time", time: "07:05", tomorrow: false });
   assert.strictEqual(sleepStamp("wake_time", new Date(2026, 10, 28, 13, 30).getTime()).date, "2026-11-28");
+});
+
+// --- clients and a second tab ---
+
+test("a Work session keeps its client to the end; Study never has one", () => {
+  const work = startSession({ area: "work", task: "Site", client: "lodge", minutes: 25 }, T0);
+  assert.strictEqual(finishEarly(work, at(10)).session.client, "lodge");
+  const { events } = run(work, T0, at(25));
+  assert.strictEqual(events[0].session.client, "lodge");
+  assert.strictEqual(begin({ client: "lodge" }).client, null);
+  const watch = run(startWatch({ area: "work", task: null, client: "lodge" }, T0), T0, at(30)).state;
+  assert.strictEqual(finishEarly(watch, at(30)).session.client, "lodge");
+});
+
+test("two tabs have the same timer whatever the last tick or key order, until one changes it", () => {
+  const s = begin();
+  const { phase, ...rest } = s;
+  assert.ok(sameTimer(s, { ...rest, phase, lastTick: at(3) }));
+  assert.ok(!sameTimer(s, pause(s, at(3))));
+  assert.ok(!sameTimer(s, IDLE));
 });

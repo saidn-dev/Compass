@@ -10,6 +10,7 @@
 //   { phase: "done", area, task, minutes }       the round of 4 is over
 //   { phase: "away", area, task, minutes, pending }  a session ended while the page couldn't watch
 //   { phase: "watch", area, task, minutes: 0, date, since, elapsed, lastTick }  the stopwatch
+// Any of them but idle also carries client: the Work client's id, or null.
 // While paused, endsAt is null and remaining holds the time that was left.
 // The stopwatch counts up: while it runs, since is when it would have started had it never
 // paused (so now - since is the time counted); while paused, since is null and elapsed holds it.
@@ -139,14 +140,14 @@ export function ringShare(state, now) {
   return timed(state) ? remainingMs(state, now) / phaseLength(state) : 0;
 }
 
-// The session to save: { date, area, task, minutes, ended_at }.
+// The session to save: { date, area, task, minutes, ended_at, client }.
 function sessionOf(state, minutes, endMs) {
-  return { date: state.date, area: state.area, task: state.task, minutes, ended_at: clockText(endMs) };
+  return { date: state.date, area: state.area, task: state.task, minutes, ended_at: clockText(endMs), client: state.client ?? null };
 }
 
 function focusAt(base, start, round) {
   return {
-    phase: "focus", area: base.area, task: base.task, minutes: base.minutes, round,
+    phase: "focus", area: base.area, task: base.task, client: base.client ?? null, minutes: base.minutes, round,
     date: dateKey(start), endsAt: start + base.minutes * MINUTE, remaining: null, lastTick: start,
     opts: optionsOf(base),
   };
@@ -156,7 +157,7 @@ function breakAt(state, start) {
   const o = optionsOf(state);
   const long = state.round >= o.every;
   return {
-    phase: "break", area: state.area, task: state.task, minutes: state.minutes, round: state.round, long,
+    phase: "break", area: state.area, task: state.task, client: state.client ?? null, minutes: state.minutes, round: state.round, long,
     date: state.date, endsAt: start + (long ? o.longBreak : o.shortBreak) * MINUTE, remaining: null, lastTick: start,
     opts: o,
   };
@@ -165,17 +166,27 @@ function breakAt(state, start) {
 // A break or session that waits at its full length for a press (auto-start is off).
 const held = (state, now) => ({ ...state, endsAt: null, remaining: phaseLength(state), lastTick: now, waiting: true });
 
-const roundDone = (state) => ({ phase: "done", area: state.area, task: state.task, minutes: state.minutes, opts: optionsOf(state) });
+const roundDone = (state) => ({
+  phase: "done", area: state.area, task: state.task, client: state.client ?? null, minutes: state.minutes, opts: optionsOf(state) });
+
+// Only Work sessions belong to a client.
+const clientOf = (area, client) => (area === "work" && client) || null;
 
 // Starts session 1 of a round. task: the focus task's text, or null for none.
-// options: from timerOptions (the defaults when not given).
-export function startSession({ area, task = null, minutes, options = DEFAULT_OPTIONS }, now) {
-  return focusAt({ area, task: task || null, minutes, opts: timerOptions(options) }, now, 1);
+// options: from timerOptions (the defaults when not given); client: a Work client's id.
+export function startSession({ area, task = null, minutes, options = DEFAULT_OPTIONS, client = null }, now) {
+  return focusAt({ area, task: task || null, client: clientOf(area, client), minutes, opts: timerOptions(options) }, now, 1);
 }
 
 // Starts the stopwatch from 0. task: the focus task's text, or null for none.
-export function startWatch({ area, task = null }, now) {
-  return { phase: "watch", area, task: task || null, minutes: 0, date: dateKey(now), since: now, elapsed: null, lastTick: now };
+export function startWatch({ area, task = null, client = null }, now) {
+  return { phase: "watch", area, task: task || null, client: clientOf(area, client), minutes: 0, date: dateKey(now), since: now, elapsed: null, lastTick: now };
+}
+
+// Do two states show the same timer? Every tick writes a new lastTick, which doesn't count.
+export function sameTimer(a, b) {
+  const flat = (state) => JSON.stringify(Object.entries(state).filter(([key]) => key !== "lastTick").sort(([x], [y]) => (x < y ? -1 : 1)));
+  return flat(a) === flat(b);
 }
 
 export function pause(state, now) {
@@ -223,7 +234,7 @@ function watchAway(state) {
   if (counted < 1) return { state: IDLE, events: [{ type: "watchAway" }] };
   const pending = sessionOf(state, counted, state.lastTick);
   return {
-    state: { phase: "away", area: state.area, task: state.task, minutes: counted, pending },
+    state: { phase: "away", area: state.area, task: state.task, client: state.client ?? null, minutes: counted, pending },
     events: [{ type: "away", session: pending }],
   };
 }
@@ -279,7 +290,7 @@ export function tick(state, now) {
     if (state.phase === "break") return { state: IDLE, events: [{ type: "breakAway" }] };
     const pending = sessionOf(state, state.minutes, state.endsAt);
     return {
-      state: { phase: "away", area: state.area, task: state.task, minutes: state.minutes, pending },
+      state: { phase: "away", area: state.area, task: state.task, client: state.client ?? null, minutes: state.minutes, pending },
       events: [{ type: "away", session: pending }],
     };
   }
@@ -314,22 +325,23 @@ export function fromSaved(raw) {
     && (raw.task === null || typeof raw.task === "string");
   if (!base) return IDLE;
   const { area, task, minutes } = raw;
+  const client = isText(raw.client) ? clientOf(area, raw.client) : null;
 
   if (raw.phase === "watch") {
     const running = isNumber(raw.since) && raw.elapsed === null;
     const paused = raw.since === null && isNumber(raw.elapsed);
     if (!(isText(raw.date) && isNumber(raw.lastTick) && (running || paused))) return IDLE;
-    return { phase: "watch", area, task, minutes: 0, date: raw.date, since: raw.since, elapsed: raw.elapsed, lastTick: raw.lastTick };
+    return { phase: "watch", area, task, client, minutes: 0, date: raw.date, since: raw.since, elapsed: raw.elapsed, lastTick: raw.lastTick };
   }
 
   const opts = timerOptions(raw.opts);
-  if (raw.phase === "done") return { phase: "done", area, task, minutes, opts };
+  if (raw.phase === "done") return { phase: "done", area, task, client, minutes, opts };
   if (raw.phase === "away") {
     const p = raw.pending;
     const ok = p && typeof p === "object" && isText(p.date) && AREAS.includes(p.area) && isNumber(p.minutes)
       && (p.task === null || typeof p.task === "string") && isText(p.ended_at);
-    return ok ? { phase: "away", area, task, minutes,
-      pending: { date: p.date, area: p.area, task: p.task, minutes: p.minutes, ended_at: p.ended_at } } : IDLE;
+    return ok ? { phase: "away", area, task, client, minutes,
+      pending: { date: p.date, area: p.area, task: p.task, minutes: p.minutes, ended_at: p.ended_at, client } } : IDLE;
   }
   if (!timed(raw)) return IDLE;
 
@@ -339,7 +351,7 @@ export function fromSaved(raw) {
     && isText(raw.date) && isNumber(raw.lastTick) && (running || paused)
     && (raw.phase === "focus" || typeof raw.long === "boolean");
   if (!ok) return IDLE;
-  const state = { phase: raw.phase, area, task, minutes, round: raw.round, date: raw.date,
+  const state = { phase: raw.phase, area, task, client, minutes, round: raw.round, date: raw.date,
     endsAt: raw.endsAt, remaining: raw.remaining, lastTick: raw.lastTick, opts,
     ...(paused && raw.waiting === true ? { waiting: true } : {}) };
   return raw.phase === "break" ? { ...state, long: raw.long } : state;
