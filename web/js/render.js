@@ -45,6 +45,43 @@ function progressBar(percent) {
   return `<div class="progress" style="--progress: ${width}%"><span class="progress-bar"></span></div>`;
 }
 
+// --- Shared parts: a fact as a row, a comparison as two bars, the detail behind a tap ---
+
+// Facts as rows, label left and value right. rows: [{ label, value, note? }]; "" when empty.
+export function factRows(rows) {
+  if (rows.length === 0) return "";
+  return `<dl class="fact-list">${rows.map((r) => `<div class="fact">
+      <dt>${escapeHtml(r.label)}</dt>
+      <dd>${escapeHtml(r.value)}${r.note ? ` <span class="fact-note">${escapeHtml(r.note)}</span>` : ""}</dd>
+    </div>`).join("")}</dl>`;
+}
+
+// Days or nights with something against those without it, as two bars sized against max.
+// patterns: [{ title, measure, unit, with, without, n_with, n_without, count, max }]; "" when empty.
+export function compareBars(patterns) {
+  if (patterns.length === 0) return "";
+  const row = (p, side, value, n) => {
+    const share = p.max > 0 ? Math.min(100, Math.round((value / p.max) * 100)) : 0;
+    return `<div class="compare-row">
+        <span class="compare-side">${side} <span class="compare-count">${formatNumber(n)} ${escapeHtml(p.count)}</span></span>
+        <span class="level-bar compare-bar" aria-hidden="true"><span style="--share: ${share}%"></span></span>
+        <span class="compare-value">${escapeHtml(withUnit(value, p.unit))}</span>
+      </div>`;
+  };
+  return `<ul class="compare-list">${patterns.map((p) => `<li class="compare">
+      <h3 class="compare-title">${escapeHtml(p.title)} <span class="compare-measure">${escapeHtml(p.measure)}</span></h3>
+      ${row(p, "With", p.with, p.n_with)}
+      ${row(p, "Without", p.without, p.n_without)}
+    </li>`).join("")}</ul>`;
+}
+
+// Detail that opens with a tap. name: unique on its page, so a redraw can keep it open
+// (folds.js). summary is escaped here; body is HTML that is already escaped.
+export function fold(name, summary, body) {
+  return `<details class="fold" data-fold="${escapeHtml(name)}"><summary>${escapeHtml(summary)}</summary>
+    <div class="fold-body">${body}</div></details>`;
+}
+
 function capitalize(s) {
   const text = String(s);
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -2039,9 +2076,11 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     : "";
   const goals = area.details.goals || [];
   const steps = area.details.steps;
-  const lines = goals.length > 0
-    ? renderStudyGoalList(goals)
-    : area.details.lines.map((line, i) => `<p>${escapeHtml(line)}</p>${steps && steps.after === i ? renderWorkGoalSteps(steps) : ""}`).join("");
+  const rows = area.details.rows;
+  let facts;
+  if (goals.length > 0) facts = renderStudyGoalList(goals);
+  else if (rows.every((r) => r.label)) facts = factRows(rows);
+  else facts = rows.map((r, i) => `<p>${escapeHtml(r.value)}</p>${steps && steps.after === i ? renderWorkGoalSteps(steps) : ""}`).join("");
   const hasHistory = area.history && area.history.length > 0;
   const hasNights = Array.isArray(area.nights) && area.nights.length > 0;
   const chartTab = (range, label, selected) => `<button type="button" class="segment" role="tab" id="chart-tab-${range}"
@@ -2072,7 +2111,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   const patterns = area.sleep_patterns && area.sleep_patterns.length > 0
     ? `<section class="panel panel-quiet module-patterns" data-part="patterns" aria-labelledby="module-patterns-title">
     <h2 id="module-patterns-title">What moves your sleep</h2>
-    ${area.sleep_patterns.map((p) => `<p>${escapeHtml(p.text)} <span class="hint">${escapeHtml(p.detail)}</span></p>`).join("")}
+    ${compareBars(area.sleep_patterns)}
   </section>`
     : "";
 
@@ -2088,8 +2127,6 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     extra: ringPills(area.contributors || [], area.id),
   });
   const restDays = area.rest_days ? `<p>${area.rest_days} rest day${area.rest_days === 1 ? "" : "s"} in the last 7 days</p>` : "";
-  const guidance = area.guidance ? `<p class="hero-note">${escapeHtml(area.guidance)}</p>` : "";
-  const debt = area.debt ? `<p>Sleep debt: ${escapeHtml(area.debt.text)}</p>` : "";
 
   const timed = SESSION_AREAS[area.id] !== undefined;
   const focus = timed
@@ -2116,9 +2153,7 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   </section>`;
   const details = `<section class="panel panel-quiet module-details" id="module-details" data-part="details" aria-labelledby="module-details-title">
     <h2 id="module-details-title">${escapeHtml(area.details.title)}</h2>
-    ${guidance}
-    ${lines}
-    ${debt}
+    ${facts}
     ${restDays}
     <div class="form-actions">
       <button type="button" class="btn" id="module-edit">Edit ${escapeHtml(area.label.toLowerCase())}</button>
@@ -2136,12 +2171,12 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   ${extras.side || ""}
   ${details}
   ${extras.sideEnd || ""}
+  ${patterns}
     </div>
     <div class="module-main">
   ${extras.top || ""}
   ${chart}
   ${extras.main || ""}
-  ${patterns}
     </div>
   </div>`;
 }

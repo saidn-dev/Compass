@@ -5,6 +5,7 @@ import * as api from "./api.js";
 import "./focusring.js";
 import { installShortcuts } from "./shortcuts.js";
 import { bindModuleExtras } from "./module-extras.js";
+import { openFolds, reopenFolds } from "./folds.js";
 import { energyLine, modulePanels, renderHomePlan } from "./panels.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
@@ -208,6 +209,11 @@ function showLatestWeeks() {
   }
 }
 
+// The Sleep page's year starts folded, so it can only scroll to this week once it opens.
+$("module-body").addEventListener("toggle", (event) => {
+  if (event.target.open && event.target.dataset.fold === "year") showLatestWeeks();
+}, true); // toggle doesn't bubble
+
 // What a module's page shows, fetched fresh: { area, html }.
 async function fetchModulePage(id) {
   // The focus log feeds the task popover's Recent tab and session counts on Study and Work.
@@ -224,9 +230,12 @@ async function fetchModulePage(id) {
 // Loads one module's page and draws it.
 async function loadModulePage(id) {
   const { area, html } = await fetchModulePage(id);
+  const body = $("module-body");
+  const open = moduleArea?.id === area.id ? openFolds(body) : []; // a save draws the same page again
   moduleArea = area;
   $("module-title").textContent = area.label;
-  $("module-body").innerHTML = html;
+  body.innerHTML = html;
+  reopenFolds(body, open);
   showChosenTabs();
   showLatestWeeks();
 }
@@ -1999,6 +2008,7 @@ function swapPanels(fresh) {
       swapClientPicks(old, next);
       old.querySelector("#focus-sessions").replaceWith(next.querySelector("#focus-sessions"));
     } else if (!inUse(old)) {
+      reopenFolds(next, openFolds(old));
       old.replaceWith(next);
     } else if (old.dataset.part === "log" && next.querySelector("#focus-breakdown")) {
       old.querySelector("#focus-breakdown").replaceWith(next.querySelector("#focus-breakdown"));

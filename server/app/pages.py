@@ -1,7 +1,7 @@
-"""What each module's own page shows under its numbers: a title and a few lines of text.
+"""What each module's own page shows under its numbers: a title and rows of label and value.
 
-Sleep: the goal or schedule. Study: every goal with its countdown. Work: role,
-goal, hours and this week's tip. The page shows these lines as they are.
+Sleep: the goal or schedule and the morning answers. Study: every goal with its countdown.
+Work: role, goal, hours and this week's tip.
 Also the contributors: the bars that show what went into this week's score.
 """
 from app.areas import TOP_LEVELS, area_score, area_value, effective_target, score_words
@@ -10,10 +10,9 @@ from app.models import Settings
 from app.progress import goal_pace
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import LATE_GRACE_MINUTES, minutes_late
-from app.sleep_depth import caffeine_cutoff, hm, morning_lines, quality_average, regularity
+from app.sleep_depth import hm, morning_rows, quality_average, regularity
 from app.focus import duration_text
 from app.study import days_left, goal_sessions, when_text
-from app.tonight import tonight_bedtime
 from app.work import week_hours, work_tip
 
 # "This week" is kept for a calendar week (Focus stats, clients, the weekly plan); the modules'
@@ -22,18 +21,21 @@ PERIODS = {"avg": "average a night", "sum": "last 7 days"}
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
+def _plain(lines: list[str]) -> list[dict]:
+    """Lines without a label yet, as rows the page draws as plain text."""
+    return [{"label": "", "value": line} for line in lines]
+
+
 def _sleep(settings: Settings, window: list[dict]) -> dict:
+    """The goal or the planned times, then the week's morning answers. Late nights are the
+    Bedtime ring's job; tonight's bedtime and the last coffee are the Tonight panel's."""
     schedule = settings.sleep_schedule
-    # The week's morning answers (time to fall asleep, waking refreshed) follow the plan.
-    mornings = morning_lines(window)
+    mornings = morning_rows(window)
     if schedule is None:
         hours = target_for(settings, "sleep").target
-        return {"title": "Your goal", "lines": [f"{_fmt(hours)} h a night", *mornings]}
-    # Late nights are the Bedtime ring's job; the schedule says the plan and the coffee cutoff.
-    # The coffee line protects tonight's bedtime, which short nights or a plan may have moved.
+        return {"title": "Your goal", "rows": [{"label": "Target", "value": f"{_fmt(hours)} h a night"}, *mornings]}
     return {"title": "Your schedule",
-            "lines": [f"In bed {schedule.bedtime} · Up {schedule.wake_time}",
-                      caffeine_cutoff(tonight_bedtime(settings, window)[0]), *mornings]}
+            "rows": [{"label": "Planned", "value": f"{schedule.bedtime} to {schedule.wake_time}"}, *mornings]}
 
 
 def _sessions_text(minutes: int, count: int, hours: float | None) -> str:
@@ -75,7 +77,7 @@ def _study(settings: Settings, today: str, days: list[dict], plan: dict | None =
             "steps": [s.model_dump() for s in g.steps],
             "steps_text": f"{done} of {len(g.steps)} steps done" if g.steps else None,
         })
-    return {"title": "Your goals", "lines": lines or ["No study goals yet."], "goals": goals}
+    return {"title": "Your goals", "rows": _plain(lines or ["No study goals yet."]), "goals": goals}
 
 
 def work_days_text(days: list[int]) -> str:
@@ -107,7 +109,7 @@ def _work(settings: Settings) -> dict:
     elif profile.hours_vary:
         lines.append(f"Hours vary · {_fmt(target.target)} h a week")
     lines.append(f"This week's tip: {work_tip(profile, target.mode)}")
-    details = {"title": "Your work", "lines": lines}
+    details = {"title": "Your work", "rows": _plain(lines)}
     if steps:
         details["steps"] = steps
     return details
@@ -115,7 +117,7 @@ def _work(settings: Settings) -> dict:
 
 def module_details(area_id: str, settings: Settings, window: list[dict], today: str,
                    days: list[dict] | None = None, plan: dict | None = None) -> dict:
-    """{"title", "lines"} for one module's page. window: the last 7 days, oldest first;
+    """{"title", "rows"} for one module's page. window: the last 7 days, oldest first;
     days: every day saved, for the study goals' totals and pace; plan: today's exam plan."""
     if area_id == "sleep":
         return _sleep(settings, window)
