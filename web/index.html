@@ -12,8 +12,29 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="marble.css">
 </head>
 <body>
+  <script>
+    // Before the first paint: the page's look, and on Home the opening (js/motion.js plays it and ends it).
+    (() => {
+      const page = { "": "home", settings: "settings", focus: "focus", "focus/stats": "focus-stats" }[location.hash.replace(/^#\/?/, "")];
+      if (!page) return;
+      document.body.dataset.page = page;
+      if (page !== "home" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const root = document.documentElement;
+      root.dataset.opening = "wait";
+      history.scrollRestoration = "manual";
+      window.openingTimeout = setTimeout(() => delete root.dataset.opening, 8000); // if the scripts never load
+    })();
+  </script>
+  <div class="opening" aria-hidden="true">
+    <picture>
+      <source media="(max-width: 799px)" srcset="img/rome-phone.webp" type="image/webp">
+      <img src="img/rome-web.webp" alt="" decoding="async">
+    </picture>
+    <p class="tagline"><span>Rome wasn’t</span> <span>built in a day</span></p>
+  </div>
   <a class="skip-link" href="#app">Skip to content</a>
 
   <div class="shell">
@@ -24,6 +45,10 @@
     </picture>
     <span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span>
     <span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span>
+    <picture class="rome-soft">
+      <source media="(max-width: 799px)" srcset="img/rome-soft-phone.webp" type="image/webp">
+      <img src="img/rome-soft-web.webp" alt="" decoding="async">
+    </picture>
   </div>
   <nav class="side-nav" id="side-nav" aria-label="Main" hidden>
     <p class="brand"><span class="brand-mark" aria-hidden="true"></span>Compass</p>
@@ -268,14 +293,14 @@
     <div class="view view-dashboard" id="dashboard-view" hidden>
       <h1 class="visually-hidden" tabindex="-1">Your dashboard</h1>
 
-      <nav class="score-chips" id="score-chips" aria-label="Your modules"></nav>
-
       <div id="today-hero"></div>
 
       <section class="panel panel-brief" aria-labelledby="brief-title">
         <h2 id="brief-title">Today's brief</h2>
         <div id="brief"></div>
       </section>
+
+      <nav class="score-chips" id="score-chips" aria-label="Your modules"></nav>
 
       <!-- Wide: side column (focus, capture), main column (check-in, goals, habits).
            Phones follow data-order. -->

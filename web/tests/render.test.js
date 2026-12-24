@@ -163,6 +163,21 @@ test("settings lists escape names and have remove buttons", () => {
   assert.ok(goals.includes('data-edit-goal="0"'));
 });
 
+test("a removed habit or goal leaves an Undo row where it was", () => {
+  const habits = [{ id: "a", name: "Walk" }, { id: "c", name: "Read" }];
+  const html = renderHabitList(habits, { index: 1, item: { id: "b", name: EVIL } });
+  assert.ok(!html.includes("<script"));
+  assert.ok(html.indexOf("Walk") < html.indexOf("data-undo-remove"));
+  assert.ok(html.indexOf("data-undo-remove") < html.indexOf("Read"));
+  // The other rows keep their own places in the list.
+  assert.ok(html.includes('data-remove-habit="1"') && !html.includes('data-remove-habit="2"'));
+
+  // The last one removed still offers Undo instead of "No goals yet".
+  const goals = renderGoalList([], { index: 0, item: { name: "Run 5 km", percent: 40, detail: "" } });
+  assert.ok(goals.includes("Run 5 km removed") && goals.includes("data-undo-remove"));
+  assert.ok(!goals.includes("No goals yet"));
+});
+
 test("empty settings lists say so", () => {
   assert.ok(renderHabitList([]).includes('class="empty"'));
   assert.ok(renderGoalList([]).includes('class="empty"'));

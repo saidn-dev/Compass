@@ -2860,6 +2860,36 @@ input[type="radio"] {
   overflow-wrap: anywhere;
 }
 
+/* On phones each habit's name sits above its seven days, so the whole week fits, today included. */
+@media (max-width: 799px) {
+  .habit-grid,
+  .habit-grid :is(thead, tbody) {
+    display: block;
+  }
+
+  .habit-grid tr {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .habit-grid :is(th, td) {
+    padding-inline: 0;
+  }
+
+  .habit-grid thead th:first-child {
+    display: none;
+  }
+
+  .habit-cell {
+    max-width: calc(100% - 4px);
+  }
+
+  .habit-grid tbody th {
+    grid-column: 1 / -1;
+    padding-top: var(--space-3);
+  }
+}
+
 .habit-cell {
   width: 36px;
   height: 36px;
@@ -2937,6 +2967,10 @@ input[type="radio"] {
 .edit-list li > span {
   overflow-wrap: anywhere;
   min-width: 0;
+}
+
+.edit-list .is-removed > span {
+  color: var(--text-muted);
 }
 
 .module-grid {

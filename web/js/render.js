@@ -154,7 +154,16 @@ function gauge(score) {
       </linearGradient></defs>
       <path class="gauge-track" d="${arc}" pathLength="100"/>
       <path class="gauge-fill" d="${arc}" pathLength="100" stroke="url(#${id})" stroke-dasharray="${filled(score)} 100"/>
+      ${gaugeHere(score)}
     </svg>`;
+}
+
+// Where the score stands on the gauge: a point of light in a thin ring. Only Home shows it (marble.css).
+function gaugeHere(score) {
+  if (score === null || score === undefined) return "";
+  const angle = (Math.PI * filled(score)) / 100;
+  const at = `cx="${(100 - 84 * Math.cos(angle)).toFixed(2)}" cy="${(104 - 84 * Math.sin(angle)).toFixed(2)}"`;
+  return `<g class="gauge-here"><circle ${at} r="5.6"/><circle ${at} r="2.1"/></g>`;
 }
 
 // The level word and, next to it, the top reason: "Fair · Mostly hours: 4 of 10 h in the last 7 days".
@@ -359,27 +368,39 @@ export function renderTasks(tasks, focusable = false, showArea = false) {
 
 // --- Settings screen ---
 
-export function renderHabitList(habits) {
-  if (habits.length === 0) return `<p class="empty">No habits yet.</p>`;
+// Puts "X removed, Undo" where a removed habit or goal was. removed: { index, item } or null.
+function withUndoRow(rows, removed) {
+  if (!removed) return rows.join("");
+  const name = escapeHtml(removed.item.name);
+  return rows.toSpliced(removed.index, 0, `<li class="is-removed">
+    <span>${name} removed</span>
+    <div class="button-row">
+      <button type="button" class="btn btn-small" data-undo-remove aria-label="Undo, bring back ${name}">Undo</button>
+    </div>
+  </li>`).join("");
+}
+
+export function renderHabitList(habits, removed = null) {
+  if (habits.length === 0 && !removed) return `<p class="empty">No habits yet.</p>`;
   const items = habits.map((h, i) => `<li>
     <span>${escapeHtml(h.name)}</span>
     <div class="button-row">
       <button type="button" class="btn btn-small" data-remove-habit="${i}">Remove</button>
     </div>
-  </li>`).join("");
-  return `<ul class="edit-list">${items}</ul>`;
+  </li>`);
+  return `<ul class="edit-list">${withUndoRow(items, removed)}</ul>`;
 }
 
-export function renderGoalList(goals) {
-  if (goals.length === 0) return `<p class="empty">No goals yet.</p>`;
+export function renderGoalList(goals, removed = null) {
+  if (goals.length === 0 && !removed) return `<p class="empty">No goals yet.</p>`;
   const items = goals.map((g, i) => `<li>
     <span>${escapeHtml(g.name)} (${formatNumber(g.percent)}%)</span>
     <div class="button-row">
       <button type="button" class="btn btn-small" data-edit-goal="${i}">Edit</button>
       <button type="button" class="btn btn-small" data-remove-goal="${i}">Remove</button>
     </div>
-  </li>`).join("");
-  return `<ul class="edit-list">${items}</ul>`;
+  </li>`);
+  return `<ul class="edit-list">${withUndoRow(items, removed)}</ul>`;
 }
 
 // --- Sleep ---
@@ -1444,7 +1465,7 @@ export const timeDigits = (text) => [...String(text)]
 // The ring with whatever sits inside it. share: the filled part, 0 to 100, drawn from 12
 // o'clock; live: whether app.js keeps it moving (only a running countdown).
 function focusDial(share, inside, live = false) {
-  return `<div class="focus-card-dial">
+  return `<div class="focus-card-dial"${live ? ` style="--at: ${share}"` : ""}>
       <svg class="focus-card-ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="focus-ring-track" cx="50" cy="50" r="47" pathLength="100"/>
         <circle class="focus-ring-fill"${live ? " data-timer-ring" : ""} cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="${share} 100"/>
