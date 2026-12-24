@@ -22,7 +22,7 @@ Default targets: Sleep 7.5 h a night, Study 12 h a week, Work 16 h a week. **A b
 
 ## Privacy
 
-Compass talks only to its own server, with no CDN, web fonts or analytics. By default the server listens on `127.0.0.1` only (see *Phone on the same Wi-Fi* for the one exception), rejects foreign `Host` and `Origin` headers, accepts only JSON writes, and needs an `X-Confirm: delete-all` header to delete your data. Data lives in `compass.db`, which git ignores.
+Compass talks only to its own server, with no CDN, online fonts or analytics. By default the server listens on `127.0.0.1` only (see *Phone on the same Wi-Fi* for the one exception), rejects foreign `Host` and `Origin` headers, accepts only JSON writes, and needs an `X-Confirm: delete-all` header to delete your data. Data lives in `compass.db`, which git ignores.
 
 ## Getting started
 

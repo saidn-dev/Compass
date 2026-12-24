@@ -3,6 +3,7 @@
 This doc describes the parts Compass is built from and how each one looks and behaves.
 When you add or change a part, follow this doc and update it.
 The tokens live at the top of `web/styles.css`. Use a token, never a raw value.
+Home, Settings, Focus and Focus stats wear a second look on top: see *The marble look*.
 
 ## Ground rules
 
@@ -72,7 +73,8 @@ Every button scales to 0.98 while pressed. A disabled button uses `--disabled-bg
 - **Choice pills** (`.mood-option`): radio pills on `--field`. On hover they get
   `--field-hover` and a `--border-hover` border.
 - **Habit cell** (`.habit-cell`): a 36px tile, one tap per day. A day with no log has a
-  dashed border (a gap, not a miss).
+  dashed border (a gap, not a miss). On phones each habit's name sits above its seven days, so
+  the whole week fits without scrolling sideways.
 
 ## Small marks
 
@@ -95,6 +97,9 @@ Every button scales to 0.98 while pressed. A disabled button uses `--disabled-bg
 - **Plan row** (`.plan-head`): a semibold name with a muted note after it (`.plan-when`, "in 4
   days"), a muted figure at the right (`.plan-side`), then one small button. Study plans, grades
   and clients all use it. A plan adds a 6px bar (`.level-bar`) for the share done.
+- **Undo row** (`.is-removed`): in Settings, a removed habit or goal turns into "X removed" with an
+  Undo button in the same place. It stays until the next removal in that list, or until Settings is
+  left. No countdown. A habit that comes back keeps its ticks.
 - **Review row** (`.review-topic`): the topic and its goal, then Weak / OK / Strong as
   `.tag-toggle` pills. On a phone the pills go under the text.
 
@@ -134,6 +139,38 @@ From top to bottom:
 5. The sessions summary line, with no link. It shows nothing when there are no sessions today.
 
 After any tap here the keyboard focus stays on the control that was used.
+
+## The marble look (Home, Settings, Focus, Focus stats)
+
+`web/marble.css` gives these four pages Waypoint's look. It changes the tokens first, then the parts
+below. Anything not listed works as described above. Never add a rule there without its page scope.
+
+| Part | On these pages |
+|---|---|
+| Ground | Home: Rome, then a still blur of it (`img/rome-blur.webp`). The rest: dark marble (`img/marble/ground.webp`) |
+| Sheet (`.shell`) | from 800px, one pane of glass around the whole app: 1rem margin, 1.75rem corners, a gold hairline brightest at the top left |
+| Side nav | inside the sheet, dots instead of icons, a gold dot for the page you are on; on phones a bar along the bottom with a gold line |
+| Panel | a thin lighter layer with a hairline edge (`--rule`) and no blur of its own |
+| Popover, dialog | solid `--sheet` with a gold edge |
+| `.btn` | glass with a gold edge (`--edge-gold`), 44px tall |
+| `.btn-main` | solid gold, one per page |
+| Text field | dark well with a `--field-edge` outline; gold outline on focus |
+| Checkbox | 22px, marble white with a dark tick when on |
+| Chosen pill, tab or chip | lit glass with a gold edge, never a white fill |
+| Figures (scores, stats) | light Jost, sharing one pane split by hairlines |
+| Gauge (Home) | a thin line with a gold point where the score is (`.gauge-here`, hidden on every other page) |
+
+- **Contrast:** muted text stays at 4.5:1 or better, measured over the lightest part of the blur.
+- **Motion:** `web/js/motion.js`, with its styles at the end of `marble.css`. The page is always put in
+  its final state first and the way there is played on top, so a movement that is cut short still leaves
+  the page right. Controls answer in 140 or 220ms, marks and rows in 160 to 280ms, scores in 420ms.
+  Only the opening and a finished session take longer. Under reduced motion things change in place.
+- **Opening** (`.opening`, `.tagline`): lies over Home with the same photo, unblurred. `html[data-opening]`
+  goes `wait`, `rome`, `home`, then is removed. If Rome's photo or its place on Home changes, change it
+  in both, and make the blurred still again (`img/rome-soft-web.webp` and `-phone.webp`, class
+  `.rome-soft`). The still stands in for the live blur, which is too heavy to draw while things move.
+- **Art:** the marble was drawn for Waypoint. The general is "Bust of a Roman General", Cleveland Museum
+  of Art 1916.1002, CC0.
 
 ## Open
 
