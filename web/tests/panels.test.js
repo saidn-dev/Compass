@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert";
 import {
   energyLine, modulePanels, money, renderBalance, renderBestHours, renderClientForm, renderClients, renderCourseForm,
-  renderDebtPlan, renderEnergy, renderGrades, renderHomePlan, renderNightYear, renderOutcomes, renderReview, renderStudyPlan,
+  renderEnergy, renderGrades, renderHomePlan, renderNightYear, renderOutcomes, renderReview, renderStudyPlan, renderTonight,
 } from "../js/panels.js";
 
 const IMG = `<img src=x onerror="alert(1)">`;
@@ -39,16 +39,47 @@ test("the Focus page's energy line suits the hour, and says nothing after the la
   assert.strictEqual(energyLine(null, 0), "");
 });
 
-test("debt plan: an offer to start, then nights named by their evening with tonight marked", () => {
-  const offer = renderDebtPlan({ plan: null, debt: { minutes: 144 }, plan_offer: { debt: 144, text: "Bed by 22:00 for 3 nights clears it." } });
-  assert.ok(offer.includes("2 h 24 min behind") && offer.includes("data-plan-start"));
-  const plan = { night: 2, kept: 1, finished: false, text: "Night 2 of 3", nights: [
+const TONIGHT = { bedtime: "22:15", planned: "23:00", earlier: 45, last_coffee: "14:15" };
+const DEBT = { minutes: 139, nights: 14 };
+const OFFER = { start: "2026-12-24", bedtime: "22:15", nights: 4, debt: 139, clears: true, paid: 180 };
+
+test("tonight: one bedtime, coffee, debt and the plan, each said once", () => {
+  const html = renderTonight({ tonight: TONIGHT, debt: DEBT, plan: null, plan_offer: OFFER });
+  for (const s of ["45 min earlier than planned", "14:15", "Start 4-night plan", "data-plan-start", "panel-lead", 'data-part="tonight"'])
+    assert.ok(html.includes(s), s);
+  assert.strictEqual(html.match(/22:15/g).length, 1);
+  assert.strictEqual(html.match(/2 h 19 min/g).length, 1);
+});
+
+test("tonight: a bedtime that didn't move says nothing about moving", () => {
+  const html = renderTonight({ tonight: { ...TONIGHT, bedtime: "23:00", earlier: 0 }, debt: null, plan: null, plan_offer: null });
+  assert.ok(html.includes("23:00") && !html.includes("earlier") && !html.includes("Sleep debt") && !html.includes("data-plan"));
+});
+
+test("tonight: a plan with another bedtime, or one that pays back only part, says so", () => {
+  const html = renderTonight({ tonight: TONIGHT, debt: DEBT, plan: null, plan_offer: { ...OFFER, bedtime: "22:30", clears: false, paid: 60 } });
+  assert.ok(html.includes("bed by 22:30") && html.includes("pays back 1 h"));
+});
+
+test("tonight: debt still shows without a schedule, none reads None, nothing at all is empty", () => {
+  const alone = renderTonight({ tonight: null, debt: DEBT });
+  assert.ok(alone.includes(">Sleep debt</h2>") && !alone.includes("In bed by"));
+  assert.strictEqual(alone.match(/2 h 19 min/g).length, 1);
+  assert.ok(renderTonight({ tonight: TONIGHT, debt: { minutes: 0, nights: 14 } }).includes("None"));
+  assert.ok(renderTonight({ tonight: TONIGHT, debt: { minutes: 60, nights: 1 } }).includes("over 1 night<"));
+  assert.strictEqual(renderTonight({ tonight: null, debt: null }), "");
+});
+
+test("tonight: a running plan names its nights by their evening, a finished one says what changed", () => {
+  const plan = { bedtime: "22:15", night: 2, kept: 1, finished: false, debt_before: 180, debt_now: 139, nights: [
     { date: "2026-12-23", state: "kept" }, { date: "2026-12-24", state: "ahead" }, { date: "2026-12-25", state: "ahead" }] };
-  const html = renderDebtPlan({ plan, plan_offer: null, debt: null });
+  const html = renderTonight({ tonight: TONIGHT, debt: DEBT, plan, plan_offer: null });
   assert.ok(html.includes("Tue 22: kept") && html.includes("Wed 23: tonight") && html.includes("Thu 24: ahead"));
-  assert.ok(html.includes("1 of 3 kept") && html.includes("Stop the plan"));
-  assert.ok(renderDebtPlan({ plan: { ...plan, night: null, finished: true }, plan_offer: null }).includes(">Done<"));
-  assert.strictEqual(renderDebtPlan({ plan: null, plan_offer: null, debt: null }), "");
+  assert.ok(html.includes("Night 2 of 3") && html.includes("1 of 3 kept") && html.includes("data-plan-stop") && html.includes("Stop the plan"));
+  assert.strictEqual(html.match(/22:15/g).length, 1);
+  const done = renderTonight({ tonight: TONIGHT, debt: DEBT, plan: { ...plan, night: null, finished: true }, plan_offer: null });
+  assert.ok(done.includes("Plan finished") && done.includes("was 3 h") && done.includes(">Done<"));
+  assert.strictEqual(done.match(/2 h 19 min/g).length, 1);
 });
 
 test("a year of nights: brighter nearer the target, and an unlogged night is said, not 0", () => {
@@ -56,7 +87,9 @@ test("a year of nights: brighter nearer the target, and an unlogged night is sai
   const html = renderNightYear({ nights, total: 4, target: 8, best: { label: "December 2026", hit: 1, nights: 4 } });
   assert.deepStrictEqual([...html.matchAll(/year-cell" data-level="(\d)" title/g)].map((m) => m[1]).slice(0, 5), ["4", "3", "2", "1", "0"]);
   assert.ok(html.includes("not logged") && html.includes("4 nights logged") && html.includes("1 of 4 nights at 8 h or more"));
-  assert.ok(renderNightYear({ nights: [], total: 0, target: 8, best: null }).includes("Each night you log"));
+  assert.ok(html.indexOf("4 nights logged") < html.indexOf("<details") && html.includes('data-fold="year"'));
+  const empty = renderNightYear({ nights: [], total: 0, target: 8, best: null });
+  assert.ok(empty.includes("Each night you log") && !empty.includes("<details"));
 });
 
 const PLAN = (more = {}) => ({ name: "Exam", days_left: 4, done: 10, share: 40, left: 30, finished: false, resting: false, text: "Today: 40 min.", note: null, ...more });

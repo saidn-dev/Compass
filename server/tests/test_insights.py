@@ -6,7 +6,7 @@ from app.insights import (
     active_shield, build_history, build_insights, build_review, carry_over, open_tasks, find_patterns,
     find_streaks, sleep_patterns,
 )
-from app.tonight import bedtime_guidance
+from app.tonight import tonight_card
 from app.models import Habit, Settings, Shield, SleepSchedule, Target, normalize_day
 
 TODAY = "2026-11-13"  # a Friday
@@ -55,14 +55,15 @@ def test_tag_pattern():
         "On days tagged Caffeine late you studied 1 h on average, against 3 h on other days."]
 
 
-def test_a_tag_is_set_against_the_night_after_it_as_on_the_sleep_page():
+def test_a_tag_is_set_against_the_night_after_it_on_the_sleep_page_only():
     # Sleep is saved on the day you wake: the short nights are the ones after the tagged days.
     d = days({7: {"tags": ["caffeine"]}, 6: {"sleep_hours": 6, "tags": ["caffeine"]},
               5: {"sleep_hours": 6, "tags": ["caffeine"]}, 4: {"sleep_hours": 6},
               3: {"sleep_hours": 8}, 2: {"sleep_hours": 8}, 1: {"sleep_hours": 8}})
-    got = find_patterns(d, settings("sleep"), TODAY)
-    assert got == sleep_patterns(d, TODAY)
-    assert got[0]["text"] == "After days tagged Caffeine late you slept 6 h, against 8 h after other days."
+    assert sleep_patterns(d, TODAY) == [{
+        "title": "Caffeine late", "measure": "sleep", "unit": "h", "with": 6, "without": 8,
+        "n_with": 3, "n_without": 3, "count": "nights", "max": 8}]
+    assert find_patterns(d, settings("sleep"), TODAY) == []
 
 
 def test_mood_pattern():
@@ -270,25 +271,26 @@ def schedule(target=8.0):
                     sleep_schedule=SleepSchedule(bedtime="22:30", wake_time="06:30"))
 
 
-def test_bedtime_guidance_when_on_track():
-    d = days({b: {"sleep_hours": 8} for b in (1, 2, 3)})
-    assert bedtime_guidance(schedule(), d) == "Tonight: aim to be in bed by 22:30."
+def tonight(d, s=None):
+    card = tonight_card(s or schedule(), d)
+    return card and (card["bedtime"], card["earlier"])
 
 
-def test_bedtime_guidance_moves_earlier_when_short():
-    d = days({b: {"sleep_hours": 7.25} for b in (1, 2, 3)})
-    assert bedtime_guidance(schedule(), d) == (
-        "Tonight: aim to be in bed by 21:45. You're about 45 minutes a night short over your last 3 nights.")
+def test_tonights_bedtime_when_on_track():
+    assert tonight(days({b: {"sleep_hours": 8} for b in (1, 2, 3)})) == ("22:30", 0)
 
 
-def test_bedtime_guidance_never_moves_more_than_an_hour():
-    d = days({b: {"sleep_hours": 5} for b in (1, 2, 3)})
-    assert bedtime_guidance(schedule(), d).startswith("Tonight: aim to be in bed by 21:30.")
+def test_tonights_bedtime_moves_earlier_when_short():
+    assert tonight(days({b: {"sleep_hours": 7.25} for b in (1, 2, 3)})) == ("21:45", 45)
 
 
-def test_bedtime_guidance_needs_a_schedule():
-    assert bedtime_guidance(settings("sleep"), []) is None
-    assert bedtime_guidance(schedule(), []) == "Tonight: aim to be in bed by 22:30."
+def test_tonights_bedtime_never_moves_more_than_an_hour():
+    assert tonight(days({b: {"sleep_hours": 5} for b in (1, 2, 3)})) == ("21:30", 60)
+
+
+def test_tonights_bedtime_needs_a_schedule():
+    assert tonight([], settings("sleep")) is None
+    assert tonight([]) == ("22:30", 0)
 
 
 def test_build_insights_has_every_part():
@@ -304,8 +306,8 @@ def test_sleep_pattern_hours_for_a_tag_uses_the_next_night():
               4: {"tags": ["caffeine"], "sleep_hours": 6.2}, 3: {"sleep_hours": 6.4},
               2: {"sleep_hours": 7.4}, 1: {"sleep_hours": 7.6}, 0: {"sleep_hours": 7.5}})
     found = sleep_patterns(d, TODAY)
-    assert found[0]["text"] == "After days tagged Caffeine late you slept 6.2 h, against 7.5 h after other days."
-    assert found[0]["detail"] == "3 nights against 3, from the last 4 weeks."
+    assert (found[0]["title"], found[0]["with"], found[0]["without"]) == ("Caffeine late", 6.2, 7.5)
+    assert (found[0]["n_with"], found[0]["n_without"], found[0]["count"]) == (3, 3, "nights")
 
 
 def test_sleep_pattern_same_day_sleep_is_not_matched():
@@ -313,15 +315,15 @@ def test_sleep_pattern_same_day_sleep_is_not_matched():
     d = days({5: {"tags": ["caffeine"], "sleep_hours": 6.0}, 4: {"tags": ["caffeine"], "sleep_hours": 6.0},
               3: {"tags": ["caffeine"], "sleep_hours": 6.0}, 2: {"sleep_hours": 7.5},
               1: {"sleep_hours": 7.5}, 0: {"sleep_hours": 7.5}})
-    assert not any("slept 6 h" in p["text"] for p in sleep_patterns(d, TODAY))
+    assert not any(p["with"] == 6 for p in sleep_patterns(d, TODAY))
 
 
 def test_sleep_pattern_quality_for_a_tag():
     d = days({6: {"tags": ["screens"]}, 5: {"tags": ["screens"], "sleep_quality": 3},
               4: {"tags": ["screens"], "sleep_quality": 3}, 3: {"sleep_quality": 3},
               2: {"sleep_quality": 4}, 1: {"sleep_quality": 4}, 0: {"sleep_quality": 4}})
-    texts = [p["text"] for p in sleep_patterns(d, TODAY)]
-    assert "After days tagged Screens late you rated your sleep 3 of 5, against 4 after other days." in texts
+    assert {"title": "Screens late", "measure": "sleep rating", "unit": "of 5", "with": 3, "without": 4,
+            "n_with": 3, "n_without": 3, "count": "nights", "max": 5} in sleep_patterns(d, TODAY)
 
 
 def test_sleep_patterns_need_three_nights_each_side():

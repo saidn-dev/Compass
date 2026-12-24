@@ -1,7 +1,7 @@
 """Everything the dashboard shows for one day: brief, area cards, habit grid.
 
 The Study card also carries the nearest study goal, and the Work card its role and goal line.
-For the module pages it also returns the 7 dates, and each area's period words and details lines.
+For the module pages it also returns the 7 dates, and each area's period words and details rows.
 Each area has a 0-100 score with its words (bands for a target, Great / Ok / Too much for a limit),
 its contributors and the top reason (the weakest contributor). The top-level score is their average,
 and its reason names the weakest area.
@@ -28,10 +28,10 @@ from app.pages import PERIODS, module_contributors, module_details, top_reason
 from app.review import review_list
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import USUAL_NIGHTS, usual_times
-from app.sleep_depth import bedtime_drift, debt_text, sleep_debt, social_jetlag, year_of_nights
+from app.sleep_depth import bedtime_drift, sleep_debt, social_jetlag, year_of_nights
 from app.study import card_goal
 from app.study_hours import best_hours
-from app.tonight import bedtime_guidance, plan_offer, plan_progress, tonight_bedtime
+from app.tonight import plan_offer, plan_progress, tonight_card
 from app.week_plan import week_plan
 from app.work import work_card
 
@@ -104,26 +104,22 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
         if learning and value is not None:
             entry["headline"] = "Learning your rhythm"
         if area.id == "sleep":
-            # Only a moved bedtime: the plain "aim for 23:00" repeats the schedule line.
-            guidance = bedtime_guidance(settings, window)
-            if guidance and guidance != f"Tonight: aim to be in bed by {settings.sleep_schedule.bedtime}.":
-                entry["guidance"] = guidance
+            tonight = entry["tonight"] = tonight_card(settings, window)
             # The log card's chips: your usual bed and wake times over the 14 nights before today.
             schedule = settings.sleep_schedule
             if schedule is not None:
                 # The time the wind-down reminder counts to (web/js/winddown.js).
-                entry["tonight_bedtime"] = tonight_bedtime(settings, window)[0]
+                entry["tonight_bedtime"] = tonight["bedtime"]
                 earlier = set(last_n_dates(today, USUAL_NIGHTS + 1)[:-1])
                 entry["usual_times"] = usual_times(days, earlier, schedule.bedtime, schedule.wake_time)
-            debt = sleep_debt(fortnight, t.target)
-            entry["debt"] = {**debt, "text": debt_text(debt["minutes"], debt["nights"])} if debt else None
+            debt = entry["debt"] = sleep_debt(fortnight, t.target)
             # Every night of the two weeks, oldest first; one without both times is a gap.
             entry["nights"] = [{"date": d["date"], "bedtime": d["bedtime"] if d["wake_time"] else None,
                                 "wake_time": d["wake_time"] if d["bedtime"] else None} for d in fortnight]
             month = [by_date.get(k) or normalize_day({}, k) for k in last_n_dates(today, JETLAG_NIGHTS)]
             entry["rhythm"] = {"drift": bedtime_drift(window), "jetlag": social_jetlag(month)}
             entry["sleep_patterns"] = sleep_patterns(days, today)
-            entry["energy"] = energy_forecast(settings, by_date, today, debt)
+            entry["energy"] = energy_forecast(settings, by_date, today)
             entry["plan"] = plan_progress(settings, by_date, today, debt)
             entry["plan_offer"] = plan_offer(settings, window, debt)
             entry["year"] = year_of_nights(days, today, t.target)

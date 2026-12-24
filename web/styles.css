@@ -2016,17 +2016,6 @@ input[type="radio"] {
   color: var(--text-muted);
 }
 
-.hero-note {
-  max-width: 40ch;
-  margin: var(--space-3) 0 0;
-  color: var(--text);
-}
-
-.module-details .hero-note {
-  max-width: none;
-  margin: 0 0 var(--space-2);
-}
-
 /* Under a module's hero: one capsule per contributor, its outline lit to the score. */
 .ring-pills {
   position: relative;
@@ -3233,6 +3222,158 @@ input[type="radio"] {
   color: var(--text-muted);
 }
 
+/* The one highlighted panel on a page: a flat wash of the page's hue over the glass, no glow. */
+.panel-lead {
+  background:
+    linear-gradient(color-mix(in oklab, var(--hue) 14%, transparent) 0 0),
+    var(--glass);
+}
+
+/* Facts as rows: the label on the left, the value on the right, a quiet note under it. */
+.fact-list {
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--border);
+}
+
+.fact dt {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.fact dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fact-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A comparison: a title over two bars, the days with it and the days without. */
+.compare-list {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.compare-measure {
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 28px;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-count {
+  margin-left: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.compare-row .compare-bar {
+  margin: 0;
+}
+
+.compare-row .compare-bar span {
+  background: var(--border-hover);
+}
+
+.compare-title + .compare-row .compare-bar span {
+  background: var(--hue);
+}
+
+.compare-value {
+  color: var(--text);
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .compare-row {
+    grid-template-columns: 8.5rem minmax(0, 1fr) 3.75rem;
+    gap: var(--space-2);
+  }
+}
+
+/* A fold: the detail behind a figure, opened with a tap. */
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  min-height: 32px;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.fold[open] > summary::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+
+.fold summary:hover {
+  color: var(--text-hover);
+}
+
+.fold-body {
+  padding-top: var(--space-2);
+}
+
+@media (max-width: 799px) {
+  .fold summary {
+    min-height: 44px;
+  }
+}
+
 /* The focus timer: its mode tabs, then the length presets and your own length side by side. */
 .focus-modes {
   margin-bottom: var(--space-4);
@@ -3514,9 +3655,9 @@ input[type="radio"] {
   }
 
   .module-layout .panel { order: 6; }
-  .module-layout .module-focus { order: 1; }
+  .module-layout :is(.module-focus, .module-tonight) { order: 1; }
   .module-layout :is(.module-plan, .module-review, .module-outcomes) { order: 2; }
-  .module-layout :is(.module-log, .module-energy, .module-debt) { order: 3; }
+  .module-layout :is(.module-log, .module-energy) { order: 3; }
   .module-layout .module-details { order: 4; }
   .module-layout .module-chart { order: 5; }
 }
@@ -6433,6 +6574,62 @@ html[data-morph="tabs"]::view-transition-new(focus-actions) {
 
 #focus-page-timer:has(.focus-running) + .focus-energy {
   display: none;
+}
+
+/* Tonight: the bedtime large, its rows, then the plan that pays back the debt. */
+.tonight-figure {
+  margin: 0;
+  font-size: var(--text-3xl);
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.tonight-lead {
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  font-weight: 400;
+}
+
+.tonight-note {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+}
+
+.module-tonight .fact-list {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.tonight-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.tonight-plan p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.tonight-progress {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.tonight-progress h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.module-tonight > .btn-ghost {
+  margin-left: calc(-1px - var(--space-3)); /* its label lines up with the rows */
 }
 
 /* Sleep debt plan: a mark per night. */

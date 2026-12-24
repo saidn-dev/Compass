@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert";
 import {
-  escapeHtml, renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding,
+  escapeHtml, factRows, compareBars, fold, renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding,
   renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
   gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
@@ -12,6 +12,7 @@ import {
   renderStartingPoint, renderProjection, renderFirstSession,
   durationText, focusBreakdown, renderSessionList, renderFocusPanel, renderTaskPopover, renderFocusSummary, timerLine,
 } from "../js/render.js";
+import { modulePanels } from "../js/panels.js";
 import { IDLE, startSession, pause, tick } from "../js/timer.js";
 
 const EVIL = "<script>alert(1)</script>";
@@ -37,6 +38,34 @@ test("escapeHtml removes every < from markup", () => {
 test("escapeHtml turns non-strings into text", () => {
   assert.strictEqual(escapeHtml(null), "");
   assert.strictEqual(escapeHtml(5), "5");
+});
+
+// --- shared parts: rows, comparison bars, folds ---
+
+test("fact rows: label, value and an optional note, escaped", () => {
+  const html = factRows([{ label: IMG, value: "33 min" }, { label: "Usual session", value: "25 min", note: "53% of study time" }]);
+  assert.ok(html.includes("<dl") && html.includes("33 min") && html.includes("53% of study time"));
+  assert.ok(!html.includes("<img"));
+  assert.strictEqual(factRows([]), "");
+});
+
+test("comparison bars: both values, both counts, sized against max", () => {
+  const html = compareBars([{ title: "Caffeine late", measure: "sleep rating", unit: "of 5", with: 2, without: 4.3,
+    n_with: 8, n_without: 10, count: "nights", max: 5 }]);
+  for (const s of ["Caffeine late", "sleep rating", "2 of 5", "4.3 of 5", "8 nights", "10 nights", "--share: 40%", "--share: 86%"])
+    assert.ok(html.includes(s), s);
+  assert.strictEqual(compareBars([]), "");
+});
+
+test("comparison bars: a zero side and a zero max never break the width", () => {
+  const bars = (over) => compareBars([{ title: IMG, measure: "study", unit: "h", with: 0, without: 2, n_with: 3, n_without: 3, count: "days", max: 2, ...over }]);
+  assert.ok(bars().includes("--share: 0%") && bars().includes("--share: 100%") && !bars().includes("<img"));
+  assert.ok(!bars({ without: 0, max: 0 }).includes("NaN"));
+});
+
+test("a fold is closed, named and has an escaped summary", () => {
+  const html = fold("year", IMG, "<p>x</p>");
+  assert.ok(html.includes('data-fold="year"') && html.includes("<p>x</p>") && !html.includes("<img") && !html.includes(" open"));
 });
 
 // --- no renderer lets user text through as markup ---
@@ -361,7 +390,7 @@ const SETTINGS = {
 const entry = (over = {}) => ({
   id: "sleep", label: "Sleep", unit: "h", value: 6.8, target: 7.5, mode: "up", reason: "Mostly logging: 4 of 7 days",
   period: "average a night", series: [7.5, 8, null, 6, 6.5, 0, null],
-  details: { title: "Your goal", lines: ["7.5 h a night"] },
+  details: { title: "Your goal", rows: [{ label: "Target", value: "7.5 h a night" }] },
   score: 91, score_label: "Optimal", headline: "Right on course", daily_target: 7.5,
   contributors: [
     { label: "Hours", text: "6.8 h average a night", score: 91, level: "Optimal" },
@@ -406,16 +435,19 @@ test("sleep log: the morning answers, with saved ones picked", () => {
   assert.ok(!work.includes("sleep_quality"));
 });
 
-test("sleep page: debt line, what moves your sleep, quality pill", () => {
-  const html = renderModulePage(entry({
-    debt: { minutes: 180, nights: 3, text: "3 h behind your target over 3 nights." },
+test("sleep page: the debt is said once, what moves your sleep as bars, quality pill", () => {
+  const area = entry({
+    tonight: { bedtime: "22:00", planned: "23:00", earlier: 60, last_coffee: "14:00" },
+    debt: { minutes: 180, nights: 3 }, energy: null, plan: null, plan_offer: null, year: null,
     contributors: [{ label: "Quality", text: "4 of 5 on average", score: 80, level: "Optimal" }],
-    sleep_patterns: [{ text: "After days tagged Caffeine late you slept 6.2 h, against 7.5 h after other days.",
-      detail: "3 nights against 3, from the last 4 weeks." }],
-  }), DATES, TODAY, DAY, SETTINGS);
-  assert.match(html, /Sleep debt: 3 h behind your target over 3 nights\./);
+    sleep_patterns: [{ title: "Caffeine late", measure: "sleep", unit: "h", with: 6.2, without: 7.5,
+      n_with: 3, n_without: 4, count: "nights", max: 7.5 }],
+  });
+  const html = renderModulePage(area, DATES, TODAY, DAY, SETTINGS, "", "none", modulePanels(area, {}, 0));
+  assert.strictEqual(html.match(/\b3 h\b/g).length, 1);
+  assert.strictEqual(html.match(/Sleep debt/g).length, 1);
   assert.match(html, /What moves your sleep/);
-  assert.match(html, /Caffeine late you slept 6\.2 h/);
+  assert.ok(html.includes("Caffeine late") && html.includes("6.2 h") && html.includes("4 nights"));
   assert.match(html, /<path d="M8 2\.5c/); // the Quality pill's sparkle
   const plain = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!plain.includes("What moves your sleep") && !plain.includes("Sleep debt"));
@@ -501,10 +533,11 @@ test("module page: a blank log field stays blank, never 0", () => {
   assert.match(html, /name="sleep_hours"[^>]*value=""/);
 });
 
-test("module page: details lines are escaped and the Edit button names the module", () => {
-  const html = renderModulePage(entry({ details: { title: "Your goals", lines: [IMG] } }), DATES, TODAY, DAY, SETTINGS);
-  assert.ok(!html.includes("<img"));
+test("module page: details rows are escaped and the Edit button names the module", () => {
+  const html = renderModulePage(entry({ details: { title: "Your goals", rows: [{ label: IMG, value: IMG }] } }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!html.includes("<img") && html.includes('class="fact-list"'));
   assert.ok(html.includes("Your goals"));
+  assert.ok(!renderModulePage(entry({ details: { title: "", rows: [{ label: "", value: IMG }] } }), DATES, TODAY, DAY, SETTINGS).includes("<img"));
   assert.match(html, /id="module-edit"[^>]*>Edit sleep</);
 });
 
@@ -670,11 +703,9 @@ test("carry-over: one button per unfinished task, escaped; nothing when there ar
   assert.strictEqual(renderCarryOver([]), "");
 });
 
-test("module page: tonight's bedtime, rest days and 12 weeks of history", () => {
+test("module page: rest days and 12 weeks of history", () => {
   const history = Array.from({ length: 12 }, (_, i) => ({ label: `${i + 1} Sep`, value: i === 0 ? null : i }));
-  const html = renderModulePage(entry({ guidance: "Tonight: aim to be in bed by 22:30.", rest_days: 2, history, weekly_target: 7.5 }),
-    DATES, TODAY, DAY, SETTINGS);
-  assert.ok(html.includes("Tonight: aim to be in bed by 22:30."));
+  const html = renderModulePage(entry({ rest_days: 2, history, weekly_target: 7.5 }), DATES, TODAY, DAY, SETTINGS);
   assert.ok(html.includes("2 rest days"));
   assert.ok(html.includes('role="tablist"') && html.includes("Last </span>12 weeks</button>"));
   assert.strictEqual(html.match(/class="week-bar history-bar"/g).length, 12);
@@ -687,7 +718,7 @@ test("module page without the extras shows none of them", () => {
   const html = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!html.includes("12 weeks"));
   assert.ok(!html.includes("rest day"));
-  assert.ok(!html.includes("hero-note"));
+  assert.ok(!html.includes('data-part="tonight"'));
   assert.ok(renderModulePage(entry({ rest_days: 1 }), DATES, TODAY, DAY, SETTINGS).includes("1 rest day in the last 7 days<"));
 });
 
@@ -1010,7 +1041,7 @@ test("renderModulePage uses the goal list when the details carry goals", () => {
   const area = {
     id: "study", label: "Study", unit: "h", value: null, score: null, target: 10, mode: "up", period: "this week",
     series: [], history: [], contributors: [],
-    details: { title: "Your goals", lines: ["Essay"], goals: [{
+    details: { title: "Your goals", rows: [{ label: "", value: "Essay" }], goals: [{
       index: 0, name: "Essay", when: null, sessions: "No sessions yet", pace: null, steps: [], steps_text: null }] },
   };
   const html = renderModulePage(area, [], "2026-11-20", { tasks: [], sessions: [] }, { study_goals: [] });
@@ -1022,7 +1053,7 @@ test("renderModulePage draws the work goal's steps right under the goal line", (
   const area = {
     id: "work", label: "Work", unit: "h", value: null, score: null, target: 40, mode: "up", period: "this week",
     series: [], history: [], contributors: [],
-    details: { title: "Your work", lines: ["Dev", "Goal: Ship v2", "This week's tip: …"], steps: {
+    details: { title: "Your work", rows: ["Dev", "Goal: Ship v2", "This week's tip: …"].map((value) => ({ label: "", value })), steps: {
       after: 1, text: "1 of 2 steps done", items: [{ text: "QA pass", done: true }, { text: EVIL, done: false }] } },
   };
   const html = renderModulePage(area, [], "2026-12-01", { tasks: [], sessions: [] }, { work: {} });

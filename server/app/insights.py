@@ -56,8 +56,7 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
 
     Compares days in a group (slept enough, or carrying a tag) with the other days of the
     last 4 weeks. Needs 3 days on each side and a difference of 15% or more. A tag is set
-    against the night after it, never the one before, so the sleep patterns come from
-    sleep_patterns and match the Sleep page.
+    against the night after it, never the one before: those are sleep_patterns, on the Sleep page.
     """
     window = set(last_n_dates(today, PATTERN_DAYS))
     recent = [d for d in days if d["date"] in window]
@@ -93,8 +92,6 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
             found.append((abs(a - b) / max(a, b), text, n_a, n_b))
 
     ranked = [(size, text, f"{n_a} days against {n_b}, from the last 4 weeks.") for size, text, n_a, n_b in found]
-    if "sleep" in modules:
-        ranked += _sleep_patterns(days, today)
     ranked.sort(key=lambda p: -p[0])
     return [{"text": text, "detail": detail} for _, text, detail in ranked[:MAX_PATTERNS]]
 
@@ -102,17 +99,21 @@ def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict
 MAX_SLEEP_PATTERNS = 3
 
 
+def _pattern(title: str, measure: str, unit: str, result: tuple[float, float, int, int], count: str,
+             top: float | None = None) -> dict:
+    """One comparison for the page's two bars. result: from _compare; count: "days" or "nights";
+    top: what a full bar stands for (the larger of the two when not given)."""
+    a, b, n_a, n_b = result
+    return {"title": title, "measure": measure, "unit": unit, "with": a, "without": b,
+            "n_with": n_a, "n_without": n_b, "count": count, "max": top or max(a, b)}
+
+
 def sleep_patterns(days: list[dict], today: str) -> list[dict]:
-    """The Sleep page's "What moves your sleep": at most 3, the biggest difference first."""
-    return [{"text": text, "detail": detail} for _, text, detail in _sleep_patterns(days, today)[:MAX_SLEEP_PATTERNS]]
-
-
-def _sleep_patterns(days: list[dict], today: str) -> list[tuple[float, str, str]]:
-    """"After days tagged Caffeine late you slept 6.2 h, against 7.4 h after other days."
+    """The Sleep page's "What moves your sleep": at most 3, the biggest difference first.
 
     Sleep is logged on the day you wake up, so a tag on one day is matched with the night
     that follows it (the next day's sleep). Compares hours and the 1-5 rating over the last
-    4 weeks, with the same gates as find_patterns: (size of the difference, text, detail).
+    4 weeks, with the same gates as find_patterns.
     """
     by_date = {d["date"]: d for d in days}
     pairs = []  # the day's tags with the next night's sleep
@@ -126,16 +127,14 @@ def _sleep_patterns(days: list[dict], today: str) -> list[tuple[float, str, str]
         def tagged(d, tag=tag):
             return tag in d["tags"]
 
-        for field, words in (("sleep_hours", "you slept {a} h, against {b} h"),
-                             ("sleep_quality", "you rated your sleep {a} of 5, against {b}")):
+        for field, measure, unit, top in (("sleep_hours", "sleep", "h", None),
+                                          ("sleep_quality", "sleep rating", "of 5", 5)):
             result = _compare(pairs, tagged, field)
             if result:
-                a, b, n_a, n_b = result
-                text = f"After days tagged {label} {words.format(a=_fmt(a), b=_fmt(b))} after other days."
-                found.append((abs(a - b) / max(a, b), text, n_a, n_b))
+                found.append(_pattern(label, measure, unit, result, "nights", top))
 
-    found.sort(key=lambda p: -p[0])
-    return [(size, text, f"{n_a} nights against {n_b}, from the last 4 weeks.") for size, text, n_a, n_b in found]
+    found.sort(key=lambda p: -abs(p["with"] - p["without"]) / max(p["with"], p["without"]))
+    return found[:MAX_SLEEP_PATTERNS]
 
 
 # --- streaks ---
