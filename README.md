@@ -87,4 +87,9 @@ While the server runs, `http://127.0.0.1:8765/docs` lists every API endpoint and
 
 ## License
 
-[MIT](LICENSE)
+[PolyForm Noncommercial 1.0.0](LICENSE). In short, and the license itself is what counts:
+
+- You can run Compass for yourself, change it to suit you, and share your version for free under the same terms.
+- You can't sell it, or anything built on it, or use it commercially in any other way.
+
+The fonts and icons keep their own licenses: [fonts](web/fonts/FONTS-LICENSE.txt), [DSEG7](web/fonts/DSEG-LICENSE.txt), [Tabler icons](web/icons/TABLER-LICENSE.txt), [AI company logos](web/icons/ai/README.md).

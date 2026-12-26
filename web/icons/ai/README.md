@@ -1,6 +1,6 @@
 # AI company logos
 
-They only name the choices in the setup and Settings. Each belongs to its company; Compass's MIT license doesn't cover them.
+They only name the choices in the setup and Settings. Each belongs to its company; Compass's license doesn't cover them.
 Keep them as they are: no new colours, no cropping (the space around OpenAI's is part of its file). Read 2026-12-26.
 
 | Company | File | Rule |
