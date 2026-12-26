@@ -6,7 +6,7 @@ import { goals } from "../js/onboarding/goals.js";
 import { lastNight } from "../js/onboarding/last-night.js";
 import { plan } from "../js/onboarding/plan.js";
 import { assistant } from "../js/onboarding/assistant.js";
-import { PROVIDERS } from "../js/ai-providers.js";
+import { BRANDS, PROVIDERS } from "../js/ai-providers.js";
 
 const AREAS = [
   { id: "sleep", label: "Sleep" },
@@ -408,12 +408,17 @@ test("the AI screen names no company before one is picked, and each one's terms 
     assert.ok(first.includes("Not now") && !first.includes("setup-key") && !first.includes("sent to Anthropic"));
     assert.strictEqual(assistant.next(ctx), null);
     ctx.getState().stop = "company";
-    for (const one of PROVIDERS) assert.ok(assistant.draw(ctx).includes(one.line));
+    for (const one of BRANDS) assert.ok(assistant.draw(ctx).includes(`value="${one.name}"`));
+    assert.ok(!assistant.draw(ctx).includes("setup-plan"));
+    ctx.getState().brand = "Gemini";
+    assert.ok(assistant.draw(ctx).includes('value="gemini_paid"') && !assistant.draw(ctx).includes('value="openrouter_free"'));
+    await assistant.within(ctx, 1);
+    assert.match(ctx.calls.errors.at(-1), /free or paid/);
     for (const one of PROVIDERS) {
       Object.assign(ctx.getState(), { company: one.id, stop: "terms", agreed: false });
       const terms = assistant.draw(ctx);
       assert.ok(terms.includes(one.agree) && one.agree.includes(`sent to ${one.company}`) && terms.includes(one.keeps) && terms.includes(one.cost));
-      assert.strictEqual(terms.includes("people there may read it"), one.id === "gemini");
+      assert.strictEqual(terms.includes("people there may read it"), one.brand === "Gemini");
       assert.ok((one.warning ?? []).every((line) => terms.includes(line)));
       assert.ok(terms.includes("data-other-ai"));
       // The yes comes before the key is asked for.
@@ -440,9 +445,9 @@ test("with an AI connected, another one can be picked, and Back returns to it", 
     const ctx = makeCtx(["sleep"]);
     await assistant.load();
     assert.ok(assistant.draw(ctx).includes("data-other-ai"));
-    Object.assign(ctx.getState(), { changing: true, stop: "company", company: "gemini" });
+    Object.assign(ctx.getState(), { changing: true, stop: "company", brand: "Gemini", company: "gemini" });
     const html = assistant.draw(ctx);
-    assert.ok(html.includes("Your current AI stays connected until the new key works.") && html.includes('value="openrouter"'));
+    assert.ok(html.includes("Your current AI stays connected until the new key works.") && html.includes('value="OpenRouter"'));
     assert.equal(assistant.next(ctx), "Next");
   } finally {
     globalThis.fetch = fetched;

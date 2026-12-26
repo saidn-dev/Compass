@@ -9,6 +9,5 @@ Keep them as they are: no new colours, no cropping (the space around OpenAI's is
 | OpenRouter | its light glyph, from openrouter.ai/brand | offered for download, no rules found |
 | Mistral | its one-colour icon, from mistral.ai/brand | free to use with care, no recolouring |
 | Google | Gemini's icon, from gemini.google.com, only made smaller | asks for plain text where it is enough, and icons "only when necessary". Never change its colours |
-
-No logo, only a first letter: **Anthropic** and **DeepSeek** want approval first, and **xAI**'s rules
-(x.ai/legal/brand-guidelines) couldn't be read.
+| Anthropic, DeepSeek | Claude's and DeepSeek's marks in white, from the Lobe Icons set | both companies ask for approval first, and Compass has none. Take them out if they ask |
+| xAI | Grok's mark in white, from the Lobe Icons set | its rules (x.ai/legal/brand-guidelines) couldn't be read. Take it out if xAI asks |

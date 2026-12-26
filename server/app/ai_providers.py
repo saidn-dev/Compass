@@ -279,6 +279,27 @@ class Gemini(ChatProvider):
         return super()._explain(status, said)
 
 
+class GeminiPaid(Gemini):
+    """The same address with billing on. A key doesn't say which plan it is on, so the page tells the person to check."""
+    id = "gemini_paid"
+    model = "gemini-3.5-flash-lite"
+    backups = ()
+    price = (0.3, 2.5)
+
+    def cost(self, usage: dict) -> float:
+        """Thinking is billed as output. Whatever isn't in completion_tokens is still in the total."""
+        out = max(usage["completion_tokens"], usage.get("total_tokens", 0) - usage["prompt_tokens"])
+        return dollars(usage["prompt_tokens"], out, self.price)
+
+    def limited(self) -> Failed:
+        return ChatProvider.limited(self)
+
+    def _explain(self, status: int, said: str) -> Failed:
+        if status == 400 and "user location is not supported" in said:
+            return Failed(400, "ai_region", "Google doesn't offer Gemini where you are. Pick another company.")
+        return super()._explain(status, said)
+
+
 class Grok(ChatProvider):
     id, name, company, console = "grok", "Grok", "xAI", "the xAI console"
     url = "https://api.grok.com/v1/"
@@ -375,7 +396,7 @@ class OpenRouterFree(OpenRouter):
 
 
 PROVIDERS: dict[str, Provider] = {p.id: p for p in (
-    Gemini(), OpenRouterFree(), OpenRouter(), OpenAI(), Claude(), Mistral(), DeepSeek(), Grok())}
+    Gemini(), GeminiPaid(), OpenRouterFree(), OpenRouter(), OpenAI(), Claude(), Mistral(), DeepSeek(), Grok())}
 
 
 def belongs_elsewhere(key: str, provider: Provider) -> Provider | None:

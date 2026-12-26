@@ -2,12 +2,12 @@
 // The key is sent once to Compass's own server and never kept on the page. What each company does with the text is in
 // ai-providers.js, the same words as in the setup.
 
-import { canAddKey, GETS, keyPlace, markOf, PROVIDERS, providerOf, spentText, stepsOf, termsOf, termsTitle } from "./ai-providers.js";
+import { BRANDS, canAddKey, fullName, GETS, hasPlans, keyPlace, markOf, PICK_PLAN, pickBrand, providerOf, spentText, stepsOf, termsOf, termsTitle } from "./ai-providers.js";
 import { deleteAiKey, getAi, putAiCap, putAiKey } from "./api.js";
 import { icon } from "./icons.js";
 import { escapeHtml } from "./render.js";
 
-export const closed = () => ({ choosing: false, company: null, agreed: false, busy: false, error: "", said: "" });
+export const closed = () => ({ choosing: false, brand: null, company: null, agreed: false, busy: false, error: "", said: "" });
 
 const gets = `${GETS[0].toLowerCase()}${GETS.slice(1)}`;
 const list = (rows) => `<ul class="ai-lines">${rows.map(([sign, words]) => `<li>${icon(sign)}<span>${words}</span></li>`).join("")}</ul>`;
@@ -16,7 +16,7 @@ const foot = ({ error, said }) => `<p class="form-error" role="alert"${error ? "
 
 function connectedHtml(ai, state) {
   const one = providerOf(ai.provider);
-  return `<p class="ai-now">${markOf(one)}<span>Connected: <b>${one.name}</b></span></p>
+  return `<p class="ai-now">${markOf(one)}<span>Connected: <b>${fullName(one)}</b></span></p>
     <p class="hint">Model: ${escapeHtml(ai.model)}</p>
     <p class="hint">What ${one.company} gets: ${gets} ${one.keeps}</p>
     ${one.reminder ? `<p class="hint">${one.reminder}</p>` : ""}
@@ -37,14 +37,20 @@ export function chosenHtml(state) {
     <p class="hint">What ${one.company} gets: ${gets}</p>
     <label class="check-option"><input type="checkbox" id="ai-agree"${state.agreed ? " checked" : ""}> ${one.agree}</label>
     <h3>Get your key</h3><ol class="ai-steps">${stepsOf(one).map((step) => `<li>${step}</li>`).join("")}</ol>
-    <div class="field"><label for="ai-key">${one.name} API key</label>
+    <div class="field"><label for="ai-key">${one.brand} API key</label>
       <input id="ai-key" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="${one.looksLike}">
       <p class="hint">Compass keeps it on ${keyPlace()} and sends it only to ${one.company}.</p></div>`;
 }
 
+const plansHtml = ({ plans, name }, state) => `<div class="ai-plans" role="radiogroup" aria-label="${name}: free or paid">
+    ${plans.map((one) => `<label class="check-option"><input type="radio" name="ai-plan" value="${one.id}"${state.company === one.id ? " checked" : ""}> <span>${one.plan}: ${one.line[0].toLowerCase()}${one.line.slice(1)}</span></label>`).join("")}</div>`;
+
+const brandsHtml = (state) => BRANDS.map((brand) => `<label class="check-option"><input type="radio" name="ai-company" value="${brand.name}"${state.brand === brand.name ? " checked" : ""}> ${markOf(brand)}<span>${brand.name}: ${brand.line[0].toLowerCase()}${brand.line.slice(1)}</span></label>
+      ${state.brand === brand.name && hasPlans(brand.name) ? plansHtml(brand, state) : ""}`).join("");
+
 const choosingHtml = (ai, state) => `<form class="stack-form" data-ai-form="key" novalidate>
     <fieldset class="tone-choice"><legend>Which AI do you want to use?</legend>
-      ${PROVIDERS.map((one) => `<label class="check-option"><input type="radio" name="ai-company" value="${one.id}"${state.company === one.id ? " checked" : ""}> ${markOf(one)}<span>${one.name}: ${one.line[0].toLowerCase()}${one.line.slice(1)}</span></label>`).join("")}
+      <div class="ai-brands">${brandsHtml(state)}</div>
     </fieldset>
     ${ai.connected ? `<p class="hint">Your current AI stays connected until the new key works.</p>` : ""}
     <div class="ai-chosen">${chosenHtml(state)}</div>
@@ -103,8 +109,8 @@ export function bindAiPanel(box) {
     if (!button || state.busy) return;
     const act = button.dataset.aiDo;
     if (act === "remove") {
-      const { name } = providerOf(ai.provider);
-      during(button, "Removing...", deleteAiKey, () => ({ said: `Removed the ${name} key from Compass.` }), "[data-ai-do]");
+      const { brand } = providerOf(ai.provider);
+      during(button, "Removing...", deleteAiKey, () => ({ said: `Removed the ${brand} key from Compass.` }), "[data-ai-do]");
       return;
     }
     state = { ...closed(), choosing: act === "choose" };
@@ -113,8 +119,12 @@ export function bindAiPanel(box) {
 
   box.addEventListener("change", ({ target }) => {
     if (target.id === "ai-agree") state.agreed = target.checked;
-    if (target.name !== "ai-company") return;
-    Object.assign(state, { company: target.value, agreed: false }); // another company, another yes
+    if (target.name === "ai-plan") Object.assign(state, { company: target.value, agreed: false }); // another plan, another yes
+    else if (target.name === "ai-company") {
+      Object.assign(state, pickBrand(target.value));
+      find(".ai-brands").innerHTML = brandsHtml(state);
+      find("[name='ai-company']:checked").focus();
+    } else return;
     fail("");
     find(".ai-chosen").innerHTML = chosenHtml(state);
   });
@@ -127,7 +137,7 @@ export function bindAiPanel(box) {
       if (!(cap > 0 && cap <= 100)) return fail("Enter an amount up to 100 dollars.");
       return during(button, "Saving...", () => putAiCap(cap), () => ({ said: `Saved. Compass stops at $${cap} a month.` }), "#ai-cap");
     }
-    if (!state.company) return fail("Pick an AI first.");
+    if (!state.company) return fail(state.brand ? PICK_PLAN : "Pick an AI first.");
     if (!state.agreed) return fail("Tick the box to agree first.");
     const key = find("#ai-key").value.trim();
     if (!key) return fail("Paste your key first.");
