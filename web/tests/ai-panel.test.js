@@ -41,10 +41,10 @@ test("a connected AI shows its model and spending, a free one no limit", () => {
   assert.deepEqual([0, 0.0004, 0.014, 1.5].map(spentText), ["$0.00", "under $0.01", "$0.01", "$1.50"]);
 });
 
-test("logos only where the company allows them, each from Compass's own files", () => {
-  assert.deepEqual(PROVIDERS.filter((one) => !one.logo).map((one) => one.name), ["Gemini", "Claude", "DeepSeek", "Grok"]);
+test("logos only where they are cleared, each from Compass's own files", () => {
+  assert.deepEqual(PROVIDERS.filter((one) => !one.logo).map((one) => one.name), ["Claude", "DeepSeek", "Grok"]);
   for (const one of PROVIDERS) {
-    if (one.logo) assert.ok(existsSync(new URL(`../icons/ai/${one.logo}.svg`, import.meta.url)));
+    if (one.logo) assert.ok(existsSync(new URL(`../icons/ai/${one.logo}`, import.meta.url)));
     else assert.ok(markOf(one).includes(`>${one.name[0]}<`));
   }
 });

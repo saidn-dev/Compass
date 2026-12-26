@@ -2,34 +2,42 @@
 // index.html sets html[data-duel="wait"] before the first paint: "wait" until there is something to show,
 // "play" while it runs, "reveal" while the cut marble parts, or "skip" while it fades; then the attribute goes.
 
-const DAY_KEY = "compass.opening.day"; // the last day the full version played
+import { getSettings } from "./api.js";
+
+const SEEN_KEY = "compass.opening"; // set once the full version has played here, or wasn't needed
 const ART = "img/duel/";
+// The short version has no stone: the same drawing, with black where the marble and its veins would be.
+const ON_BLACK = Object.fromEntries(["marble", "veins", "ignite"].map((name) => [name, `${ART}black.webp`]));
 const LOAD_LIMIT = 2000; // ms: any longer and the app matters more
 const STILL_STANDS = 600;
 const SKIP_FADE = 200; // the same as duel.css
 const SKIP_SHOWS = 600;
 
-// Which version plays. last: the day the full one last played, null for never, undefined when storage is blocked.
+// Which version plays, and whether on marble. first: Compass is being set up for the first time.
 // asked: ?opening= in the address, for development.
-export function whichOpening({ asked = null, reduced = false, today, last }) {
-  if (["full", "short", "still", "off"].includes(asked)) return asked;
-  if (reduced) return "still";
-  return last === undefined || last === today ? "short" : "full";
+export function whichOpening({ asked = null, reduced = false, first = false }) {
+  const known = ["full", "short", "still", "off"].includes(asked);
+  const version = known ? asked : reduced ? "still" : first ? "full" : "short";
+  return { version, marble: version === "full" || (version === "still" && first) };
 }
 
-function lastDay() {
+// Not played here yet, and nobody has been through the setup. When that can't be known, it isn't the first time.
+async function isFirst() {
   try {
-    return localStorage.getItem(DAY_KEY);
+    if (localStorage.getItem(SEEN_KEY)) return false;
+    const { onboarded } = await getSettings();
+    if (onboarded) keepSeen();
+    return !onboarded;
   } catch {
-    return undefined;
+    return false;
   }
 }
 
-function keepDay(day) {
+function keepSeen() {
   try {
-    localStorage.setItem(DAY_KEY, day);
+    localStorage.setItem(SEEN_KEY, "seen");
   } catch {
-    // Blocked: the short version plays every time.
+    // Blocked: isFirst() already answers no.
   }
 }
 
@@ -95,12 +103,13 @@ async function open() {
   if (document.hidden) await new Promise((go) => document.addEventListener("visibilitychange", go, { once: true }));
   if (over) return done;
 
-  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, by this device's clock
-  const version = whichOpening({
-    asked: new URLSearchParams(location.search).get("opening"),
-    reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, today, last: lastDay(),
-  });
   later(() => finish(false), LOAD_LIMIT);
+  const first = await isFirst();
+  if (over) return done;
+  const { version, marble } = whichOpening({
+    asked: new URLSearchParams(location.search).get("opening"),
+    reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, first,
+  });
   // The layer turns see-through here, so only once there is a picture on it.
   const show = () => {
     if (over || root.dataset.duel !== "wait") return;
@@ -113,23 +122,25 @@ async function open() {
     if (version === "still") {
       const still = new Image();
       still.alt = "";
-      still.src = `${ART}still.webp`;
+      still.src = `${ART}${marble ? "still" : "still-black"}.webp`;
       await still.decode();
       if (over) return done;
       layer.prepend(still);
+      if (first) keepSeen();
       show();
       later(() => finish(false), STILL_STANDS);
       return done;
     }
+    canvas.classList.toggle("on-black", !marble);
     const { createDuel } = await import("./duel.js");
-    const made = await createDuel(canvas, { assets: ART, onFrame: show });
+    const made = await createDuel(canvas, { assets: marble ? ART : ON_BLACK, onFrame: show });
     if (over) {
       made.destroy();
       return done;
     }
     duel = made;
     canvas.addEventListener("webglcontextlost", () => finish(false));
-    if (version === "full") keepDay(today);
+    if (first) keepSeen();
     // The halves are about to part: the page behind can be used from now on.
     const onReveal = () => {
       if (over) return;

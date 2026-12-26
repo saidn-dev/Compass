@@ -748,7 +748,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   object-fit: contain;
 }
 
-.ai-mark [data-logo="openai"] {
+.ai-mark [data-logo="openai.svg"] {
   width: 2.5rem;
   height: 2.5rem;
 }

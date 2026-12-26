@@ -7,7 +7,7 @@ const SENT = "I agree that what I type into an AI feature, with today's date, is
 
 export const PROVIDERS = [
   {
-    id: "gemini", name: "Gemini", company: "Google", line: "Free, up to a daily limit", free: true,
+    id: "gemini", logo: "gemini.png", name: "Gemini", company: "Google", line: "Free, up to a daily limit", free: true,
     keysPage: "https://aistudio.google.com/apikey", console: "Google AI Studio", looksLike: "AIza...",
     steps: ["with your Google account.", "Create an API key and copy it. Leave billing off."],
     cost: "Free, up to a daily limit Google sets. If you turn on billing for this key, Google charges you and Compass can't count or stop it.",
@@ -19,7 +19,7 @@ export const PROVIDERS = [
     reminder: "Google may use and read what you send. Keep it general: no names, places, health or anything private.",
   },
   {
-    id: "openrouter_free", logo: "openrouter", name: "OpenRouter (free)", company: "OpenRouter", line: "Free, up to a daily limit", free: true,
+    id: "openrouter_free", logo: "openrouter.svg", name: "OpenRouter (free)", company: "OpenRouter", line: "Free, up to a daily limit", free: true,
     keysPage: "https://openrouter.ai/settings/keys", console: "OpenRouter", looksLike: "sk-or-...",
     steps: ["and allow free models under Privacy in its settings.", "Create an API key and copy it."],
     cost: "Free, up to a daily limit OpenRouter sets. Compass asks only models that cost nothing.",
@@ -30,7 +30,7 @@ export const PROVIDERS = [
     reminder: "The company running the free model may keep what you send and train on it. Keep it general: no names, places, health or anything private.",
   },
   {
-    id: "openrouter", logo: "openrouter", name: "OpenRouter", company: "OpenRouter", line: "Many AIs, pay as you go",
+    id: "openrouter", logo: "openrouter.svg", name: "OpenRouter", company: "OpenRouter", line: "Many AIs, pay as you go",
     keysPage: "https://openrouter.ai/settings/keys", console: "OpenRouter", looksLike: "sk-or-...",
     steps: ["and add a little credit.", "Create an API key and copy it."],
     cost: PAID("OpenRouter"),
@@ -38,7 +38,7 @@ export const PROVIDERS = [
     agree: `${SENT} OpenRouter and passed to a company running the model. Compass allows only ones OpenRouter lists as not collecting it.`,
   },
   {
-    id: "openai", logo: "openai", name: "OpenAI", company: "OpenAI", line: "Pay as you go",
+    id: "openai", logo: "openai.svg", name: "OpenAI", company: "OpenAI", line: "Pay as you go",
     keysPage: "https://platform.openai.com/api-keys", console: "the OpenAI platform", looksLike: "sk-...",
     steps: ["and add a little credit. A ChatGPT plan doesn't include this.", "Create a secret key and copy it."],
     cost: PAID("OpenAI"),
@@ -54,7 +54,7 @@ export const PROVIDERS = [
     agree: `${SENT} Anthropic. Anthropic keeps requests for 30 days.`,
   },
   {
-    id: "mistral", logo: "mistral", name: "Mistral", company: "Mistral", line: "Pay as you go",
+    id: "mistral", logo: "mistral.svg", name: "Mistral", company: "Mistral", line: "Pay as you go",
     keysPage: "https://console.mistral.ai/api-keys", console: "the Mistral console", looksLike: "32 letters and digits",
     steps: ["and choose a plan.", "Create a key and copy it."],
     cost: PAID("Mistral"),
@@ -82,8 +82,8 @@ export const PROVIDERS = [
   },
 ];
 
-// The company's logo, or its first letter where its rules don't allow one (icons/ai/README.md). The name is always beside it.
-export const markOf = (one) => `<span class="ai-mark" aria-hidden="true">${one.logo ? `<img src="icons/ai/${one.logo}.svg" alt="" data-logo="${one.logo}">` : one.name[0]}</span>`;
+// The company's logo, or its first letter where that isn't cleared (icons/ai/README.md). The name is always beside it.
+export const markOf = (one) => `<span class="ai-mark" aria-hidden="true">${one.logo ? `<img src="icons/ai/${one.logo}" alt="" data-logo="${one.logo}">` : one.name[0]}</span>`;
 // A request can cost a small part of a cent, which $0.00 would hide.
 export const spentText = (spent) => (spent > 0 && spent < 0.01 ? "under $0.01" : `$${spent.toFixed(2)}`);
 export const providerOf = (id) => PROVIDERS.find((one) => one.id === id) ?? null;

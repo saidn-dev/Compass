@@ -3,25 +3,20 @@ import test from "node:test";
 import assert from "node:assert";
 import { whichOpening } from "../js/opening.js";
 
-const today = "2026-12-25";
-
-test("the first open of the day is the full version, later ones the short one", () => {
-  assert.strictEqual(whichOpening({ today, last: null }), "full");
-  assert.strictEqual(whichOpening({ today, last: "2026-12-24" }), "full");
-  assert.strictEqual(whichOpening({ today, last: today }), "short");
+test("the first setup gets the full version on marble, every later open the short one on black", () => {
+  assert.deepStrictEqual(whichOpening({ first: true }), { version: "full", marble: true });
+  assert.deepStrictEqual(whichOpening({ first: false }), { version: "short", marble: false });
 });
 
-test("blocked storage plays the short version", () => {
-  assert.strictEqual(whichOpening({ today, last: undefined }), "short");
-});
-
-test("reduced motion shows the still picture", () => {
-  assert.strictEqual(whichOpening({ today, last: null, reduced: true }), "still");
+test("reduced motion shows the still picture, on marble only the first time", () => {
+  assert.deepStrictEqual(whichOpening({ reduced: true, first: true }), { version: "still", marble: true });
+  assert.deepStrictEqual(whichOpening({ reduced: true }), { version: "still", marble: false });
 });
 
 test("the address can ask for a version, and nonsense is ignored", () => {
   for (const asked of ["full", "short", "still", "off"]) {
-    assert.strictEqual(whichOpening({ asked, today, last: today, reduced: true }), asked);
+    assert.strictEqual(whichOpening({ asked, reduced: true }).version, asked);
   }
-  assert.strictEqual(whichOpening({ asked: "loud", today, last: today }), "short");
+  assert.strictEqual(whichOpening({ asked: "short", first: true }).marble, false);
+  assert.strictEqual(whichOpening({ asked: "loud" }).version, "short");
 });
