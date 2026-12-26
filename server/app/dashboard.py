@@ -16,16 +16,16 @@ from app.areas import (
 from app.balance import work_balance
 from app.baseline import learning_day, learning_text, usual
 from app.brief import build_brief, round_value
-from app.clients import client_hours
+from app.clients import client_hours, project_weeks
 from app.energy import energy_forecast
-from app.exam_plan import study_plan
+from app.exam_plan import next_deadline, study_plan
 from app.focus import focus_summary, only_modules
 from app.grades import standing
 from app.insights import build_history, carry_over, open_tasks, sleep_patterns
 from app.lists import habit_completion, is_logged
 from app.models import TAGS, Settings, normalize_day
 from app.pages import PERIODS, module_contributors, module_details, top_reason
-from app.review import review_list
+from app.review import review_list, topic_map
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import USUAL_NIGHTS, usual_times
 from app.sleep_depth import bedtime_drift, sleep_debt, social_jetlag, year_of_nights
@@ -126,6 +126,7 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
         if area.id == "study":
             entry["goal"] = card_goal(settings.study_goals, today)
             entry["review"] = review
+            entry["topic_map"] = topic_map(settings.study_goals, today)
             entry["best_hours"] = best_hours(days, today)
             entry["courses"] = [standing(c) for c in settings.courses]
         if area.id == "work":
@@ -133,6 +134,8 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
             entry["week_plan"] = week_plan(by_date, today)
             entry["clients"] = client_hours(settings, days, today)
             entry["balance"] = work_balance(settings, by_date, today)
+            bedtime = settings.sleep_schedule.bedtime if "sleep" in settings.modules and settings.sleep_schedule else None
+            entry["project_weeks"] = project_weeks(settings, days, today, bedtime)
         areas.append(entry)
 
     scores = [a["score"] for a in areas if a["score"] is not None]
@@ -158,13 +161,14 @@ def build_dashboard(days: list[dict], settings: Settings, today: str) -> dict:
         "score": {"value": overall, "label": overall_label, "headline": overall_headline,
                   "reason": overall_reason},
         "learning": None if learning is None else {"day": learning, "text": learning_text(learning)},
-        "brief": build_brief(window, settings, today, plan),
+        "brief": build_brief(window, settings, today),
         "areas": areas,
         "carry_over": carry_over(by_date, today),
         "open_tasks": open_tasks(by_date, today),
         "focus": focus_summary(only_modules(window, settings.modules), today),
         # Today's share of each dated study goal, and how many topics are due.
         "study_plan": plan,
+        "next_deadline": next_deadline(settings, plan, today),
         "reviews_due": len(review["due"]) if review else 0,
         "tags": [{"id": tag, "label": label} for tag, label in TAGS.items()],
         "habits": {"grid": grid, "completion": _maybe_round(habit_completion(window, habits))},

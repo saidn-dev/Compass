@@ -21,7 +21,7 @@ Compass keeps the inputs small and makes the output a decision, not a report.
 
 ## Who it's for
 
-- A student or early-career person balancing classes, part-time or freelance work, and a personal budget.
+- Anyone: employed, self-employed, studying, looking for work, or none of these. You turn on only the areas you want.
 - Someone who wants a daily check-in, not a productivity system.
 - A person who would rather read one honest sentence about their week than scan five charts.
 
@@ -89,6 +89,7 @@ The brief always shows the numbers it used, so you can check it.
 ## Privacy
 
 - Data is stored in your browser (version 1). Nothing is sent to a server.
+- AI is off until you add your own Claude API key and agree to what is sent (`docs/specs/2026-12-25-ai-and-onboarding-design.md`). Setup and topics send only the text you type or paste.
 - If Mode B is enabled, only the summarised numbers for the last seven days are sent to the model provider. Quick capture notes are never sent unless you turn that on.
 - You can export everything as a single JSON file and delete it all from the settings screen.
 

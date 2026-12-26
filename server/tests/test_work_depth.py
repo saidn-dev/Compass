@@ -9,7 +9,7 @@ from app.clients import client_hours, timesheet, timesheet_name
 from app.focus import with_focus_hours
 from app.insights import build_review
 from app.models import Client, Settings, Shield, SleepSchedule, WorkProfile, WorkSchedule, normalize_day
-from app.week_plan import monday_of, outcomes_line, week_plan
+from app.week_plan import monday_of, outcomes_row, week_plan
 
 TODAY = "2026-12-23"  # a Wednesday
 
@@ -170,8 +170,8 @@ def test_a_week_holds_three_outcomes():
 def test_insights_says_how_many_outcomes_were_finished():
     days = [week("2026-12-21", ("A", True), ("B", False)), week("2026-12-14", ("C", True), ("D", True)),
             week("2026-12-07", ("E", False))]
-    line = "Weekly outcomes: 1 of 2 done this week, 2 of 3 over the 2 planned weeks before."
-    assert outcomes_line({d["date"]: d for d in days}, TODAY) == line
-    assert line in build_review(days, freelancer(), TODAY)["extras"]
-    assert line not in build_review(days, Settings(modules=["sleep"]), TODAY)["extras"]
-    assert outcomes_line({}, TODAY) is None
+    row = {"label": "Weekly outcomes", "value": "1 of 2 done this week", "note": "2 of 3 over the 2 planned weeks before"}
+    assert outcomes_row({d["date"]: d for d in days}, TODAY) == row
+    assert row in build_review(days, freelancer(), TODAY)["extras"]
+    assert row not in build_review(days, Settings(modules=["sleep"]), TODAY)["extras"]
+    assert outcomes_row({}, TODAY) is None

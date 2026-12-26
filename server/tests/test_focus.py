@@ -1,7 +1,7 @@
 import pytest
 
 from app.focus import (
-    LEVEL_HOURS, achievements, add_session, duration_text, edit_session, focus_page, focus_review_line,
+    LEVEL_HOURS, achievements, add_session, duration_text, edit_session, focus_page, focus_review_row,
     focus_summary, longest_run, minutes_by_hour, remove_session, with_focus_hours,
 )
 from app.models import FocusPrefs, Settings, StudyGoal, normalize_day
@@ -112,20 +112,20 @@ def test_focus_summary_with_nothing():
     }
 
 
-def test_review_line_compares_with_the_week_before():
+def test_review_row_compares_with_the_week_before():
     week = [day(sessions=[session(minutes=50), session(minutes=50, id="s2")])]
     before = [day("2026-11-10", sessions=[session(minutes=25)])]
-    assert focus_review_line(week, before) == "Focus sessions: 2 (1 h 40 min), up from 25 min."
+    assert focus_review_row(week, before) == {"label": "Focus sessions", "value": "2 · 1 h 40 min", "note": "up from 25 min"}
 
 
-def test_review_line_with_nothing_before_or_the_same():
+def test_review_row_with_nothing_before_or_the_same():
     week = [day(sessions=[session(minutes=25)])]
-    assert focus_review_line(week, []) == "Focus sessions: 1 (25 min)."
-    assert focus_review_line(week, week) == "Focus sessions: 1 (25 min), same as the week before."
+    assert focus_review_row(week, []) == {"label": "Focus sessions", "value": "1 · 25 min", "note": None}
+    assert focus_review_row(week, week) == {"label": "Focus sessions", "value": "1 · 25 min", "note": "same as the week before"}
 
 
-def test_no_review_line_without_sessions_this_week():
-    assert focus_review_line([day(), {"date": TODAY}], [day(sessions=[session()])]) is None
+def test_no_review_row_without_sessions_this_week():
+    assert focus_review_row([day(), {"date": TODAY}], [day(sessions=[session()])]) is None
 
 
 # --- the Focus page payload ---

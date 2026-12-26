@@ -1,5 +1,6 @@
-/* Waypoint's look (Antique Parian) for Home, Settings, Focus and Focus stats. The module pages and Insights keep
-   styles.css as it is, so every rule here sits under those four pages. Values come from Waypoint's tokens.css.
+/* Waypoint's look (Antique Parian). A page wears it when <body> has data-look="marble" (LOOK in js/motion.js); the
+   others keep styles.css as it is, so every rule here sits under that. Values come from Waypoint's tokens.css.
+   What only the module pages have is in modules.css; lists, calendars and time pickers are in controls.css.
    Home keeps its Rome photo; the others stand on Waypoint's marble. Gold only means "you are here" or "your next step". */
 
 @font-face {
@@ -47,7 +48,7 @@
   display: none;
 }
 
-body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
+body[data-look="marble"] {
   /* Waypoint's own names, for what styles.css has no token for. */
   --stone: #1b1917;
   --sheet: #262019;
@@ -55,6 +56,10 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   --bar-glass: rgb(24 21 18 / 0.9);
   --well: rgb(9 8 7 / 0.5);
   --panel: rgb(233 221 198 / 0.045);
+  --frost: linear-gradient(160deg, rgb(244 236 222 / 0.13), rgb(244 236 222 / 0.07) 60%);
+  --frost-edge: rgb(244 236 222 / 0.15);
+  --frost-light: inset 0 1px 0 rgb(255 248 234 / 0.1), 0 0.75rem 2rem rgb(0 0 0 / 0.18);
+  --frost-blur: blur(28px) saturate(1.3);
   --lift: rgb(233 221 198 / 0.1);
   --lift-hover: rgb(233 221 198 / 0.16);
   --marble-soft: #d6cab5;
@@ -107,8 +112,12 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   --level-fair: #d6cab5;
   --level-attention: #f3936b;
   --hue: var(--gold);
-  --focus-study: #a99bc9;
-  --focus-work: #d08a63;
+  /* The one place each module's colour is set. A colour always means its module. */
+  --sleep: #8fc9ae;
+  --study: #bda3fa;
+  --work: #74a5e8;
+  --focus-study: var(--study);
+  --focus-work: var(--work);
   --ring-from: var(--gold);
   --ring-to: var(--gold);
   --ring-track: rgb(233 221 198 / 0.22);
@@ -195,17 +204,8 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   }
 
   & .brand-mark {
-    width: 1.125rem;
-    height: 1.125rem;
-    border: 1px solid var(--gold);
-    box-shadow: 0 0 0.875rem var(--gold-glow);
-  }
-
-  & .brand-mark::after {
-    top: 3px;
-    margin-left: -3px;
-    border-width: 0 3px 7px;
-    border-bottom-color: var(--gold-hover);
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   & .site-header {
@@ -241,6 +241,21 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
     border: 1px solid var(--rule);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  /* Frosted glass: what lies behind a card shows through it only as soft light. */
+  & :is(.panel:not(.panel-brief, .stage > *, .focus-rail *), .score-chips, .figures, .focus-stat-grid, .stats-totals, .stats-period-tiles) {
+    border: 1px solid var(--frost-edge);
+    background: var(--frost);
+    box-shadow: var(--frost-light);
+    -webkit-backdrop-filter: var(--frost-blur);
+    backdrop-filter: var(--frost-blur);
+  }
+
+  /* A blurred card is a layer of its own, so the one with an open list has to stand over the next. */
+  & :is(.panel, .stage):has(.pop:not([hidden]), .focus-more-menu:not([hidden])) {
+    position: relative;
+    z-index: 3;
   }
 
   & .btn {
@@ -284,6 +299,13 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   & .btn-small {
     min-height: 2.25rem;
     padding-inline: 0.875rem;
+  }
+
+  /* Quieter than the choices it stands beside, and still a full tap. */
+  & :is([data-clear-choice], [data-clear-mood]) {
+    min-height: 2.75rem;
+    color: var(--text-muted);
+    font-weight: 400;
   }
 
   & .btn-danger {
@@ -508,21 +530,70 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
 
 body[data-page="home"] {
   --bg: #000;
-  --dim: rgb(14 11 8 / 0.8);
+  --dim: var(--sky-dim-phone, rgb(14 11 8 / 0.8));
+  --dim-next: var(--sky-dim-next-phone, transparent);
   --panel: rgb(233 221 198 / 0.07);
 
-  /* A soft blur of the same photo, held still behind the page. Rome itself melts into it instead of into black. */
+  /* A soft blur of the same sky, held still behind the page. Rome itself melts into it instead of into black. */
   &::before {
     content: "";
     position: fixed;
     z-index: -3;
     inset: 0 0 auto;
     height: 100lvh;
-    background: linear-gradient(var(--dim), var(--dim)), url("img/rome-blur.webp") 50% 60% / cover;
+    background: linear-gradient(var(--dim), var(--dim)), var(--sky-blur, url("img/rome-blur.webp")) 50% 60% / cover;
+  }
+
+  /* The next sky's blur and dim, crossfaded over the first through --sky-mix. */
+  &::after {
+    content: "";
+    position: fixed;
+    z-index: -3;
+    inset: 0 0 auto;
+    height: 100lvh;
+    opacity: var(--sky-mix, 0);
+    pointer-events: none;
+    background: linear-gradient(var(--dim-next), var(--dim-next)), var(--sky-blur-next, none) 50% 60% / cover;
+  }
+
+  /* A hidden/slept sky change fades this ground over the old one for a second. */
+  & > .sky-ground-fade {
+    position: fixed;
+    z-index: -2;
+    inset: 0 0 auto;
+    height: 100lvh;
+    pointer-events: none;
+
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(var(--sky-dim-phone), var(--sky-dim-phone)), var(--sky-blur) 50% 60% / cover;
+    }
+
+    &::after {
+      opacity: var(--sky-mix, 0);
+      background: linear-gradient(var(--sky-dim-next-phone), var(--sky-dim-next-phone)), var(--sky-blur-next) 50% 60% / cover;
+    }
   }
 
   & .home-backdrop {
     mask-image: linear-gradient(#000 46%, transparent 84%);
+
+    & > picture { position: absolute; inset: 0; z-index: 0; }
+    & > .sky-next { z-index: 1; }
+    & > .blur-step { z-index: 3; }
+    &::after { z-index: 4; }
+
+    & > .sky-fade { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    & > .sky-fade > picture { position: absolute; inset: 0; z-index: 0; }
+    & > .sky-fade > .sky-next { z-index: 1; }
+    & .sky-fade img { animation: none; }
+  }
+
+  /* Setup keeps its sunrise over the arriving Home, then fades it away. */
+  & .shell > .setup-rome.sky-setup {
+    display: block;
   }
 
   & :is(.page-layout .panel, .score-chips) {
@@ -662,21 +733,36 @@ body[data-page="home"] {
     margin-top: 0.75rem;
   }
 
-  & .brief-text {
+  & .brief-do {
+    max-width: 38rem;
+    margin: 0 0 0.75rem;
+    color: var(--text);
+    font-size: var(--text-lg);
+    font-weight: 500;
+  }
+
+  & .brief-limit {
     max-width: 38rem;
     margin: 0 0 0.375rem;
     color: var(--text-muted);
     font-size: var(--text-base);
   }
 
-  & .brief-text:first-child {
-    margin-bottom: 0.75rem;
+  & .brief-warning {
+    max-width: 38rem;
+    margin: 0.5rem 0 0;
+    padding-left: 0.625rem;
+    border-left: 2px solid var(--edge-gold);
     color: var(--text);
-    font-size: var(--text-lg);
+    font-size: var(--text-base);
     font-weight: 500;
   }
 
-  & .brief-facts summary {
+  & .fold {
+    margin-top: 0.25rem;
+  }
+
+  & .fold summary {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
@@ -689,12 +775,21 @@ body[data-page="home"] {
     text-underline-offset: 4px;
   }
 
-  & .brief-facts {
-    margin-top: 0.25rem;
+  & .fold-body {
+    padding-top: 0.25rem;
   }
 
-  & .brief-facts ul {
-    margin: 0;
+  & .fact + .fact {
+    border-top-color: var(--edge-gold);
+  }
+
+  & .fact dt,
+  & .fact-note {
+    color: var(--text-muted);
+  }
+
+  & .fact dd {
+    color: var(--text);
   }
 
   & .brief-action {
@@ -813,8 +908,16 @@ body[data-page="home"] {
 
 /* --- the marble room, for every page but Home --- */
 
-body:is([data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
-  --dim: rgb(24 21 18 / 0.72);
+body[data-look="marble"]:where(:not([data-page="home"])) {
+  --stone: #181716;
+  --sheet-glass: rgb(16 15 14 / 0.3);
+  --room-hue: #96702f;
+  --room-vein: rgb(201 168 108 / 0.36);
+  --slab: 50%;
+  /* Clearer glass than Home's: the veins behind a card go soft but can still be followed. */
+  --frost: linear-gradient(160deg, rgb(244 236 222 / 0.085), rgb(244 236 222 / 0.04) 60%);
+  --frost-edge: rgb(244 236 222 / 0.12);
+  --frost-blur: blur(5px) saturate(1.2);
 
   &::before {
     content: "";
@@ -823,10 +926,27 @@ body:is([data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) 
     inset: 0 0 auto;
     height: 100lvh;
     background:
-      linear-gradient(var(--dim), var(--dim)),
-      radial-gradient(90% 80% at 0 0, rgb(150 106 48 / 0.55), rgb(74 55 32 / 0.3) 42%, transparent 74%),
-      radial-gradient(60% 50% at 100% 100%, rgb(120 82 36 / 0.3), transparent 70%),
-      url("img/marble/ground.webp") 50% 0 / cover var(--stone);
+      radial-gradient(90% 80% at 0 0, color-mix(in oklab, var(--room-hue) 20%, transparent), transparent 70%),
+      url("img/marble/ground.webp") var(--slab) 0 / cover var(--stone);
+  }
+
+  /* The veins are a layer of their own, cut from the same picture, so a page can colour them and leave the stone dark. */
+  &::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 100lvh;
+    background: var(--room-vein);
+    mask: url("img/marble/veins.webp") var(--slab) 0 / cover;
+    pointer-events: none;
+  }
+}
+
+/* On a tall window, the slice of the slab whose veins pass above and below the clock. */
+@media (max-aspect-ratio: 1/1) {
+  body[data-look="marble"]:where(:not([data-page="home"])) {
+    --slab: 20%;
   }
 }
 
@@ -958,6 +1078,52 @@ body:is([data-page="focus"], [data-page="focus-stats"]) {
     font-size: var(--text-base);
   }
 
+  & .focus-energy {
+    color: var(--text-muted);
+  }
+
+  & .record-pop input:is([type="text"], [type="date"]) {
+    border: 1px solid var(--field-edge);
+    border-radius: var(--radius-small);
+  }
+
+  & .record-pop input:is([type="text"], [type="date"]):focus-visible {
+    border-color: var(--gold);
+  }
+
+  & .pop input[type="search"] {
+    font-family: var(--font);
+  }
+
+  & .record-pop-title {
+    font: 400 var(--text-xl) / 1.3 var(--serif);
+    letter-spacing: var(--apart-title);
+  }
+
+  & .hour-bar {
+    background: rgb(233 221 198 / 0.3);
+  }
+
+  & .hour-bar:hover {
+    background: rgb(233 221 198 / 0.45);
+  }
+
+  & .hour-bar.is-peak {
+    background: var(--gold);
+  }
+
+  & .task-rank-bar span {
+    background: var(--marble-soft);
+  }
+
+  & .year-cell[data-level="1"] { background: rgb(233 221 198 / 0.24); }
+  & .year-cell[data-level="2"] { background: rgb(233 221 198 / 0.42); }
+  & .year-cell[data-level="3"] { background: rgb(233 221 198 / 0.66); }
+  & .year-cell[data-level="4"] { background: rgb(233 221 198 / 0.94); }
+}
+
+/* The timer's card: on Focus, and on the module pages that have it on their stage. */
+body:is([data-page="focus"], [data-page="focus-stats"], [data-page="study"], [data-page="work"]) {
   & .focus-card-time {
     font-family: var(--serif);
     letter-spacing: 0.01em;
@@ -1013,10 +1179,6 @@ body:is([data-page="focus"], [data-page="focus-stats"]) {
     pointer-events: none;
   }
 
-  & .focus-energy {
-    color: var(--text-muted);
-  }
-
   & .focus-wheel .wheel-option > span {
     font-family: var(--serif);
   }
@@ -1024,89 +1186,16 @@ body:is([data-page="focus"], [data-page="focus-stats"]) {
   & .focus-wheel .wheel-option:has(input:checked) > span {
     font-weight: 300;
   }
-
-  & .record-pop input:is([type="text"], [type="date"]) {
-    border: 1px solid var(--field-edge);
-    border-radius: var(--radius-small);
-  }
-
-  & .record-pop input:is([type="text"], [type="date"]):focus-visible {
-    border-color: var(--gold);
-  }
-
-  & .pop input[type="search"] {
-    font-family: var(--font);
-  }
-
-  & .record-pop-title {
-    font: 400 var(--text-xl) / 1.3 var(--serif);
-    letter-spacing: var(--apart-title);
-  }
-
-  & .hour-bar {
-    background: rgb(233 221 198 / 0.3);
-  }
-
-  & .hour-bar:hover {
-    background: rgb(233 221 198 / 0.45);
-  }
-
-  & .hour-bar.is-peak {
-    background: var(--gold);
-  }
-
-  & .task-rank-bar span {
-    background: var(--marble-soft);
-  }
-
-  & .year-cell[data-level="1"] { background: rgb(233 221 198 / 0.24); }
-  & .year-cell[data-level="2"] { background: rgb(233 221 198 / 0.42); }
-  & .year-cell[data-level="3"] { background: rgb(233 221 198 / 0.66); }
-  & .year-cell[data-level="4"] { background: rgb(233 221 198 / 0.94); }
 }
 
 body[data-page="focus"] .focus-message {
   margin-top: 1rem;
 }
 
-/* --- phones: one bar along the bottom edge, with a gold line over the page you are on --- */
+/* --- phones --- */
 
 @media (max-width: 799px) {
-  body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
-    & .side-nav {
-      right: 0;
-      bottom: 0;
-      left: 0;
-      padding: 0 0.25rem env(safe-area-inset-bottom);
-      border-top: 1px solid var(--rule);
-      border-radius: 0;
-      background: var(--bar-glass);
-      -webkit-backdrop-filter: blur(18px);
-      backdrop-filter: blur(18px);
-    }
-
-    & .nav-link {
-      min-height: 3.75rem;
-      padding-inline: 0;
-      border-radius: 0;
-      font-size: clamp(0.6875rem, 2.9vw, 0.75rem);
-      letter-spacing: 0;
-    }
-
-    & .nav-link[aria-current="page"]::before {
-      content: "";
-      position: absolute;
-      inset: -1px 0.625rem auto;
-      height: 2px;
-      border-radius: 2px;
-      background: var(--gold);
-      box-shadow: 0 0 0.75rem 1px var(--gold-glow);
-    }
-
-    & .site-header .brand {
-      display: none;
-    }
-
+  body[data-look="marble"] {
     & .site-header-inner {
       padding: calc(1.25rem + env(safe-area-inset-top)) 1.25rem 0.5rem;
     }
@@ -1124,7 +1213,7 @@ body[data-page="focus"] .focus-message {
     }
 
     & main {
-      padding: 0.75rem 0.75rem 6rem;
+      padding: 0.75rem;
     }
   }
 
@@ -1149,10 +1238,22 @@ body[data-page="focus"] .focus-message {
   }
 }
 
+@media (min-width: 800px) {
+  body[data-page="home"] > .sky-ground-fade {
+    &::before {
+      background: linear-gradient(var(--sky-dim-wide), var(--sky-dim-wide)), var(--sky-blur) 50% 60% / cover;
+    }
+
+    &::after {
+      background: linear-gradient(var(--sky-dim-next-wide), var(--sky-dim-next-wide)), var(--sky-blur-next) 50% 60% / cover;
+    }
+  }
+}
+
 /* --- with room: the whole app is one sheet of dark glass --- */
 
 @media (min-width: 800px) {
-  body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
+  body[data-look="marble"] {
     --dim: transparent;
     --pad: clamp(1.25rem, 2.8vw, 2.5rem);
 
@@ -1176,75 +1277,13 @@ body[data-page="focus"] .focus-message {
       pointer-events: none;
     }
 
-    & .side-nav {
-      top: 0;
-      width: 13rem;
-      height: calc(100dvh - 2rem);
-      margin: 0;
-      padding: 2rem 1rem;
-      border-right: 1px solid var(--rule);
-      border-radius: 1.75rem 0 0 1.75rem;
-      background: url("img/marble/orbits.svg") 0 100% / 100% no-repeat;
-    }
-
-    & .side-nav .brand {
-      padding: 0 0.75rem 2rem;
-    }
-
-    & .nav-links {
-      gap: 0.25rem;
-    }
-
-    & .nav-icon {
-      display: none;
-    }
-
-    & .nav-link {
-      min-height: 2.75rem;
-      padding: 0 0.75rem 0 2.125rem;
-      border-radius: 0.75rem;
-    }
-
-    & .nav-link::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 1.125rem;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--ahead);
-      transform: translateY(-50%);
-      transition: background-color 140ms, box-shadow 140ms;
-    }
-
-    & .nav-link[aria-current="page"] {
-      background: var(--lift);
-      box-shadow: inset 0 0 0 1px var(--edge-gold);
-    }
-
-    & .nav-link[aria-current="page"]::before {
-      background: var(--gold-hover);
-      box-shadow: 0 0 0 4px rgb(201 168 108 / 0.16), 0 0 0.75rem 2px var(--gold-glow);
-    }
-
-    & .nav-settings {
-      margin-top: 0;
-    }
-
-    & .nav-label {
-      margin: 0.75rem 0.75rem 0.25rem 1.125rem;
-      font: 400 0.75rem / 1.4 var(--mono);
-      letter-spacing: 0.06em;
-    }
-
     & .shell-main {
       min-height: 0;
     }
 
     & :is(main, .site-header-inner) {
       max-width: 80rem;
-      margin: 0;
+      margin: 0 auto;
       padding-inline: var(--pad);
     }
 
@@ -1259,12 +1298,13 @@ body[data-page="focus"] .focus-message {
 
     & .banner {
       width: auto;
-      margin-inline: var(--pad);
+      max-width: none;
+      margin-inline: max(var(--pad), (100% - 80rem) / 2 + var(--pad));
     }
   }
 
   /* The date sits at the far end of the title's own row. */
-  body:is([data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
+  body[data-look="marble"]:where(:not([data-page="home"])) {
     & .site-header {
       position: relative;
       z-index: 1;
@@ -1295,7 +1335,18 @@ body[data-page="focus"] .focus-message {
   }
 
   body[data-page="home"] {
-    --dim: rgb(10 8 6 / 0.44);
+    --dim: var(--sky-dim-wide, rgb(10 8 6 / 0.44));
+    --dim-next: var(--sky-dim-next-wide, transparent);
+
+    /* Bright skies: the menu carries its own shade, so its words stay readable at noon. */
+    & .side-nav {
+      background: linear-gradient(rgb(10 8 6 / 0.56) 45%, rgb(10 8 6 / 0) 75%);
+      border-radius: 1.5rem 0 0 0;
+    }
+
+    & :is(.nav-link:not([aria-current="page"], :hover), .nav-label) {
+      color: #d9cfbd;
+    }
 
     & .today {
       font-size: 1.625rem;
@@ -1321,12 +1372,6 @@ body[data-page="focus"] .focus-message {
     & .home-backdrop {
       z-index: -2;
       inset: -1rem -1rem auto;
-    }
-
-    & .side-nav {
-      background: url("img/marble/orbits.svg") 0 100% / 100% no-repeat, rgb(24 21 18 / 0.6);
-      -webkit-backdrop-filter: blur(18px);
-      backdrop-filter: blur(18px);
     }
 
     & .view-dashboard {
@@ -1379,8 +1424,6 @@ body[data-page="focus"] .focus-message {
       column-gap: 2.5rem;
       padding: 1.25rem 2rem;
       border-radius: 1.75rem;
-      -webkit-backdrop-filter: blur(18px);
-      backdrop-filter: blur(18px);
     }
 
     & .score-chip-number {
@@ -1437,13 +1480,13 @@ body[data-page="focus"] .focus-message {
 @property --room-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --room-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
 
-body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
+body[data-look="marble"] {
   --glide: cubic-bezier(0.5, 0, 0.2, 1);
 
   -webkit-tap-highlight-color: transparent; /* the phone's own blue square; every control shows its press itself */
 
   /* Every tap shows. Hover is one step brighter, a press one step past that. */
-  & :is(.focus-icon-btn, .task-pop-trigger, .focus-own-open, .focus-record-add, .task-pop-row, .focus-more-menu button, .task-area, .plan-link, .habit-cell, .brief-facts summary) {
+  & :is(.focus-icon-btn, .task-pop-trigger, .focus-own-open, .focus-record-add, .task-pop-row, .focus-more-menu button, .task-area, .plan-link, .habit-cell, .panel-brief .fold summary) {
     transition: background-color 140ms, border-color 140ms, color 140ms, text-decoration-color 140ms, transform 140ms var(--ease-out);
   }
 
@@ -1497,7 +1540,7 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
     background: var(--marble-soft);
   }
 
-  & .brief-facts summary:active {
+  & .panel-brief .fold summary:active {
     text-decoration-color: currentColor;
     color: var(--text);
   }
@@ -1527,7 +1570,7 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
       border-color: var(--text-muted);
     }
 
-    & .brief-facts summary:hover {
+    & .panel-brief .fold summary:hover {
       text-decoration-color: currentColor;
     }
 
@@ -1721,17 +1764,17 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
       transition: stroke-dashoffset 220ms var(--ease-out) 80ms;
     }
 
-    & .brief-facts {
+    & .panel-brief .fold {
       interpolate-size: allow-keywords;
     }
 
-    & .brief-facts::details-content {
+    & .panel-brief .fold::details-content {
       height: 0;
       overflow: clip;
       transition: height 220ms var(--ease-out), content-visibility 220ms allow-discrete;
     }
 
-    & .brief-facts[open]::details-content {
+    & .panel-brief .fold[open]::details-content {
       height: auto;
     }
   }
@@ -1748,39 +1791,9 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   }
 }
 
-@media (min-width: 800px) {
-  body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
-    & .nav-links > .mark {
-      border-radius: 0.75rem;
-      background: var(--lift);
-    }
-
-    & .nav-links[data-marked] .nav-link[aria-current="page"] {
-      background: none;
-      box-shadow: none;
-    }
-  }
-}
-
-@media (max-width: 799px) {
-  body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-page="focus-stats"]) {
-    & .nav-links > .mark {
-      height: 2px;
-      margin: -1px 0.625rem 0;
-      border-radius: 2px;
-      background: var(--gold);
-      box-shadow: 0 0 0.75rem 1px var(--gold-glow);
-    }
-
-    & .nav-links[data-marked] .nav-link[aria-current="page"]::before {
-      content: none;
-    }
-  }
-}
-
 /* The dial's gold point rides the end of the arc and is back at the top when the session is done. */
 @supports (offset-path: circle(47% at 50% 50%)) {
-  body[data-page="focus"] .focus-card-dial::before {
+  body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card-dial::before {
     top: 0;
     left: 0;
     offset-path: circle(47% at 50% 50%);
@@ -1790,11 +1803,11 @@ body:is([data-page="home"], [data-page="settings"], [data-page="focus"], [data-p
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    body[data-page="focus"] .focus-card:is([data-phase="focus"], [data-phase="break"]) .focus-card-dial::before {
+    body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card:is([data-phase="focus"], [data-phase="break"]) .focus-card-dial::before {
       transition: offset-distance 1s linear;
     }
 
-    body[data-page="focus"] .focus-card[data-enter="start"][data-phase="focus"] .focus-card-dial::before {
+    body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card[data-enter="start"][data-phase="focus"] .focus-card-dial::before {
       animation: point-lap 900ms cubic-bezier(0.65, 0, 0.25, 1) backwards;
     }
   }
@@ -1840,8 +1853,9 @@ body[data-page="focus"] {
     position: fixed;
     inset: 0 0 auto;
     height: 100lvh;
-    background: linear-gradient(rgb(224 184 116 / 0.07) 0 0), url("img/marble/veins.webp") 50% 0 / cover;
+    background: color-mix(in oklab, var(--room-vein), #fff1d2 60%);
     mask:
+      url("img/marble/veins.webp") var(--slab) 0 / cover,
       radial-gradient(circle farthest-corner at var(--room-x) var(--room-y), transparent calc(var(--reach) - 62%), #000 calc(var(--reach) - 12%), transparent var(--reach)),
       var(--words),
       radial-gradient(circle at var(--room-x) var(--room-y), var(--faint) calc(var(--dial) * 0.72), #000 var(--dial)),
@@ -1885,49 +1899,6 @@ body[data-page="focus"] {
   }
 }
 
-/* Full screen: the record steps aside and the dial, with the words and buttons around it, grows into the room it leaves. */
-html[data-morph="full"] {
-  & .focus-card-head { view-transition-name: focus-head; }
-  & .focus-page-tools { view-transition-name: focus-tools; }
-  & .focus-energy { view-transition-name: focus-energy; }
-}
-
-@media (min-width: 1100px) {
-  html[data-morph="full"] .focus-rail {
-    view-transition-name: focus-rail;
-  }
-}
-
-html[data-morph="full"]::view-transition-group(*) {
-  animation-duration: 420ms;
-  animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
-}
-
-/* What both sizes share only glides: nothing blurs or dims on the way. */
-html[data-morph="full"]::view-transition-old(*) {
-  animation: none;
-  opacity: 0;
-}
-
-html[data-morph="full"]::view-transition-new(*) {
-  animation: none;
-}
-
-html[data-morph="full"]::view-transition-old(focus-rail) {
-  animation: tab-fade-out 140ms ease-out both;
-  opacity: 1;
-}
-
-html[data-morph="full"]::view-transition-new(focus-rail) {
-  animation: tab-fade-in 220ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
-}
-
-/* On a phone the menu stays on top while the parts of Focus and Focus stats change shape. */
-@media (max-width: 799px) {
-  body:is([data-page="focus"], [data-page="focus-stats"]) .side-nav {
-    view-transition-name: menu;
-  }
-}
 
 html:root::view-transition-group(menu),
 html:root::view-transition-new(menu) {
@@ -2013,6 +1984,10 @@ body[data-page="focus-stats"] {
 
 /* --- the opening: all of Rome and its line, then Home --- */
 
+.sky-next {
+  opacity: var(--sky-mix, 0);
+}
+
 .opening {
   display: none;
 }
@@ -2026,6 +2001,16 @@ html:is([data-opening], [data-skipped]) .opening {
   overflow: hidden;
   background: #0b0907;
   pointer-events: none;
+
+  & > picture {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  & > .sky-next {
+    z-index: 1;
+  }
 
   & img {
     position: absolute;
@@ -2041,6 +2026,7 @@ html:is([data-opening], [data-skipped]) .opening {
   &::after {
     content: "";
     position: absolute;
+    z-index: 2;
     inset: 0;
     background: linear-gradient(rgb(10 8 6 / 0.68), rgb(10 8 6 / 0.58) 24%, rgb(10 8 6 / 0.14) 48%, rgb(10 8 6 / 0.08) 72%, rgb(10 8 6 / 0.4));
   }
@@ -2048,7 +2034,7 @@ html:is([data-opening], [data-skipped]) .opening {
 
 .tagline {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   inset: 12.5vh 1rem auto;
   margin: 0;
   color: #f4ead6;
@@ -2102,6 +2088,11 @@ html:is([data-opening="rome"], [data-opening="home"], [data-skipped="rome"], [da
   }
 }
 
+/* Behind the cut marble Rome is already standing. */
+html[data-rome-cut] .opening img {
+  animation-name: none, rome-nears !important;
+}
+
 @keyframes rome-appears {
   from { opacity: 0; }
 }
@@ -2134,7 +2125,7 @@ html:is([data-opening="home"], [data-skipped="home"]) .opening {
 
 /* Home is there from the start for keyboards and screen readers; only the eye waits. Errors never do. */
 html:is([data-opening="wait"], [data-opening="rome"]) body {
-  & :is(.side-nav, .site-header, main) {
+  & :is(.site-header, main) {
     opacity: 0;
     pointer-events: none;
   }
@@ -2153,9 +2144,22 @@ html:is([data-opening="wait"], [data-opening="rome"]) body {
 /* Home's eight live blurs are too heavy to draw while things move: a still of them stands in
    and hands over to them once everything is at rest. */
 .rome-soft {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
   opacity: 0;
   visibility: hidden;
   transition: opacity 600ms, visibility 600ms;
+
+  & > picture {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+  }
+
+  & > .sky-next {
+    z-index: 1;
+  }
 
   & img {
     position: absolute;

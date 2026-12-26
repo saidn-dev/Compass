@@ -25,8 +25,8 @@ def week_plan(by_date: dict[str, dict], today: str) -> dict:
             "carry": [o["text"] for o in before if not o["done"] and o["text"].lower() not in planned]}
 
 
-def outcomes_line(by_date: dict[str, dict], today: str) -> str | None:
-    """"Weekly outcomes: 1 of 3 done this week, 7 of 9 over the 3 weeks before." or None."""
+def outcomes_row(by_date: dict[str, dict], today: str) -> dict | None:
+    """"1 of 3 done this week", with "7 of 9 over the 3 weeks before" as the note; or None."""
     first = date.fromisoformat(monday_of(today))
     now = by_date.get(first.isoformat(), {}).get("outcomes", [])
     earlier = [o for i in range(1, HISTORY_WEEKS)
@@ -38,4 +38,6 @@ def outcomes_line(by_date: dict[str, dict], today: str) -> str | None:
         done = sum(o["done"] for week in earlier for o in week)
         weeks = "the week before" if len(earlier) == 1 else f"the {len(earlier)} planned weeks before"
         parts.append(f"{done} of {sum(map(len, earlier))} over {weeks}")
-    return f"Weekly outcomes: {', '.join(parts)}." if parts else None
+    if not parts:
+        return None
+    return {"label": "Weekly outcomes", "value": parts[0], "note": parts[1] if len(parts) > 1 else None}

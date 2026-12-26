@@ -42,6 +42,7 @@ MAX_COURSES = 8
 MAX_PARTS = 12
 MAX_CLIENTS = 20
 MAX_OUTCOMES = 3
+MAX_COMMITMENTS = 12
 
 # Focus sessions: time spent with the timer on the Study and Work pages.
 SESSION_AREAS = ("study", "work")
@@ -83,6 +84,9 @@ def _tasks(raw: object) -> list[dict]:
             # Which focus module the task belongs to; older tasks have none.
             if item.get("area") in TASK_AREAS:
                 task["area"] = item["area"]
+            # When to do it, "HH:MM", if it was given a time.
+            if at := parse_time(item.get("at")):
+                task["at"] = at
             tasks.append(task)
     return tasks
 
@@ -412,6 +416,12 @@ class WorkSchedule(BaseModel):
         return self
 
 
+class Commitment(WorkSchedule):
+    """A fixed time in the week, e.g. "Choir", Wednesdays 19:00 to 21:00. An end before the start
+    runs past midnight."""
+    name: Name
+
+
 class WorkProfile(BaseModel):
     """What the user told us about their work."""
     kind: Literal[*WORK_KINDS] | None = None
@@ -454,6 +464,9 @@ class WorkProfile(BaseModel):
 
 
 MAX_SHIELDS = 20
+
+# The onboarding screens, in order (docs/specs/2026-12-25-onboarding-flow.md).
+ONBOARDING_STEPS = ("focus", "assistant", "day", "goals", "last_night", "plan")
 
 
 class Shield(BaseModel):
@@ -535,7 +548,10 @@ class FocusPrefs(BaseModel):
 
 class Settings(BaseModel):
     onboarded: bool = False
+    onboarding_step: Literal[*ONBOARDING_STEPS] | None = None  # the screen to come back to
     modules: Annotated[list[str], Field(max_length=3)] = []
+    # The area the brief leads with while it is behind. Ignored while that module is off.
+    improve_first: Literal["sleep", "study", "work"] | None = None
     targets: list[Target] = []
     habits: list[Habit] = []
     goals: Annotated[list[Goal], Field(max_length=3)] = []
@@ -551,6 +567,8 @@ class Settings(BaseModel):
     sleep_plan: SleepPlan | None = None
     courses: Annotated[list[Course], Field(max_length=MAX_COURSES)] = []
     clients: Annotated[list[Client], Field(max_length=MAX_CLIENTS)] = []
+    commitments: Annotated[list[Commitment], Field(max_length=MAX_COMMITMENTS)] = []
+    nav_bar: Annotated[list[str], Field(max_length=3)] = []  # the modules picked for the phone's bar
 
     @field_validator("clients")
     @classmethod

@@ -6,12 +6,13 @@ import {
   renderHabitGrid, renderGoals, renderTasks,
   renderHabitList, renderGoalList,
   gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
-  renderStudyGoals, studyDateHint, renderStudyGoalList, WORK_QUESTIONS, renderWorkQuestion, weekHoursText,
+  renderStudyGoals, studyDateHint, renderStudyGoalList, planHead, WORK_QUESTIONS, renderWorkQuestion, weekHoursText,
   renderNav, dayLabel, renderModulePage, renderModuleEdit,
   renderCheckIn, renderCarryOver, renderInsights, renderFocusReport, renderShield,
   renderStartingPoint, renderProjection, renderFirstSession,
-  durationText, focusBreakdown, renderSessionList, renderFocusPanel, renderTaskPopover, renderFocusSummary, timerLine,
+  durationText, focusBreakdown, renderSessionList, renderFocusCard, renderTaskPopover, renderFocusSummary, timerLine,
 } from "../js/render.js";
+import { nightsChart } from "../js/render.js";
 import { modulePanels } from "../js/panels.js";
 import { IDLE, startSession, pause, tick } from "../js/timer.js";
 
@@ -75,7 +76,7 @@ test("tasks, goals, habits never contain raw <script", () => {
     renderTasks([{ text: EVIL, done: false }]),
     renderGoals([{ name: EVIL, percent: 10, detail: EVIL }]),
     renderHabitGrid([{ id: "h1", name: EVIL, days: [{ date: "2026-10-21", done: true }] }], [{ id: "h1", name: EVIL }]),
-    renderBrief({ sentences: [EVIL], facts: [] }),
+    renderBrief({ action: EVIL, limit: EVIL, warning: EVIL, facts: [{ area_id: EVIL, value: 1, target: 2, mode: "up" }] }),
     renderScoreChip(card({ label: EVIL })),
     renderOnboarding([{ ...AREAS[0], label: EVIL }], []),
   ].join("");
@@ -97,26 +98,31 @@ test("onboarding says choose up to 3 and ticks selected modules", () => {
 
 // --- brief ---
 
-test("brief shows one paragraph per sentence and the numbers used", () => {
-  const html = renderBrief({
-    sentences: ["One.", "Two.", "Three."],
-    facts: [{ area_id: "sleep", value: 6.4, target: 7.5, mode: "up" }],
-  });
-  assert.strictEqual(html.match(/class="brief-text"/g).length, 3);
-  assert.ok(html.includes("Numbers used"));
-  assert.ok(html.includes("6.4"));
+test("brief: one action, the numbers behind a fold, and the warning outside it", () => {
+  const html = renderBrief({ action: "Do one block.", limit: "No need to make up the whole week today.", warning: IMG,
+    facts: [{ area_id: "work", value: 8.2, target: 12, mode: "up" }] });
+  assert.ok(html.includes("Do one block.") && html.includes("Why this") && html.includes("8.2 of 12 h"));
+  assert.ok(html.indexOf("&lt;img") < html.indexOf("<details") && !html.includes("<img"));
+  assert.ok(!renderBrief({ action: "Log today's numbers to get your first brief.", limit: null, warning: null, facts: [] }).includes("Why this"));
 });
 
-test("brief shows a bedtime fact in words", () => {
-  const html = renderBrief({
-    sentences: ["In bed after 22:30 on 3 of 6 nights."],
-    facts: [{ area_id: "sleep", kind: "bedtime", value: 3, nights: 6, bedtime: "22:30" }],
-  });
-  assert.ok(html.includes("Sleep: in bed late on 3 of 6 nights (bedtime 22:30)"));
+test("brief: a limit reads with its number, and no limit leaves the line out", () => {
+  const html = renderBrief({ action: "Do one block.", limit: "No need to make up the whole week today.", warning: null,
+    facts: [{ area_id: "work", value: 8.2, target: 12, mode: "limit" }] });
+  assert.ok(html.includes("brief-do") && html.includes("brief-limit") && html.includes("No need to make up the whole week today."));
+  assert.ok(html.includes("8.2 h, limit 12 h"));
+  assert.ok(!renderBrief({ action: "x", limit: null, warning: null, facts: [] }).includes("brief-limit"));
 });
 
-test("brief with no facts has no Numbers used section", () => {
-  assert.ok(!renderBrief({ sentences: ["Log today's numbers to get your first brief."], facts: [] }).includes("Numbers used"));
+test("brief shows a bedtime fact as a row", () => {
+  const html = renderBrief({ action: "x", limit: null, warning: null,
+    facts: [{ area_id: "sleep", kind: "bedtime", value: 3, nights: 6, bedtime: "22:30" }] });
+  assert.ok(html.includes("late on 3 of 6 nights") && html.includes("bedtime 22:30"));
+  assert.ok(html.includes('class="fact-list"'));
+});
+
+test("brief with no facts has no Why this fold", () => {
+  assert.ok(!renderBrief({ action: "Log today's numbers to get your first brief.", limit: null, warning: null, facts: [] }).includes("Why this"));
 });
 
 // --- habits ---
@@ -278,7 +284,7 @@ test("renderStudyGoals at five goals hides Add and says so", () => {
 test("renderStudyGoals escapes names and keeps dates", () => {
   const html = renderStudyGoals([{ name: EVIL, date: "2026-12-12" }], 12, "onb");
   assert.ok(!html.includes("<script"));
-  assert.ok(html.includes('value="2026-12-12"'));
+  assert.ok(html.includes('value="12 Dec 2026"'));
 });
 
 test("renderStudyGoals gives every input a matching label", () => {
@@ -290,16 +296,17 @@ test("renderStudyGoals gives every input a matching label", () => {
 
 test("renderBrief shows a deadline fact, escaped", () => {
   const fact = { area_id: "study", kind: "deadline", name: EVIL, date: "2026-12-12", days_left: 12 };
-  const html = renderBrief({ sentences: ["x"], facts: [fact] });
-  assert.ok(html.includes("12 days left"));
+  const html = renderBrief({ action: "x", limit: null, warning: null, facts: [fact] });
+  assert.ok(html.includes("12 days left") && html.includes("&lt;script&gt;"));
   assert.ok(!html.includes("<script"));
-  const passed = renderBrief({ sentences: ["x"], facts: [{ ...fact, name: "Exam", days_left: -2 }] });
-  assert.ok(passed.includes("Study: Exam, 2026-12-12 (date passed)"));
+  const passed = renderBrief({ action: "x", limit: null, warning: null,
+    facts: [{ ...fact, name: "Exam", days_left: -2 }] });
+  assert.ok(passed.includes("Exam, 2026-12-12 (date passed)"));
 });
 
 test("renderBrief says today and tomorrow instead of 0 and 1 days left", () => {
   const fact = (days_left) => ({ area_id: "study", kind: "deadline", name: "Exam", date: "2026-12-12", days_left });
-  const html = (n) => renderBrief({ sentences: [], facts: [fact(n)] });
+  const html = (n) => renderBrief({ action: "x", limit: null, warning: null, facts: [fact(n)] });
   assert.ok(html(0).includes("(today)"));
   assert.ok(html(1).includes("(tomorrow)"));
   assert.ok(html(2).includes("(2 days left)"));
@@ -416,7 +423,7 @@ const entry = (over = {}) => ({
 test("renderNav lists Home, the modules that are on, then Settings", () => {
   const html = renderNav(NAV_AREAS, ["work", "sleep"], "sleep");
   const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(hrefs, ["#/", "#/sleep", "#/work", "#/focus", "#/insights", "#/settings"]);
+  assert.deepStrictEqual(hrefs, ["#/", "#/focus", "#/sleep", "#/work", "#/insights", "#/settings"]);
   assert.ok(!html.includes("Study"));
   assert.strictEqual(html.match(/aria-current="page"/g).length, 1);
   assert.match(html, /href="#\/sleep"[^>]*aria-current="page"/);
@@ -463,7 +470,7 @@ test("sleep page: the debt is said once, what moves your sleep as bars, quality 
   assert.strictEqual(html.match(/Sleep debt/g).length, 1);
   assert.match(html, /What moves your sleep/);
   assert.ok(html.includes("Caffeine late") && html.includes("6.2 h") && html.includes("4 nights"));
-  assert.match(html, /<path d="M8 2\.5c/); // the Quality pill's sparkle
+  assert.match(html, /data-icon="sparkles"[\s\S]*?<\/svg>Quality</); // the Quality figure's sparkle
   const plain = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!plain.includes("What moves your sleep") && !plain.includes("Sleep debt"));
 });
@@ -485,10 +492,60 @@ test("sleep page: the Nights tab draws each night and the gaps", () => {
   assert.match(html, /Bedtime moved 1 h over the last 7 days\./);
   assert.ok(!html.includes("Weekend nights"));
   // 00:30 sits an hour after 23:30 on the axis, not a day away.
-  const lefts = [...html.matchAll(/class="night-band" style="left: ([\d.]+)%/g)].map((m) => Number(m[1]));
-  assert.ok(lefts[1] > lefts[0] && lefts[1] - lefts[0] < 15);
+  const tops = [...html.matchAll(/class="night-band" style="top: ([\d.]+)%/g)].map((m) => Number(m[1]));
+  assert.strictEqual(tops.length, 2);
+  assert.ok(tops[1] > tops[0] && tops[1] - tops[0] < 15);
   const study = renderModulePage(entry({ id: "study", label: "Study", history }), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!study.includes('data-tab="nights"'));
+});
+
+test("nights chart: a night can be picked for the dial, today's is the last one, a gap can't, and tonight is drawn", () => {
+  const nights = [
+    { date: "2026-11-11", bedtime: "23:30", wake_time: "07:00" }, { date: "2026-11-12", bedtime: "22:00", wake_time: "06:00" }];
+  const html = nightsChart(nights, { bedtime: "23:00", wake_time: "07:00" }, TODAY, { bedtime: "22:30", wake_time: "07:00" });
+  assert.strictEqual(html.match(/data-night=/g).length, 2);
+  assert.match(html, /data-night="2026-11-12" data-bed="22:00" data-wake="06:00"\s+data-label="Night to Today" data-last/);
+  assert.strictEqual(html.match(/ data-last/g).length, 1);
+  assert.match(html, /class="night is-tonight"/);
+  assert.match(html, /--nights: 3"/);
+  const gap = nightsChart([{ date: TODAY, bedtime: null, wake_time: null }], { bedtime: "23:00", wake_time: "07:00" }, TODAY);
+  assert.ok(!gap.includes("data-night=") && gap.includes("Today: not logged") && gap.includes("No nights with both times yet") && !gap.includes("is-tonight"));
+  assert.match(nightsChart([{ date: TODAY, bedtime: null, wake_time: null }], null, TODAY), /^<p class="hint nights-none">/);
+});
+
+test("sleep page without a schedule: no Nights tab until there are times, and the week's bars show first", () => {
+  const nights = [{ date: TODAY, bedtime: null, wake_time: null }];
+  const html = renderModulePage(entry({ nights, history: [{ label: "1 Nov", value: 7.5 }] }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(!html.includes('data-tab="nights"'));
+  assert.match(html, /data-tab="days">/);
+  assert.match(html, /id="chart-days" role="tabpanel" aria-labelledby="chart-tab-days">/);
+});
+
+test("sleep page stage: the week's figure, words and level, and never a 0 for no data", () => {
+  const html = renderModulePage(entry({ trend: "down" }), DATES, TODAY, DAY, SETTINGS);
+  assert.match(html, /<section class="hero module-hero" data-level="optimal" aria-label="Sleep, average a night">/);
+  for (const s of ['<span class="hero-number">6.8</span>', "Right on course", '<span class="status">Optimal</span>', "Score 91", "Target 7.5 h",
+    '</svg>Trending down</span></p>', '<p class="hero-kicker">Average a night</p>']) assert.ok(html.includes(s), s);
+  assert.match(html, /data-trend="down"><svg class="icon-arrow" aria-hidden="true" data-icon="arrow-down"/);
+  assert.ok(!html.includes("hero-reason") && !html.includes('class="gauge"'));
+  const none = renderModulePage(entry({ value: null, reason: null, score: null, score_label: "No data", headline: "No bearings yet", contributors: [] }),
+    DATES, TODAY, DAY, SETTINGS);
+  assert.ok(none.includes("No bearings yet") && !none.includes("hero-number") && !none.includes("hero-kicker"), "no figure, so no label and no hyphen");
+  assert.ok(!none.includes("hero-status") && !none.includes("Score ") && !none.includes('class="figures"'));
+});
+
+test("sleep page figures: each opens its own line, only the lowest gets a meter, and text is escaped", () => {
+  const html = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
+  assert.strictEqual(html.match(/class="figure ring-pill-button"/g).length, 2);
+  assert.strictEqual(html.match(/class="ring-detail"/g).length, 2);
+  assert.match(html, /aria-expanded="false" aria-controls="ring-detail-1" data-level="good" data-weakest style="--share: 71%"/);
+  assert.strictEqual(html.match(/data-weakest/g).length, 1);
+  const fine = [{ label: "Hours", text: "", score: 91, level: "Optimal" }, { label: "Logging", text: "", score: 100, level: "Optimal" }];
+  assert.ok(!renderModulePage(entry({ contributors: fine }), DATES, TODAY, DAY, SETTINGS).includes("data-weakest"));
+  const lone = [{ label: "Hours", text: "", score: null, level: "No data" }, { label: "Logging", text: "", score: 0, level: "Pay attention" }];
+  assert.ok(!renderModulePage(entry({ contributors: lone }), DATES, TODAY, DAY, SETTINGS).includes("data-weakest"), "one score has nothing to be weaker than");
+  const none = renderModulePage(entry({ contributors: [{ label: "Hours", text: IMG, score: null, level: "No data" }] }), DATES, TODAY, DAY, SETTINGS);
+  assert.ok(none.includes('<span class="figure-score">–</span>') && none.includes('data-level="no_data"') && !none.includes("<img") && !none.includes("data-weakest"));
 });
 
 test("module page: log fields per module", () => {
@@ -561,6 +618,8 @@ test("renderModuleEdit uses each module's form with the mod prefix", () => {
   assert.ok(sleep.includes('id="mod-sleep-mode-goal"') && !sleep.includes("Let's work it out"));
   const study = renderModuleEdit("study", { ...SETTINGS, study_goals: [{ name: "Exam", date: null }] }, 12);
   assert.ok(study.includes('id="module-study"') && study.includes('id="mod-study-name-0"') && study.includes('value="12"'));
+  const evening = renderModuleEdit("study", { ...SETTINGS, work: { ...SETTINGS.work, focus: "evening" } }, 12);
+  assert.ok(!study.includes(" checked") && /value="evening" checked/.test(evening) && evening.match(/ checked/g).length === 1);
   const work = renderModuleEdit("work", SETTINGS, 16);
   assert.strictEqual(work.match(/class="work-question"/g).length, 6);
   assert.ok(work.includes('name="work-steps"'));
@@ -578,7 +637,7 @@ test("renderModuleEdit keeps the panel's heading, so the panel keeps its name", 
 // --- scores: chips, the hero, bars ---
 
 test("module page hero: the week's value, headline, level with its reason, and target", () => {
-  const html = renderModulePage(entry({ trend: "down" }), DATES, TODAY, DAY, SETTINGS);
+  const html = renderModulePage(entry({ id: "work", label: "Work", trend: "down" }), DATES, TODAY, DAY, SETTINGS);
   assert.ok(html.includes('<span class="hero-number">6.8</span>'));
   assert.ok(html.includes("Right on course"));
   assert.ok(html.includes('<p class="hero-status"><span class="status">Optimal</span>'));
@@ -586,25 +645,23 @@ test("module page hero: the week's value, headline, level with its reason, and t
   assert.ok(html.includes("average a night"));
   assert.ok(html.includes("Target 7.5 h"));
   assert.ok(html.includes("Score 91"));
-  assert.match(html, /<span class="trend" data-trend="down">Trending down<\/span><\/p>/);
-  assert.ok(html.includes('class="ring-pills"'));
-  assert.match(html, /stroke-dasharray="91 100"/);
+  assert.match(html, /<span class="trend" data-trend="down"><svg [^>]*data-icon="arrow-down"[\s\S]*?<\/svg>Trending down<\/span><\/p>/);
+  assert.ok(html.includes('class="figures"'));
 });
 
 test("module page hero: a screen reader hears the module's name, not just the period", () => {
-  const html = renderModulePage(entry({ label: "Sleep" }), DATES, TODAY, DAY, SETTINGS);
-  assert.match(html, /<section class="hero"[^>]* aria-label="Sleep, average a night">/);
+  const html = renderModulePage(entry({ id: "work", label: "Work" }), DATES, TODAY, DAY, SETTINGS);
+  assert.match(html, /<section class="hero module-hero"[^>]* aria-label="Work, average a night">/);
   assert.ok(html.includes('<p class="hero-kicker">Average a night</p>'));
 });
 
-test("module page hero with no data: a dash, no score arc, never 0", () => {
-  const html = renderModulePage(entry({ value: null, reason: null, score: null, score_label: "No data", headline: "No bearings yet" }),
+test("module page hero with no data: the headline stands alone, never 0", () => {
+  const html = renderModulePage(entry({ id: "work", label: "Work", value: null, reason: null, score: null, score_label: "No data", headline: "No bearings yet" }),
     DATES, TODAY, DAY, SETTINGS);
-  assert.ok(html.includes('<span class="hero-number">-</span>'));
+  assert.ok(!html.includes("hero-number") && !html.includes("hero-kicker"));
   assert.ok(html.includes("No bearings yet"));
-  assert.match(html, /<section class="hero" data-level="no_data"/);
+  assert.match(html, /<section class="hero module-hero" data-level="no_data"/);
   assert.ok(!html.includes("hero-status"));
-  assert.match(html, /stroke-dasharray="0 100"/);
   assert.ok(!html.includes("Score "));
 });
 
@@ -627,21 +684,21 @@ test("module page week bars are sized against the biggest of the values and the 
   assert.ok(html.includes("--target: 93.8%"));
 });
 
-test("module page contributors: each pill opens its own hidden line, with no second list", () => {
-  const html = renderModulePage(entry(), DATES, TODAY, DAY, SETTINGS);
+test("module page contributors: each figure opens its own hidden line, with no second list", () => {
+  const html = renderModulePage(entry({ id: "work", label: "Work" }), DATES, TODAY, DAY, SETTINGS);
   assert.ok(!html.includes("module-contributors") && !html.includes(">Contributors<"));
-  assert.match(html, /<button type="button" class="ring-pill-button" aria-expanded="false" aria-controls="ring-detail-0">/);
+  assert.match(html, /<button type="button" class="figure ring-pill-button" aria-expanded="false" aria-controls="ring-detail-0"/);
   assert.match(html, /<p class="ring-detail" id="ring-detail-0" data-level="optimal" hidden>/);
   assert.ok(html.includes('<span class="ring-detail-text">6.8 h average a night</span>'));
-  assert.strictEqual((html.match(/class="ring-pill-button"/g) || []).length,
+  assert.strictEqual((html.match(/class="figure ring-pill-button"/g) || []).length,
     (html.match(/class="ring-detail"/g) || []).length);
 });
 
 test("module page contributors: no score shows a dash and the text is escaped", () => {
-  const html = renderModulePage(entry({ contributors: [{ label: "Hours", text: IMG, score: null, level: "No data" }] }),
+  const html = renderModulePage(entry({ id: "work", label: "Work", contributors: [{ label: "Hours", text: IMG, score: null, level: "No data" }] }),
     DATES, TODAY, DAY, SETTINGS);
   assert.ok(!html.includes("<img"));
-  assert.ok(html.includes('<span class="ring-pill-number">–</span>'));
+  assert.ok(html.includes('<span class="figure-score">–</span>'));
   assert.ok(html.includes('data-level="no_data"'));
 });
 
@@ -684,7 +741,7 @@ test("renderToday with nothing logged shows a dash", () => {
 
 test("renderNav gives every link an icon hidden from screen readers", () => {
   const html = renderNav(NAV_AREAS, ["sleep", "study", "work"], "home");
-  assert.strictEqual(html.match(/<svg class="nav-icon" aria-hidden="true"/g).length, 7);
+  assert.strictEqual(html.match(/<svg class="nav-icon" aria-hidden="true"/g).length, 8);
 });
 
 // --- check-in, carry-over, history, insights ---
@@ -739,41 +796,54 @@ test("module page without the extras shows none of them", () => {
 
 const INSIGHTS = {
   date: "2026-11-13",
+  shield: null,
+  focus_report: null,
   review: {
     range: "7 Nov to 13 Nov",
     score: { value: 89, previous: 83, label: "Good", headline: "Close to course", text: "Up 6 from the week before." },
     modules: [
-      { id: "sleep", label: "Sleep", value_text: "7.4 h average a night", change_text: "Up from 6 h.", score: 92, score_label: "Good", previous_score: 80, best: "Best day: Tuesday (8.5 h)." },
-      { id: "study", label: "Study", value_text: "Nothing logged", change_text: "", score: null, score_label: "No data", previous_score: null, best: null },
+      { id: "sleep", label: "Sleep", value: 7.4, unit: "h", period: "average a night", change: "up from 6 h", score: 92, score_label: "Good", previous_score: 80 },
+      { id: "study", label: "Study", value: null, unit: "h", period: null, change: null, score: null, score_label: "No data", previous_score: null },
     ],
-    extras: ["Habits: 50% done, up from 0%."],
-    change: "One thing to change: Set a wind-down alarm 30 minutes before bed tonight.",
+    extras: [{ label: "Habits", value: "50%", note: "up from 0%" }],
   },
-  patterns: [{ text: "On days tagged Caffeine late you slept 6 h on average, against 8 h on other days.", detail: "3 days against 3, from the last 4 weeks." }],
+  patterns: [{ title: "Caffeine late", measure: "sleep", unit: "h", with: 6, without: 8, n_with: 3, n_without: 3, count: "nights", max: 8 }],
   streaks: [{ label: "Logging", days: 3, best: 5, text: "3 days running" }, { label: IMG, days: 0, best: 0, text: "No streak yet" }],
+  story: {
+    days: ["07", "08", "09", "10", "11", "12", "13"].map((d) => ({ date: `2026-11-${d}` })),
+    headline: "Your shortest night was Monday.",
+    beats: [{ id: "night", date: "2026-11-09", label: "Shortest night", text: "Mon 9 Nov, 6 h" }],
+  },
 };
 
-test("insights: the weekly review", () => {
-  const html = renderInsights(INSIGHTS);
-  assert.ok(html.includes("Weekly review"));
-  assert.ok(html.includes("<span>7 Nov to 13 Nov</span>"));
-  assert.ok(html.includes('<span class="hero-number">89</span>'));
-  assert.ok(html.includes("Close to course"));
-  assert.ok(html.includes("Up 6 from the week before."));
-  assert.match(html, /href="#\/sleep"/);
-  assert.ok(html.includes("7.4 h average a night"));
-  assert.ok(html.includes("Best day: Tuesday (8.5 h)."));
-  assert.ok(html.includes("Nothing logged"));
-  assert.ok(html.includes("Habits: 50% done, up from 0%."));
-  assert.ok(html.includes("One thing to change: Set a wind-down alarm"));
-  assert.match(html, /class="review-row" data-level="good"/);
-  assert.match(html, /class="review-row" data-level="no_data"/);
+test("insights: the score and the week's story on the stage, then figures and the columns", () => {
+  const html = renderInsights(INSIGHTS, '<section data-part="tide"></section>');
+  assert.ok(html.includes("Weekly review") && html.includes("<span>7 Nov to 13 Nov</span>"));
+  assert.ok(html.includes('<span class="hero-number">89</span>') && html.includes("Close to course") && html.includes("Up 6 from the week before."));
+  assert.ok(html.includes('<h2 class="story-headline">Your shortest night was Monday.</h2>'));
+  assert.ok(html.includes('class="story-beat" data-beat="2"') && html.includes("Mon 9 Nov, 6 h"));
+  assert.ok(html.indexOf('data-part="story"') < html.indexOf('data-part="tide"') && html.indexOf('data-part="tide"') < html.indexOf('class="figures"'));
+  assert.ok(html.includes("7.4 h average a night, up from 6 h") && html.includes('href="#/sleep"') && html.includes("Nothing logged"));
+  assert.ok(html.includes("Habits") && html.includes("50%") && html.includes("up from 0%") && html.includes('class="fact-list"'));
+  assert.ok(!html.includes("Best day") && !html.includes("Last 7 days</h2>") && !html.includes("btn-main"));
+  const side = html.indexOf('<div class="module-side">'), main = html.indexOf('<div class="module-main">');
+  assert.ok(side > 0 && main > side);
+  assert.ok(html.indexOf('data-part="also"') > side && html.indexOf('data-part="also"') < main);
+  assert.ok(html.indexOf('data-part="patterns"') > main && html.indexOf('data-part="streaks"') > main);
 });
 
-test("insights: patterns and streaks, escaped", () => {
+test("insights: a figure with no change says no null or undefined", () => {
+  const html = renderInsights({ ...INSIGHTS, review: { ...INSIGHTS.review, modules: [
+    { id: "sleep", label: "Sleep", value: 7.4, unit: "h", period: "average a night", change: null, score: 92, score_label: "Good", previous_score: 80 },
+  ] } });
+  assert.ok(html.includes("7.4 h average a night"));
+  assert.ok(!html.includes("null") && !html.includes("undefined"));
+});
+
+test("insights: patterns as bars and streaks, escaped", () => {
   const html = renderInsights(INSIGHTS);
-  assert.ok(html.includes("On days tagged Caffeine late you slept 6 h"));
-  assert.ok(html.includes("3 days against 3, from the last 4 weeks."));
+  assert.ok(html.includes('class="compare-list"'));
+  for (const s of ["Caffeine late", "sleep", "6 h", "8 h", "3 nights", "--share: 75%", "--share: 100%"]) assert.ok(html.includes(s), s);
   assert.ok(html.includes("3 days running"));
   assert.ok(html.includes("Best: 5"));
   assert.ok(!html.includes("<img"));
@@ -781,10 +851,11 @@ test("insights: patterns and streaks, escaped", () => {
 
 test("insights with nothing yet says what is needed", () => {
   const html = renderInsights({ ...INSIGHTS, patterns: [],
-    review: { ...INSIGHTS.review, score: { value: null, previous: null, label: "No data", headline: "No bearings yet", text: "" }, extras: [], change: null } });
-  assert.ok(html.includes('<span class="hero-number">-</span>'));
+    review: { ...INSIGHTS.review, score: { value: null, previous: null, label: "No data", headline: "No bearings yet", text: "" }, modules: [], extras: [] } });
+  assert.ok(html.includes('<span class="hero-number">–</span>'));
   assert.ok(html.includes("No patterns yet"));
   assert.ok(html.includes("3 days"));
+  assert.ok(html.includes("Sleep's own patterns are on the Sleep page."));
 });
 
 // --- focus sessions and the timer ---
@@ -819,17 +890,10 @@ test("session list: this module's sessions, task text escaped, a named Remove bu
   assert.ok(renderSessionList([], "work").includes("No sessions yet today."));
 });
 
-test("module pages keep the LCD focus panel", () => {
-  const running = startSession({ area: "study", task: null, minutes: 25 }, NOW);
-  assert.ok(renderFocusPanel("study", running, [], NOW).includes("focus-lcd"));
-});
-
-test("focus panel when idle: lengths, today's unfinished tasks (escaped) and Start", () => {
-  const html = renderFocusPanel("study", IDLE, TASKS, NOW);
-  assert.match(html, /id="focus-own" name="focus-own" value="25"/);
-  assert.match(html, /name="duration-mins"[^>]*value="25"/);
-  assert.ok(!html.includes("duration-hours"));
-  assert.match(html, /data-duration-toggle aria-expanded="false"/);
+test("focus card when idle: the length, today's unfinished tasks (escaped) and Start", () => {
+  const html = renderFocusCard("study", IDLE, TASKS, NOW);
+  assert.match(html, /name="focus-minutes" value="25" checked/);
+  assert.ok(html.includes('data-focus-length>25:00<'));
   assert.ok(html.includes('data-task-pick="" aria-pressed="true"'));
   assert.ok(html.includes('id="focus-task" name="task" value=""'));
   assert.ok(html.includes("&lt;img"));
@@ -838,48 +902,47 @@ test("focus panel when idle: lengths, today's unfinished tasks (escaped) and Sta
   assert.ok(html.includes(">Start<"));
 });
 
-test("focus panel while a session runs: the ring, the time, Pause, Finish early and Reset", () => {
+test("focus card while a session runs: the ring, the time, Pause, Finish early and Reset", () => {
   const running = startSession({ area: "study", task: "Essay", minutes: 25 }, NOW);
-  const html = renderFocusPanel("study", running, TASKS, NOW + 10 * 60_000);
-  assert.ok(html.includes('<span class="lcd-digits" data-timer-text role="timer">15:00</span>'));
+  const html = renderFocusCard("study", running, TASKS, NOW + 10 * 60_000);
+  assert.ok(html.includes('data-timer-text role="timer">15:00</span>'));
   assert.ok(html.includes('stroke-dasharray="60 100"'));
   assert.ok(html.includes("Session 1 of 4 · Essay"));
   for (const action of ["pause", "finish", "reset"]) assert.ok(html.includes(`data-focus="${action}"`), action);
-  const paused = renderFocusPanel("study", pause(running, NOW + 60_000), TASKS, NOW + 120_000);
+  const paused = renderFocusCard("study", pause(running, NOW + 60_000), TASKS, NOW + 120_000);
   assert.ok(paused.includes('data-focus="resume"') && paused.includes("· paused"));
 });
 
-test("focus panel in a break offers Skip break and Stop", () => {
+test("focus card in a break offers Skip break and Stop", () => {
   // A tick just before the end, as the page makes once a second, then the end itself.
   const near = tick(startSession({ area: "work", task: null, minutes: 15 }, NOW), NOW + 15 * 60_000 - 1000).state;
   const { state } = tick(near, NOW + 15 * 60_000);
-  const html = renderFocusPanel("work", state, [], NOW + 15 * 60_000);
+  const html = renderFocusCard("work", state, [], NOW + 15 * 60_000);
   assert.ok(html.includes("Break · then session 2 of 4"));
   assert.ok(html.includes('data-focus="skip"') && html.includes('data-focus="stop"'));
 });
 
-test("focus panel after a round and after an away session", () => {
+test("focus card after a round and after an away session", () => {
   const done = { phase: "done", area: "study", task: IMG, minutes: 50 };
-  const html = renderFocusPanel("study", done, TASKS, NOW);
+  const html = renderFocusCard("study", done, TASKS, NOW);
   assert.ok(html.includes("Round done: 4 sessions."));
-  assert.match(html, /id="focus-own" name="focus-own" value="50"/);
-  const long = renderFocusPanel("study", { ...done, minutes: 150 }, TASKS, NOW);
-  assert.match(long, /name="duration-mins"[^>]*value="150"/);
-  assert.ok(html.includes("selected") && html.includes("Start another round"));
+  assert.match(html, /name="focus-minutes" value="50" checked/);
+  assert.match(renderFocusCard("study", { ...done, minutes: 150 }, TASKS, NOW), /id="focus-own" name="focus-own"[^>]*value="150"/);
+  assert.ok(html.includes("Start another round") && !html.includes("<img"));
   const away = { phase: "away", area: "study", task: null, minutes: 25,
     pending: { date: "2026-11-19", area: "study", task: null, minutes: 25, ended_at: "14:25" } };
-  const asked = renderFocusPanel("study", away, TASKS, NOW);
-  assert.ok(asked.includes("Your 25 min session ended at 14:25 while Compass wasn't open. Save it?"));
+  const asked = renderFocusCard("study", away, TASKS, NOW);
+  assert.ok(asked.includes("This session ended at 14:25 while Compass wasn't open. Save it?"));
   assert.ok(asked.includes('data-focus="keep"') && asked.includes('data-focus="drop"'));
 });
 
 test("another module's running timer shows as one linked line, with no controls", () => {
   const running = startSession({ area: "study", task: null, minutes: 25 }, NOW);
-  const html = renderFocusPanel("work", running, [], NOW + 60_000);
+  const html = renderFocusCard("work", running, [], NOW + 60_000);
   assert.ok(html.includes('<a href="#/study">Study session 1 of 4</a>'));
-  assert.ok(html.includes("24:00"));
+  assert.ok(!html.includes("24:00"));
   assert.ok(!html.includes("data-focus="));
-  assert.strictEqual(timerLine(IDLE, NOW), "");
+  assert.strictEqual(timerLine(IDLE), "");
 });
 
 test("module page: Study gets the focus timer, its sessions and the breakdown; Sleep doesn't", () => {
@@ -901,7 +964,7 @@ test("Home focus summary: today's sessions per module, and a running timer", () 
   const none = { today: { count: 0, minutes: 0, study: 0, work: 0 }, week: { count: 0, minutes: 0 } };
   assert.strictEqual(renderFocusSummary(none), "");
   const running = startSession({ area: "work", task: null, minutes: 50 }, NOW);
-  assert.ok(renderFocusSummary(none, running, NOW).includes('<a href="#/focus">Work session 1 of 4</a>'));
+  assert.strictEqual(renderFocusSummary(none, running, NOW), "");
 });
 
 // --- progress words: levels, the top reason ---
@@ -936,26 +999,34 @@ test("module page shades your usual range on the 12-week chart", () => {
   assert.ok(html.includes("Last 14 days: 7 h a night · your usual 6.5 to 7.5 h<") && !html.includes("Within your usual"));
 });
 
-test("the Focus Report is locked for a week, then reads as plain lines", () => {
+test("the Focus Report is locked for a week, then reads as fact rows", () => {
   assert.ok(renderFocusReport({ locked: true, text: "Your first Focus Report unlocks on Tue 24 Nov · day 3 of 7." })
     .includes('<p class="empty focus-report-locked">Your first Focus Report unlocks on Tue 24 Nov · day 3 of 7.</p>'));
-  const html = renderFocusReport({ locked: false, lines: ["This week: 8 h of focus.", "Since you started: <5 h> reclaimed."] });
-  assert.ok(html.includes("<li>This week: 8 h of focus.</li><li>Since you started: &lt;5 h&gt; reclaimed.</li>"));
+  const html = renderFocusReport({ locked: false, rows: [
+    { label: "Study", value: "8 h" },
+    { label: "Reclaimed since you started", value: "5 h", note: "since day 1" },
+  ] });
+  assert.ok(html.includes('<dl class="fact-list">'));
+  assert.ok(html.includes("<dt>Study</dt>") && html.includes("8 h"));
+  assert.ok(html.includes("<dt>Reclaimed since you started</dt>") && html.includes("5 h") && html.includes("since day 1"));
   assert.strictEqual(renderFocusReport(null), "");
 });
 
-test("pausing streaks: a form, or the active pause with a way to end it", () => {
+test("pausing streaks: a folded form, or the active pause outside one", () => {
   const form = renderShield(null, "2026-11-19");
+  assert.ok(form.includes('<details class="fold" data-fold="pause-streaks">'));
+  assert.ok(form.includes("Pause streaks"));
   assert.ok(form.includes('id="shield-form"') && form.includes('min="2026-11-19"'));
   assert.ok(form.includes('<option value="exam">Exam period</option>'));
   const active = renderShield({ text: "Holiday: streaks paused until 2 Dec." }, "2026-11-19");
+  assert.ok(!active.includes("<details"));
   assert.ok(active.includes("Holiday: streaks paused until 2 Dec.") && active.includes("data-shield-end"));
 });
 
-test("streaks show their state: lit, flicker, fade or out", () => {
+test("streaks show their state: lit, flicker, fade or out, with the rule folded", () => {
   const data = {
-    date: "2026-11-19", shield: null, focus_report: null, patterns: [],
-    review: { range: "", score: { value: null, label: "No data", headline: "", text: "" }, modules: [], extras: [], change: null },
+    date: "2026-11-19", shield: null, focus_report: null, patterns: [], story: { days: [], headline: "", beats: [] },
+    review: { range: "", score: { value: null, label: "No data", headline: "", text: "" }, modules: [], extras: [] },
     streaks: [{ label: "Logging", days: 4, best: 6, state: "fade", text: "Fading · do it today to revive 4 days" }],
   };
   const html = renderInsights(data);
@@ -963,13 +1034,23 @@ test("streaks show their state: lit, flicker, fade or out", () => {
   assert.ok(html.includes('class="streak-compass"'));
   assert.ok(html.includes("Fading · do it today to revive 4 days"));
   assert.ok(html.includes('id="shield-form"'));
+  assert.ok(html.includes('data-fold="how-streaks-work"') && html.includes("How streaks work"));
+  assert.ok(html.includes('data-fold="pause-streaks"'));
+  const active = renderInsights({ ...data, shield: { text: "Holiday: streaks paused until 2 Dec." } });
+  assert.ok(active.includes("data-shield-end") && !active.includes('data-fold="pause-streaks"'));
+});
+
+test("insights: the progress report sits under Also this week", () => {
+  const html = renderInsights({ ...INSIGHTS, focus_report: { locked: false, rows: [{ label: "Study", value: "8 h" }] } });
+  assert.ok(html.indexOf("focus-report-title") > html.indexOf('data-part="also"') && html.indexOf("focus-report-title") < html.indexOf('<div class="module-main">'));
+  assert.ok(html.includes("<dt>Study</dt>") && html.includes("8 h"));
 });
 
 test("the Study timer offers study goals as tasks", () => {
-  const html = renderFocusPanel("study", IDLE, [{ text: "Read notes", done: false }], 0, "", ["Revise <ch 5>"]);
+  const html = renderFocusCard("study", IDLE, [{ text: "Read notes", done: false }], 0, "", ["Revise <ch 5>"]);
   assert.ok(html.includes('task-pop-heading">Today</p>') && html.includes('data-task-pick="Read notes"'));
   assert.ok(html.includes('task-pop-heading">Study goals</p>') && html.includes('data-task-pick="Revise &lt;ch 5&gt;"'));
-  assert.ok(!renderFocusPanel("work", IDLE, [], 0, "", ["Revise"]).includes("Study goals"));
+  assert.ok(!renderFocusCard("work", IDLE, [], 0, "", ["Revise"]).includes("Study goals"));
 });
 
 test("study goal rows have an optional hours field", () => {
@@ -1009,7 +1090,7 @@ test("first session: pick the module only when there are two", () => {
 test("a limit reads Great, Ok or Too much", () => {
   const html = renderModulePage(entry({ id: "work", label: "Work", mode: "limit", score: 70, score_label: "Too much",
     headline: "Well over your limit", reason: "Mostly hours: 52 of 40 h this week" }), DATES, TODAY, DAY, SETTINGS);
-  assert.match(html, /<section class="hero" data-level="too_much"/);
+  assert.match(html, /<section class="hero module-hero" data-level="too_much"/);
   assert.ok(html.includes('<span class="status">Too much</span>'));
   assert.ok(html.includes("Limit 7.5 h"));
 });
@@ -1039,24 +1120,59 @@ test("renderStudyGoals draws a Steps box with saved steps, escaped", () => {
   assert.ok(!html.includes(EVIL));
 });
 
-test("renderStudyGoalList shows sessions, pace and tickable steps", () => {
+test("study goals: each goal once, with today's share, and the pace in its fold", () => {
+  const html = renderStudyGoalList([{ index: 0, name: "Exam", when: "in 4 days", sessions: "26 sessions · 13 h 45 min of 16 h",
+    pace: "At this pace you'll reach Exam by Tue 12 Jan, 15 days late.", steps: [], steps_text: null,
+    plan: { name: "Exam", days_left: 4, done: 0, share: 35, left: 35, resting: false, text: "Today: 35 min.", note: null,
+      warning: "That's over 6 h a day." } }]);
+  assert.ok(html.includes("0 min of 35 min") && html.includes("13 h 45 min of 16 h") && html.includes('data-focus-goal="Exam"'));
+  assert.ok(!html.includes("Today: 35 min."));
+  const body = html.indexOf("<details");
+  assert.ok(body > 0 && html.indexOf("At this pace") > body && html.indexOf("over 6 h a day") < body);
+});
+
+test("study goals without a plan show name and when; steps, sessions and pace stay behind Details", () => {
   const html = renderStudyGoalList([{
     index: 0, name: EVIL, when: "in 12 days", sessions: "2 sessions · 1 h 15 min of 40 h",
     pace: "At this pace…", steps: [{ text: "Paper 1", done: true }, { text: "Paper 2", done: false }],
     steps_text: "1 of 2 steps done",
   }]);
   assert.ok(!html.includes(EVIL));
-  assert.ok(html.includes("in 12 days · 1 of 2 steps done"));
-  assert.ok(html.includes("2 sessions · 1 h 15 min of 40 h"));
+  const foldAt = html.indexOf("<details");
+  assert.ok(html.indexOf("in 12 days") < foldAt);
+  for (const behind of ["1 of 2 steps done", "2 sessions · 1 h 15 min of 40 h", "At this pace", 'id="study-step-0-0"'])
+    assert.ok(html.indexOf(behind) > foldAt, behind);
   assert.ok(html.includes('id="study-step-0-0" data-goal="0" data-step="0" checked'));
   assert.ok(html.includes('data-step="1">'));
+});
+
+test("study goals: a rest day says what tomorrow needs inside the fold, and the warning never folds", () => {
+  const goal = (over = {}) => ({ index: 0, name: "Exam", when: "in 4 days", sessions: "No sessions yet", pace: null,
+    steps: [], steps_text: null, plan: { name: "Exam", days_left: 4, done: 0, share: 0, left: 0, resting: true,
+      text: "Rest day. 1 h a day from tomorrow gets you there.", note: "Replanned after yesterday: 10 min more each day.",
+      warning: "That's over 6 h a day.", ...over } });
+  const html = renderStudyGoalList([goal()]);
+  assert.ok(html.includes("Rest day"));
+  assert.ok(html.indexOf("Rest day. 1 h a day") > html.indexOf("<details"));
+  assert.ok(html.indexOf("Replanned after yesterday") > html.indexOf("<details"));
+  assert.ok(html.indexOf("over 6 h a day") < html.indexOf("<details"));
+  assert.ok(renderStudyGoalList([]).includes("No study goals yet."));
+});
+
+test("planHead is shared by Home and Study plan rows", () => {
+  const p = { name: IMG, days_left: 4, done: 10, share: 40, left: 30, resting: false };
+  const html = planHead(p, "in 4 days");
+  assert.ok(html.includes("plan-head") && html.includes("in 4 days") && html.includes("10 min of 40 min") && html.includes("--share: 25%"));
+  assert.ok(html.includes('data-focus-goal="&lt;img src=x onerror=alert(1)&gt;"') && !html.includes("<img"));
+  assert.ok(!planHead({ ...p, done: 40, left: 0 }, "today").includes("data-focus-goal"));
+  assert.ok(planHead({ ...p, resting: true, share: 0, left: 0 }, "today").includes("Rest day"));
 });
 
 test("renderModulePage uses the goal list when the details carry goals", () => {
   const area = {
     id: "study", label: "Study", unit: "h", value: null, score: null, target: 10, mode: "up", period: "this week",
     series: [], history: [], contributors: [],
-    details: { title: "Your goals", rows: [{ label: "", value: "Essay" }], goals: [{
+    details: { title: "Your goals", rows: [], goals: [{
       index: 0, name: "Essay", when: null, sessions: "No sessions yet", pace: null, steps: [], steps_text: null }] },
   };
   const html = renderModulePage(area, [], "2026-11-20", { tasks: [], sessions: [] }, { study_goals: [] });
@@ -1064,22 +1180,73 @@ test("renderModulePage uses the goal list when the details carry goals", () => {
   assert.ok(html.includes("No sessions yet"));
 });
 
-test("renderModulePage draws the work goal's steps right under the goal line", () => {
+test("Study page: the timer stands on the stage, and the goals follow the chart with the total left today", () => {
+  const plan = (name, left, share, done) => ({ name, days_left: 4, done, share, left, resting: false,
+    text: "", note: null, warning: null });
+  const area = {
+    id: "study", label: "Study", unit: "h", value: null, score: null, target: 10, mode: "up", period: "this week",
+    series: [], history: [], contributors: [],
+    details: { title: "Your goals", rows: [], goals: [
+      { index: 0, name: "Exam", when: "in 4 days", sessions: "2 sessions · 1 h of 4 h", pace: null, steps: [], steps_text: null,
+        plan: plan("Exam", 30, 40, 10) },
+      { index: 1, name: "Essay", when: "in 9 days", sessions: "No sessions yet", pace: null, steps: [], steps_text: null,
+        plan: plan("Essay", 20, 35, 15) }] },
+  };
+  const html = renderModulePage(area, [], "2026-11-20", { tasks: [], sessions: [] }, { study_goals: [] });
+  assert.ok(html.includes("50 min left today"));
+  assert.match(html, /<section class="panel module-details"/);
+  assert.ok(!/<section[^>]*panel-quiet[^>]*module-details/.test(html));
+  assert.match(html, /<section class="stage-centre module-focus" data-part="focus" aria-label="Focus timer"><div id="focus-timer">\s*<div class="focus-card"/);
+  const main = html.slice(html.indexOf('<div class="module-main">'));
+  const detailsAt = main.indexOf('id="module-details"');
+  assert.ok(detailsAt > main.indexOf('data-part="chart"'));
+  const side = html.slice(html.indexOf('<div class="module-side">'), html.indexOf('<div class="module-main">'));
+  assert.ok(!side.includes('id="module-details"'));
+  assert.ok(side.indexOf('id="focus-sessions"') > side.indexOf('id="module-log-form"'));
+});
+
+test("Study page with no goals says so on the page", () => {
+  const area = {
+    id: "study", label: "Study", unit: "h", value: null, score: null, target: 10, mode: "up", period: "this week",
+    series: [], history: [], contributors: [], details: { title: "Your goals", rows: [], goals: [] },
+  };
+  const html = renderModulePage(area, [], "2026-11-20", { tasks: [], sessions: [] }, { study_goals: [] });
+  assert.ok(html.includes("No study goals yet."));
+});
+
+test("renderModulePage draws work facts as rows and the goal's steps right under the Goal row", () => {
   const area = {
     id: "work", label: "Work", unit: "h", value: null, score: null, target: 40, mode: "up", period: "this week",
     series: [], history: [], contributors: [],
-    details: { title: "Your work", rows: ["Dev", "Goal: Ship v2", "This week's tip: …"].map((value) => ({ label: "", value })), steps: {
+    details: { title: "Your work", rows: [
+      { label: "Role", value: "Dev" },
+      { label: "Goal", value: "Ship v2" },
+      { label: "Hours", value: "Mon to Fri, 09:00 to 17:00" },
+      { label: "A week", value: "40 h" }], steps: {
       after: 1, text: "1 of 2 steps done", items: [{ text: "QA pass", done: true }, { text: EVIL, done: false }] } },
   };
   const html = renderModulePage(area, [], "2026-12-01", { tasks: [], sessions: [] }, { work: {} });
   assert.ok(!html.includes("<script"));
-  const goal = html.indexOf("Goal: Ship v2");
+  assert.ok(!/tip/i.test(html));
+  const goal = html.indexOf("Goal");
   const meta = html.indexOf("1 of 2 steps done");
-  const tip = html.indexOf("This week&#39;s tip");
-  assert.ok(goal < meta && meta < tip);
+  const hours = html.indexOf("Hours");
+  assert.ok(goal < meta && meta < hours);
+  assert.ok(html.includes('class="fact-list"') && html.includes("<dt>Role</dt>"));
   assert.ok(html.includes('id="work-step-0" data-work-step="0" checked'));
   assert.ok(html.includes('data-work-step="1">'));
-  assert.ok(html.indexOf('data-work-step="1"') < tip);
+  assert.ok(html.indexOf('data-work-step="1"') < hours);
+});
+
+test("an empty work profile says how to fill it in", () => {
+  const area = {
+    id: "work", label: "Work", unit: "h", value: null, score: null, target: 40, mode: "up", period: "this week",
+    series: [], history: [], contributors: [],
+    details: { title: "Your work", rows: [] },
+  };
+  const html = renderModulePage(area, [], "2026-12-01", { tasks: [], sessions: [] }, { work: {} });
+  assert.ok(html.includes("Add your role, goal and hours with Edit work."));
+  assert.ok(!/tip/i.test(html));
 });
 
 test("tasks belong to a module: each popover lists only its own (and untagged older ones)", () => {
@@ -1088,10 +1255,9 @@ test("tasks belong to a module: each popover lists only its own (and untagged ol
   const study = renderTaskPopover("focus-task", tasks, [], null, { area: "study" });
   assert.ok(study.includes('data-task-pick="Read ch 5"') && study.includes('data-task-pick="Old one"'));
   assert.ok(!study.includes("Client email"));
-  const work = renderFocusPanel("work", IDLE, tasks, NOW, "", [], "timer", null, { area: "work" });
+  const work = renderFocusCard("work", IDLE, tasks, NOW, "", [], "timer", null, { area: "work" });
   assert.ok(work.includes('data-task-pick="Client email"') && !work.includes("Read ch 5"));
-  assert.ok(!work.includes(">Habit<"), "module pages have no Habit tab");
-  assert.ok(renderTaskPopover("focus-task", tasks, [], null, { area: "work" }).includes(">Habit<"));
+  assert.ok(work.includes(">Habit<"));
 });
 
 test("with both modules on, Home tags each task with its module", () => {

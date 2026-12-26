@@ -22,11 +22,11 @@ def _mean(values: list[int]) -> float:
 
 
 def best_hours(days: list[dict], today: str) -> dict:
-    """{"locked": True, "text"} before 10 sessions, else {"locked": False, "hours", "best", "lines"}.
+    """{"locked": True, "text"} before 10 sessions, else {"locked": False, "hours", "best", "rows"}.
 
     hours: study minutes in each hour of the day. best: the two hours in a row that hold the
-    most. lines: those hours, whether starting before noon goes with longer study days, and the
-    session length that holds most of the time.
+    most. rows: those hours, whether starting before noon goes with longer study days when
+    there is a comparison, and the session length that holds most of the time.
     """
     keys = set(last_n_dates(today, WEEKS * 7))
     by_day = {d["date"]: [s for s in d.get("sessions", []) if s.get("area") == "study"]
@@ -40,20 +40,22 @@ def best_hours(days: list[dict], today: str) -> dict:
     first = max(range(24 - BLOCK_HOURS + 1), key=lambda h: sum(hours[h:h + BLOCK_HOURS]))
     block = sum(hours[first:first + BLOCK_HOURS])
     start, end = f"{first:02d}:00", f"{(first + BLOCK_HOURS) % 24:02d}:00"
-    lines = [f"Your strongest two hours are {start} to {end}: {round(block / total * 100)}% of your study time."]
+    rows = [{"label": "Strongest hours", "value": f"{start} to {end}",
+             "note": f"{round(block / total * 100)}% of study time"}]
 
     early = [sum(s["minutes"] for s in day) for day in by_day.values() if day and min(map(_start, day)) < NOON]
     late = [sum(s["minutes"] for s in day) for day in by_day.values() if day and min(map(_start, day)) >= NOON]
     if len(early) >= MIN_SIDE_DAYS and len(late) >= MIN_SIDE_DAYS:
         a, b = _mean(early), _mean(late)
         if abs(a - b) / max(a, b) >= MIN_DIFFERENCE:
-            lines.append(f"On days you start before noon you study {duration_text(a)} on average, "
-                         f"against {duration_text(b)} when you start later.")
+            rows.append({"label": "Start before noon", "value": f"{duration_text(a)} a day",
+                         "note": f"{duration_text(b)} when you start later"})
 
     lengths = {label: 0 for _, label in LENGTHS}
     for s in sessions:
         lengths[next(label for top, label in LENGTHS if s["minutes"] <= top)] += s["minutes"]
     label = max(lengths, key=lengths.get)
-    lines.append(f"Sessions of {label} hold {round(lengths[label] / total * 100)}% of it.")
+    rows.append({"label": "Usual session", "value": label,
+                 "note": f"{round(lengths[label] / total * 100)}% of study time"})
     return {"locked": False, "hours": hours, "best": {"start": start, "end": end}, "sessions": len(sessions),
-            "lines": lines}
+            "rows": rows}

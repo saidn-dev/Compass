@@ -118,7 +118,7 @@ Design: `docs/specs/2026-11-24-sleep-depth-design.md`.
 | **Caffeine cutoff** under the schedule: "Last coffee by 15:00 to protect a 23:00 bedtime." (8 hours before bed, no later than 15:00 for a bedtime near midnight) | Sleep schedule |
 | **Morning lines** in the Sleep details, once 3 nights are answered: "Usually about 28 min to fall asleep (over 30 min on 2 of 5 nights)." and "Woke up refreshed on 3 of 5 mornings." | Morning answers |
 | **What moves your sleep**: up to 3 sentences under the chart, a day's check-in tag against the night after it ("After days tagged Caffeine late you rated your sleep 2.4 of 5, against 4.2 after other days."), on hours and rating, with the patterns' 3-night and 15% gates | Check-in tags, Morning answers |
-| **Nights chart**, a third tab beside 7 days / 12 weeks: the last 14 nights as bed-to-wake bands on a clock axis (a 00:30 bedtime sits next to 23:30), the schedule shaded behind, unlogged nights as dashed gaps; under it "Bedtime moved 1 h 40 min over the last 7 days." and the weekend drift | Sleep log card |
+| **Nights chart**, the first tab, before 7 days and 12 weeks: the last 14 nights as bed-to-wake bars on a clock axis (a 00:30 bedtime sits next to 23:30), the schedule shaded behind, tonight dashed, unlogged nights as gaps; a tap on a night shows it on the dial; under it "Bedtime moved 1 h 40 min over the last 7 days." and the weekend drift | Sleep log card |
 
 Claude's calls (change them freely): debt nets long nights against short ones (the plan only counted short ones, which read "4 h behind" in a week above target); tags are matched with the next night, since sleep is logged on the day you wake; the debt wording in tonight's bedtime line was left out, as the debt has its own line.
 
@@ -135,16 +135,19 @@ All of it runs on this computer from what is already logged. New fields have def
 
 | Feature | Needs |
 |---|---|
-| **Sleep: Energy today**: today's likely peak, dip, second peak and wind-down on a 24-hour track, worked out from this morning's wake time (else your usual one, else the plan). Labelled a rough guide; sleep debt changes only the wording. The Focus page shows one line from it under an idle timer | Sleep schedule |
+| **Sleep: Energy today**: today's likely peak, dip, second peak and wind-down on the Sleep dial, with their times under it, worked out from this morning's wake time (else your usual one, else the plan). Labelled a rough guide; sleep debt changes only the wording. The Focus page shows one line from it under an idle timer | Sleep schedule |
 | **Sleep: debt plan**: with enough debt, "Bed by 22:00 for 3 nights clears it" and a Start button. While it runs, tonight's bedtime everywhere is the plan's, and each night is marked kept, late or not logged. Saved as `settings.sleep_plan` | Sleep debt, Sleep schedule |
 | **Sleep: Regularity**, a fifth ring: 0-100 for how steady bed and wake times are | Quality ring pill |
+| **Sleep: the dial** (2026-12-25): last night on a 24-hour ring; drag the moon and the sun, or use the arrow keys, to log or correct it, then Save | Sleep log card |
 | **Sleep: Your year of nights**: a square per night for 53 weeks, brighter the closer to the target, with the best month and every night ever logged counted | Sleep log card |
 | **Study: Today's study plan**: a dated goal's hours still to do, shared over the days left; it replans when a day is missed and rests on rest days. Home shows today's share, with a Focus button | Hours on a study goal |
-| **Study: Topics to review**: up to 40 topics a goal, typed one a line in Edit study. Rate one Weak, OK or Strong and it comes back after 1, 3, 7 or 14 days, weak ones sooner; up to 5 new ones a day; today's ratings can be changed. Home says how many are due | Study goals |
+| **Study: the sky and the topic card**: up to 40 topics a goal, typed one a line in Edit study. Every topic is a star that stands higher the longer it can wait. The card beside the timer shows the next one (or any star you pick): rate it Weak, OK or Strong and it comes back after 1, 3, 7 or 14 days, weak ones sooner; up to 5 new ones a day; rate again the same day to change it. Time this puts its goal in the timer. Home says how many are due | Study goals |
 | **Study: Best study hours**: from 10 sessions in 12 weeks, the two strongest hours, morning against afternoon starts, and the session length that holds most of the time | Focus sessions |
-| **Study: Grades**: courses with weighted parts and marks: where you stand, and what the rest needs for the grade you want. Saved as `settings.courses` | Study page |
-| **Work: Clients**: a client or project with an hourly rate; the timer, the stopwatch and the record dialog pick one; hours and money per client this week and this month, totals per currency. One with saved time is archived, not removed. Saved as `settings.clients`, and `client` on a session | Focus sessions |
-| **Work: timesheet**: a client's sessions for a month as a CSV file (`GET /api/timesheet?client=&month=YYYY-MM`) | Clients |
+| **Study: Grades**: courses with weighted parts and marks: where you stand, and what the rest needs for the grade you want. Folded away until you add a course. Saved as `settings.courses` | Study page |
+| **Work: Clients and projects**: a client or project, with an hourly rate if it is paid by the hour; folded away until you add one; the timer, the stopwatch and the record dialog pick one; hours and money per client this month, totals per currency. One with saved time is archived, not removed. Saved as `settings.clients`, and `client` on a session | Focus sessions |
+| **Work: Your week**: four weeks of work split by project, each project one vein across the days; tap a project for its own hours and "Time this", or a day for everything it held | Clients and projects, Focus sessions |
+| **Insights: the week's story and Your week**: a headline and up to three named days (shortest or longest night, fullest day, best or lowest mood), and the last 7 days drawn as work and study over a horizon with the night before under it; one module at a time, or against the week before | Insights page |
+| **Work: timesheet**: a client's or project's sessions for a month as a CSV file (`GET /api/timesheet?client=&month=YYYY-MM`) | Clients and projects |
 | **Work: balance**: hours past the schedule and on days off over the last 7 days, and a warning when late work goes with shorter nights | Work profile, Sleep schedule |
 | **Work: This week's outcomes**: up to 3 a week, Monday to Sunday, ticked off; last week's unfinished ones are offered again; Insights shows how many got done. Saved on the week's Monday as `outcomes` | Module pages |
 
@@ -175,6 +178,16 @@ Design: `docs/specs/2026-11-19-progress-language-design.md`.
 | Weekly Progress Report (first called Focus Report), unlocked after 7 days, with time reclaimed | Focus sessions, Insights page |
 | Hours on a study goal, goal pace line, study goals in the timer's task picker | Focus timer, Study goals |
 | Onboarding: starting point with a projection, first focus session as the last step | Onboarding screen, Focus timer |
+
+### The menu (built 2026-12-25)
+| Feature | Needs |
+|---|---|
+| A column on a laptop (800 px wide and 480 px high or more), a bar along the bottom elsewhere, also on a phone on its side; built for 1 to 6 modules | Module pages |
+| Today's marks on each module's link: logged, not logged, rest day (`GET /api/nav`) | Days, Settings |
+| The running timer in the menu: the time on Focus's link in the column, a strip on the bar. Home no longer has its own timer line | Focus timer |
+| Only the clock: starting a session sends light through the marble's veins, then the page goes dark and the clock stands alone; a move, tap or Tab shows its buttons, Escape shows the page | Focus timer |
+| More than five links: the bar shows three modules, picked in the More sheet (`nav_bar` in settings), and More holds the rest | Module pages |
+| Phones: the bar stands over Home's opening, so it can be used at once | The opening |
 
 ### Not in scope (decided 2026-11-18)
 - Kanban, calendar and Eisenhower views: Compass shows one honest sentence, not five charts.

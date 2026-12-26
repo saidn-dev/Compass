@@ -1,0 +1,31 @@
+[Unit]
+Description=Compass
+After=network.target
+
+[Service]
+User=compass
+Group=compass
+# compass.db, the passcode file and the AI key are made in this folder.
+WorkingDirectory=/srv/apps/compass/data
+EnvironmentFile=/srv/apps/compass/compass.env
+Environment=PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/apps/compass/venv/bin/python -m uvicorn app.main:app --app-dir /srv/apps/compass/code/server --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log --no-server-header
+Restart=on-failure
+RestartSec=3
+UMask=0077
+MemoryMax=300M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/apps/compass/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

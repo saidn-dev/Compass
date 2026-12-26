@@ -45,27 +45,27 @@ def test_report_against_the_starting_estimate_with_time_reclaimed():
     d = days({b: {"study_hours": 1} for b in range(14)} | {0: {"study_hours": 2}})
     got = focus_report(d, s, TODAY)
     assert got["locked"] is False
-    assert got["lines"] == [
-        "Last 7 days: 8 h of study.",
-        "Best day: Thu 19 Nov (2 h). Lightest day: Fri 13 Nov (1 h).",
-        "3 h a week over your starting estimate of 5 h a week.",
-        "Since you started: 5 h reclaimed.",  # 3 h this week + 2 h the week before
+    assert got["rows"] == [
+        {"label": "Study", "value": "8 h"},
+        {"label": "Against your starting estimate", "value": "3 h a week over", "note": "5 h a week"},
+        {"label": "Reclaimed since you started", "value": "5 h"},  # 3 h this week + 2 h the week before
     ]
+    assert "lines" not in got
 
 
 def test_report_without_an_estimate_uses_the_first_week():
     d = days({b: {"study_hours": 1} for b in range(7, 14)} | {b: {"study_hours": 0.5} for b in range(7)})
     got = focus_report(d, study(), TODAY)
-    assert "3.5 h under your first week (7 h)." in got["lines"]
-    assert got["lines"][-1] == "Since you started: weeks above your starting pace add up here."
+    assert {"label": "Against your first week", "value": "3.5 h a week under", "note": "7 h"} in got["rows"]
+    assert got["rows"][-1] == {"label": "Reclaimed since you started", "value": "None yet"}
 
 
 def test_report_counts_work_and_study_together_and_never_a_gap_as_zero():
     s = Settings(modules=["study", "work"], starting_point=StartingPoint(date=key(20), study_hours=3, work_hours=10))
     d = days({0: {"study_hours": 1, "work_hours": 2}, 3: {"work_hours": 4}})
     got = focus_report(d, s, TODAY)
-    assert got["lines"][0] == "Last 7 days: 7 h of study and work."
-    assert got["lines"][2] == "6 h under your starting estimate of 13 h a week."
+    assert got["rows"][0] == {"label": "Study and work", "value": "7 h"}
+    assert got["rows"][-2] == {"label": "Against your starting estimate", "value": "6 h a week under", "note": "13 h a week"}
 
 
 # --- goal pace ---
