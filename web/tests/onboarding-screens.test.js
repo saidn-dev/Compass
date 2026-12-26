@@ -414,6 +414,8 @@ test("the AI screen names no company before one is picked, and each one's terms 
       const terms = assistant.draw(ctx);
       assert.ok(terms.includes(one.agree) && one.agree.includes(`sent to ${one.company}`) && terms.includes(one.keeps) && terms.includes(one.cost));
       assert.strictEqual(terms.includes("people there may read it"), one.id === "gemini");
+      assert.ok((one.warning ?? []).every((line) => terms.includes(line)));
+      assert.ok(terms.includes("data-other-ai"));
       // The yes comes before the key is asked for.
       assert.equal(await assistant.within(ctx, 1), true);
       assert.match(ctx.calls.errors.at(-1), /Tick the box/);
@@ -421,7 +423,27 @@ test("the AI screen names no company before one is picked, and each one's terms 
       const key = assistant.draw(ctx);
       assert.ok(key.includes(one.keysPage) && key.includes("setup-key"));
       assert.equal(assistant.next(ctx), "Connect");
+      assert.ok(key.includes("data-other-ai"));
     }
+  } finally {
+    globalThis.fetch = fetched;
+    globalThis.location = place;
+  }
+});
+
+test("with an AI connected, another one can be picked, and Back returns to it", async () => {
+  const fetched = globalThis.fetch;
+  const place = globalThis.location;
+  globalThis.location = { hostname: "127.0.0.1" };
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ connected: true, provider: "gemini", model: "m", monthly_cap: 2, spent: 0 }) });
+  try {
+    const ctx = makeCtx(["sleep"]);
+    await assistant.load();
+    assert.ok(assistant.draw(ctx).includes("data-other-ai"));
+    Object.assign(ctx.getState(), { changing: true, stop: "company", company: "gemini" });
+    const html = assistant.draw(ctx);
+    assert.ok(html.includes("Your current AI stays connected until the new key works.") && html.includes('value="openrouter"'));
+    assert.equal(assistant.next(ctx), "Next");
   } finally {
     globalThis.fetch = fetched;
     globalThis.location = place;

@@ -22,9 +22,9 @@ export const choice = (name, options, chosen, label = "") => `<div class="setup-
     <input type="radio" name="${name}" value="${value}"${chosen === value ? " checked" : ""}><span>${words}</span></label>`).join("")}</div>`;
 
 // Answers that need a line of their own. options: { value, label, line, sign?, tone? }.
-export const picks = (name, options, chosen, type = "radio") => `<div class="day-picks">${options.map(({ value, label, line, sign, tone }) => `<label class="day-pick"${tone ? ` data-tone="${tone}"` : ""}>
+export const picks = (name, options, chosen, type = "radio") => `<div class="day-picks">${options.map(({ value, label, line, sign, mark = "", tone }) => `<label class="day-pick"${tone ? ` data-tone="${tone}"` : ""}>
     <input type="${type}" name="${name}" value="${escapeHtml(value)}"${(type === "radio" ? chosen === value : chosen.includes(value)) ? " checked" : ""}>
-    <span class="day-pick-face">${sign ? icon(sign) : ""}<span><b>${escapeHtml(label)}</b><small>${escapeHtml(line)}</small></span>${icon("check", "icon day-pick-tick")}</span></label>`).join("")}</div>`;
+    <span class="day-pick-face">${mark}${sign ? icon(sign) : ""}<span><b>${escapeHtml(label)}</b><small>${escapeHtml(line)}</small></span>${icon("check", "icon day-pick-tick")}</span></label>`).join("")}</div>`;
 
 // A quiet action in words. attribute: what the screen listens for, "data-help" or "data-remove=...".
 export const link = (attribute, sign, words, more = "") => `<button type="button" class="day-link" ${attribute}${more}>${sign ? icon(sign) : ""}<span>${words}</span></button>`;

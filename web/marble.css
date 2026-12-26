@@ -964,6 +964,57 @@ body[data-page="settings"] {
     margin-bottom: 1.25rem;
   }
 
+  & .ai-now {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  & .ai-lines, & .ai-steps {
+    display: grid;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+    line-height: 1.45;
+  }
+
+  & .ai-lines li {
+    display: flex;
+    gap: 0.625rem;
+  }
+
+  & .ai-lines .icon {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.0625rem;
+    color: var(--marble-soft);
+  }
+
+  & .ai-steps {
+    padding-left: 1.25rem;
+    list-style: decimal;
+  }
+
+  & .ai-steps a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+
+  & #settings-ai > .button-row {
+    margin-top: 0.875rem;
+  }
+
+  & .ai-chosen {
+    display: grid;
+    gap: 0.875rem;
+
+    &:empty { display: none; }
+    & h3 { margin: 0.25rem 0 0; font-size: var(--text-lg); }
+  }
+
   & .settings-focus .field-narrow {
     max-width: none;
   }

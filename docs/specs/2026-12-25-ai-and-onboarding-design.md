@@ -51,10 +51,25 @@ models and prices, `web/js/ai-providers.js` the words a person reads before agre
 | Choice | Model | Cost | What the company does with the text |
 |---|---|---|---|
 | Gemini, free | `gemini-4-hydrogen` | none, up to Google's daily limit | uses it to improve its products; people may read it |
-| OpenAI, own key | `gpt-6.1-terra` | $1 in, $5 out a million tokens | keeps it up to 30 days, no training by default |
-| Claude, own key | `claude-opus-5-6` | $4 in, $20 out a million tokens | keeps it 30 days |
+| OpenRouter, free models | `z-ai/glm-5.3:free`, then `prime-intellect/intellect-4:free`, `particle-ai/particle-1:free` | none, up to OpenRouter's daily limit | passes it to the company running the model, which may keep it and train on it |
+| OpenRouter, own key | `openai/gpt-6-luna`, then `anthropic/claude-haiku-5.5` | $0.10 in, $0.50 out | passes it only to hosts it lists as not collecting it |
+| OpenAI, own key | `gpt-6-luna` | $0.10 in, $0.50 out | keeps it up to 30 days, no training by default |
+| Claude, own key | `claude-haiku-5-5` | $0.10 in, $0.50 out | keeps it 30 days |
+| Mistral, own key | `mistral-5-flash` | $0.21 in, $0.60 out | may train on it, on the free plan by default; opt out in its console |
+| DeepSeek, own key | `deepseek-flash` | $0.30 in, $1.20 out (its busy hours) | stores it in China; its policy lets it train on it |
+| Grok, own key | `grok-4.3` | $1.25 in, $2.50 out | keeps it 30 days, no training without permission |
 
-- One key at a time. Changing company deletes the old key and asks for a new yes.
+Costs are for a million tokens. Models, prices and policies were read on the companies' own pages on 2026-12-26.
+
+- The work is reading a short text into a fixed shape, so each company has its small, cheap model on low effort (thinking off
+  on DeepSeek). The dearer models used before cost 10 to 40 times more for the same job.
+- Fewer failed requests: OpenRouter moves to its next model by itself; Gemini moves to `gemini-3.5-flash-lite` at a limit, since
+  the free limits are counted for each model; anywhere else a busy company gets one more try. A request that may have been
+  billed is never sent twice.
+- DeepSeek promises JSON but no fixed shape, so the shape is in its instructions. Every answer is checked here, whoever sent it.
+- OpenRouter's key is checked on `/key`: its model list opens without one. Spending is what each reply says it cost.
+- One key at a time. Changing company deletes the old key and asks for a new yes, but only once the new key works.
+- It can be changed at any point: "Choose a different AI" in the setup, "Change AI" in Settings (`web/js/ai-panel.js`).
 - A key that looks like another company's is refused before anything is sent.
 - Gemini's warning stays in plain sight, never folded. Google's terms (read 2026-12-25) say not to send personal information
   on the free plan, 18 or over only, and paid plans only for apps offered in the EEA, Switzerland and the UK. They also say the
@@ -63,7 +78,7 @@ models and prices, `web/js/ai-providers.js` the words a person reads before agre
 
 ## The key
 
-- Added, replaced and removed on the laptop only. A phone on the home Wi-Fi can't, even signed in.
+- Added, replaced and removed on the laptop, or online by whoever is signed in. A phone on the home Wi-Fi can't, even signed in.
 - Tested with a free request (the model list) before it is saved. That request does not show
   whether the account has credit; the first real request does.
 - Kept in the system's password store. Where there is none, in `compass-ai.json`: git-ignored,
@@ -83,7 +98,7 @@ models and prices, `web/js/ai-providers.js` the words a person reads before agre
 
 ## Cost
 
-The customer pays OpenAI or Anthropic directly; Gemini's free plan has no bill. Compass keeps a monthly cap (default $2) and counts what
+The customer pays the company directly; Gemini's free plan and OpenRouter's free models have no bill. Compass keeps a monthly cap (default $2) and counts what
 each reply reports. Before a request it sets aside the most that request could cost and refuses it
 if that would pass the cap. The count is Compass's own estimate; the company's own site has the bill.
 

@@ -14,7 +14,9 @@ import keyring
 from keyring.errors import KeyringError
 
 SERVICE = "Compass"
-KEY_NAMES = {"gemini": "gemini-api-key", "openai": "openai-api-key", "claude": "claude-api-key"}
+KEY_NAMES = {"gemini": "gemini-api-key", "openai": "openai-api-key", "claude": "claude-api-key",
+             "openrouter": "openrouter-api-key", "openrouter_free": "openrouter-free-api-key",
+             "mistral": "mistral-api-key", "deepseek": "deepseek-api-key", "grok": "grok-api-key"}
 DEFAULT_CAP = 2.0
 MAX_CAP = 100.0
 

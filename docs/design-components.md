@@ -168,6 +168,9 @@ below. Anything not listed works as described above. A page wears it when `<body
   the page right. Controls answer in 140 or 220ms, marks and rows in 160 to 280ms, scores in 420ms.
   Only the opening and a finished session take longer. Under reduced motion things change in place.
 - **The logo's opening** (`.duel`, `web/duel.css`, `web/js/opening.js`): over every page while Compass loads.
+  The full fight on marble plays once, when Compass is being set up for the first time. Every later open is the short
+  version on plain black: `duel.js` gets `img/duel/black.webp` in place of the stone, and `.on-black` takes the lamp's glow out.
+  Under reduced motion the still picture follows the same rule (`still.webp`, `still-black.webp`).
   `html[data-duel]` goes `wait`, `play`, `reveal` (or `skip`), then is removed. The marble opens only once the first
   page is drawn (`appShown`); until then the finished logo waits. `web/js/duel.js` is the supplied file and stays
   unedited. While working, `?opening=full`, `short`, `still` or `off` picks a version.
@@ -1007,6 +1010,7 @@ one thing at a time.
   picture by replacing its file; the view must line up with Home's photo. They are Said's own pictures (midnight, dawn
   and sunrise): never regrade them, only blur and dim. Each is fetched a little before its screen. Setup ends on
   sunrise, then fades into the current sky as Home opens.
+- **Blur over the pictures:** 4px on every screen (asked for by Said, 2026-12-26). Home stays sharp, so Rome comes into focus as it opens.
 - **Dark over the pictures:** `--dusk` over everything, and `--ring-dark` under any words that stand beside the ring. On a phone the
   picture under the words is also blurred, from the top when the ring is docked. After a new picture, measure the text again: 4.5:1 is the least.
 - **Its own time picker** (`onboarding/clock.js`, `.clock`): a small dial, hours outside and minutes in fives inside. Tap or drag a
@@ -1015,6 +1019,9 @@ one thing at a time.
 - **Icons on the answers** (asked for by Said): kinds of work, focus times, fixed times, sleep habits, reminders, Remove and Add.
   Always beside the word, quiet until chosen. Two- and three-way switches, days, Next and Back stay words.
 - **One way on:** Next is the only gold button. Another way on (`ahead`) is plain text beside it.
+- **The AI companies** are two columns beside the ring, one on a phone; there are too many for inside it. In Settings they are
+  the same rows as Tone, and a company's terms, its yes and its key open under the list. Each has its white logo (Gemini's keeps its
+  colours), or its first letter where the logo isn't cleared: `web/icons/ai/README.md`.
 - **One ring goes through all six screens** and is never redrawn: it moves and resizes in 520 ms, and arcs travel to their new places.
   `data-ring="in"` holds the question inside it (Focus, the AI offer, Your day, Last night, "one thing"). `data-ring="aside"` puts it
   left with its key, and the question on a dark sheet at the right (longer reading, Goals, the plan); on phones it docks beside the title.
