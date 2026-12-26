@@ -1,5 +1,5 @@
 """The Sleep page's deeper readouts: sleep debt, the quality average, rhythm (bedtime drift
-and weekend drift), a caffeine cutoff, and the morning answers (feeling, time to fall asleep).
+and weekend drift), and the morning answers (feeling, time to fall asleep).
 
 All pure. A gap is never a zero: unlogged nights add nothing to debt, unrated mornings
 nothing to an average. Sleep is logged on the day you wake up.
@@ -7,7 +7,7 @@ nothing to an average. Sleep is logged on the day you wake up.
 from datetime import date
 
 from app.areas import last_n_dates
-from app.sleep import MINUTES_A_DAY, _minutes, last_coffee
+from app.sleep import MINUTES_A_DAY, _minutes
 
 NOON = 12 * 60
 MIN_RHYTHM_NIGHTS = 3      # bedtimes needed for drift, and nights for the morning summaries
@@ -15,7 +15,6 @@ MIN_REGULAR_PAIRS = 5      # nights in a row to compare before a regularity scor
 YEAR_NIGHTS = 53 * 7       # the year grid: 53 full weeks, like the Focus stats one
 MIN_MONTH_NIGHTS = 10      # a month needs this many nights logged to be the best one
 MIN_JETLAG_SIDE = 2        # weekend and weekday nights needed for the weekend drift
-LONG_FALL_ASLEEP_MIN = 30  # taking longer than this to fall asleep is a long night
 
 
 def hm(minutes: int) -> str:
@@ -35,12 +34,6 @@ def sleep_debt(nights: list[dict], target: float) -> dict | None:
     if not hours:
         return None
     return {"minutes": max(0, round(sum(target - h for h in hours) * 60)), "nights": len(hours)}
-
-
-def debt_text(minutes: int, nights: int) -> str:
-    """"4 h 20 min behind your target over 12 nights." or "none over 12 nights." (after "Sleep debt: ")."""
-    over = f"over {nights} night{'' if nights == 1 else 's'}"
-    return f"{hm(minutes)} behind your target {over}." if minutes else f"none {over}."
 
 
 def quality_average(days: list[dict]) -> float | None:
@@ -124,18 +117,12 @@ def social_jetlag(days: list[dict]) -> str | None:
     return hm(gap) if round(gap) else None
 
 
-def caffeine_cutoff(bedtime: str) -> str:
-    """"Last coffee by 14:30 to protect a 22:30 bedtime." (see sleep.last_coffee)."""
-    return f"Last coffee by {last_coffee(bedtime)} to protect a {bedtime} bedtime."
-
-
 def fall_asleep_summary(days: list[dict]) -> dict | None:
-    """{"avg", "long", "nights"}: minutes to fall asleep on average, and the nights over 30."""
+    """{"avg", "nights"}: minutes to fall asleep on average, over the nights answered."""
     mins = [d["fell_asleep_min"] for d in days if d.get("fell_asleep_min") is not None]
     if len(mins) < MIN_RHYTHM_NIGHTS:
         return None
-    return {"avg": round(sum(mins) / len(mins)), "long": sum(m > LONG_FALL_ASLEEP_MIN for m in mins),
-            "nights": len(mins)}
+    return {"avg": round(sum(mins) / len(mins)), "nights": len(mins)}
 
 
 def feeling_summary(days: list[dict]) -> dict | None:
@@ -146,16 +133,13 @@ def feeling_summary(days: list[dict]) -> dict | None:
     return {"refreshed": sum(a == 3 for a in answers), "mornings": len(answers)}
 
 
-def morning_lines(days: list[dict]) -> list[str]:
-    """The Sleep page's lines about the morning answers, only when there are enough."""
-    lines = []
+def morning_rows(days: list[dict]) -> list[dict]:
+    """The Sleep page's rows about the morning answers, only when there are enough."""
+    rows = []
     asleep = fall_asleep_summary(days)
     if asleep:
-        line = f"Usually about {hm(asleep['avg'])} to fall asleep"
-        if asleep["long"]:
-            line += f" (over {LONG_FALL_ASLEEP_MIN} min on {asleep['long']} of {asleep['nights']} nights)"
-        lines.append(line + ".")
+        rows.append({"label": "Falls asleep in", "value": hm(asleep["avg"])})
     feeling = feeling_summary(days)
     if feeling:
-        lines.append(f"Woke up refreshed on {feeling['refreshed']} of {feeling['mornings']} mornings.")
-    return lines
+        rows.append({"label": "Woke refreshed", "value": f"{feeling['refreshed']} of {feeling['mornings']} mornings"})
+    return rows

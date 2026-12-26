@@ -8,19 +8,31 @@
   <meta name="color-scheme" content="dark">
   <title>Compass preview</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="controls.css">
+  <link rel="stylesheet" href="marble.css">
+  <link rel="stylesheet" href="nav.css">
 </head>
-<body>
+<body data-look="marble">
   <div class="shell">
   <!-- ---- Nav (renderNav) ---- -->
   <nav class="side-nav" aria-label="Main">
     <p class="brand"><span class="brand-mark" aria-hidden="true"></span>Compass</p>
     <div class="nav-links">
-      <a class="nav-link" href="#/" aria-current="page">Home</a>
-      <p class="nav-label">Modules</p>
-      <a class="nav-link" href="#/sleep">Sleep</a>
-      <a class="nav-link" href="#/study">Study</a>
-      <a class="nav-link" href="#/work">Work</a>
-      <a class="nav-link nav-settings" href="#/settings">Settings</a>
+      <a class="nav-link" href="#/" aria-current="page"><span class="nav-face"><span class="nav-marks" aria-hidden="true"></span></span><span class="nav-name" title="Home">Home</span></a>
+      <a class="nav-link nav-focus" href="#/focus" data-bar="no"><span class="nav-face"></span><span class="nav-name" title="Focus">Focus</span></a>
+      <p class="nav-label" aria-hidden="true">Modules</p>
+      <ul class="nav-modules" aria-label="Modules">
+      <li>
+      <a class="nav-link" href="#/sleep"><span class="nav-face"><span class="nav-marks" aria-hidden="true"><span class="nav-mark is-logged" title="logged today"></span></span></span><span class="nav-name" title="Sleep">Sleep</span><span class="visually-hidden">, logged today</span></a></li>
+      <li>
+      <a class="nav-link" href="#/study"><span class="nav-face"><span class="nav-marks" aria-hidden="true"><span class="nav-mark is-open" title="not logged yet"></span></span></span><span class="nav-name" title="Study">Study</span><span class="visually-hidden">, not logged yet</span></a></li>
+      <li>
+      <a class="nav-link" href="#/work"><span class="nav-face"><span class="nav-marks" aria-hidden="true"><span class="nav-mark is-rest" title="rest day"></span></span></span><span class="nav-name" title="Work">Work</span><span class="visually-hidden">, rest day</span></a></li>
+      </ul>
+      <p class="nav-label" aria-hidden="true">General</p>
+      <a class="nav-link nav-insights" href="#/insights" data-bar="no"><span class="nav-face"><span class="nav-marks" aria-hidden="true"></span></span><span class="nav-name" title="Insights">Insights</span></a>
+      <a class="nav-link nav-settings" href="#/settings" data-bar="no"><span class="nav-face"><span class="nav-marks" aria-hidden="true"></span></span><span class="nav-name" title="Settings">Settings</span></a>
+      <button type="button" class="nav-link nav-more" aria-haspopup="dialog" aria-expanded="false"><span class="nav-face"></span><span class="nav-name" title="More">More</span></button>
     </div>
   </nav>
 
@@ -106,8 +118,8 @@
         <section class="panel panel-focus" aria-labelledby="focus-title">
           <h2 id="focus-title">Today's focus</h2>
           <ul class="task-list">
-            <li class="task is-done"><label><input type="checkbox" checked><span class="task-text">Finish OS lab report</span></label></li>
-            <li class="task"><label><input type="checkbox"><span class="task-text">Send invoice to client</span></label></li>
+            <li class="task is-done"><label><input type="checkbox" checked><span class="task-text">Finish the course assignment</span></label></li>
+            <li class="task"><label><input type="checkbox"><span class="task-text">Send the meeting notes</span></label></li>
             <li class="task"><label><input type="checkbox"><span class="task-text">&lt;script&gt;alert(1)&lt;/script&gt; (escaped text example)</span></label></li>
           </ul>
           <form class="inline-form" novalidate>
@@ -122,14 +134,14 @@
           <h2 id="goals-title">Goals</h2>
           <ul class="goal-list">
             <li class="goal">
-              <div class="goal-head"><span class="goal-name">Apply to CERN summer programme</span><span class="goal-percent">40%</span></div>
+              <div class="goal-head"><span class="goal-name">Learn to swim</span><span class="goal-percent">40%</span></div>
               <div class="progress" style="--progress: 40%"><span class="progress-bar"></span></div>
-              <p class="goal-detail">Draft motivation letter by Friday.</p>
+              <p class="goal-detail">Two lessons a week.</p>
             </li>
             <li class="goal">
               <div class="goal-head"><span class="goal-name">Save for a new laptop</span><span class="goal-percent">72%</span></div>
               <div class="progress" style="--progress: 72%"><span class="progress-bar"></span></div>
-              <p class="goal-detail">Two more freelance invoices.</p>
+              <p class="goal-detail">Two more months of saving.</p>
             </li>
           </ul>
         </section>
@@ -200,23 +212,19 @@
             <p class="trend" data-trend="down">Trending down</p>
             <p class="hero-usual" data-place="below">Last 14 days: 6.6 h a night · your usual 6.8 to 7.4 h · Below your usual ▼</p>
           </section>
-          <!-- ---- Focus timer, Study and Work only (renderFocusPanel, renderSessionList) ---- -->
+          <!-- ---- Focus timer, Study and Work only (renderFocusCard, renderSessionList) ---- -->
           <section class="panel module-focus" aria-labelledby="p-focus-title">
             <h2 id="p-focus-title">Focus timer</h2>
-            <div class="focus-running" data-phase="focus">
-              <div class="focus-ring" data-phase="focus">
-                <svg viewBox="0 0 120 120" aria-hidden="true">
-                  <circle class="focus-ring-track" cx="60" cy="60" r="54" pathLength="100"/>
-                  <circle class="focus-ring-fill" cx="60" cy="60" r="54" pathLength="100" stroke-dasharray="60 100"/>
+            <div class="focus-card" data-state="running" data-phase="focus">
+              <p class="focus-card-head">Session 1 of 4 · Read chapter 4</p>
+              <div class="focus-card-dial" style="--at: 60">
+                <svg class="focus-card-ring" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle class="focus-ring-track" cx="50" cy="50" r="47" pathLength="100"/>
+                  <circle class="focus-ring-fill" cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="60 100"/>
                 </svg>
-                <p class="focus-clock"><span class="visually-hidden">Time left </span><span role="timer">15:00</span></p>
+                <p class="focus-card-time">15:00</p>
               </div>
-              <p class="focus-what">Session 1 of 4 · Read chapter 4</p>
-              <div class="form-actions focus-actions">
-                <button type="button" class="btn btn-primary">Pause</button>
-                <button type="button" class="btn">Finish early</button>
-                <button type="button" class="btn btn-ghost">Reset</button>
-              </div>
+              <div class="form-actions focus-card-actions"><button type="button" class="btn btn-primary">Pause</button><button type="button" class="btn">Finish early</button><button type="button" class="btn btn-ghost">Reset</button></div>
             </div>
             <h3 class="focus-list-title">Today's sessions</h3>
             <ul class="session-list">

@@ -128,7 +128,7 @@ def focus_page(days: list[dict], settings: Settings, today: str) -> dict:
     Only Study and Work sessions from switched-on modules count. Minutes in a day or week
     with no sessions are a real zero, unlike a blank logged number, which is a gap.
     """
-    # Imported here because insights.py imports focus_review_line from this module.
+    # Imported here because insights.py imports focus_review_row from this module.
     from app.insights import HISTORY_WEEKS, _short_date
 
     areas = [area for area in SESSION_AREAS if area in settings.modules]
@@ -260,18 +260,18 @@ def achievements(pairs: list[tuple[str, dict]], daily_goal: int) -> dict:
     }
 
 
-def focus_review_line(week: list[dict], before: list[dict]) -> str | None:
-    """"Focus sessions: 9 (4 h 10 min), up from 3 h 5 min." for the weekly review, or None."""
+def focus_review_row(week: list[dict], before: list[dict]) -> dict | None:
+    """The weekly review's focus row: "2 · 1 h 40 min", "up from 25 min", or None."""
     now = [s for d in week for s in d.get("sessions", [])]
     if not now:
         return None
     minutes = _minutes(now)
-    line = f"Focus sessions: {len(now)} ({duration_text(minutes)})"
+    note = None
     earlier = [s for d in before for s in d.get("sessions", [])]
     if earlier:
         before_minutes = _minutes(earlier)
         if before_minutes == minutes:
-            line += ", same as the week before"
+            note = "same as the week before"
         else:
-            line += f", {'up' if minutes > before_minutes else 'down'} from {duration_text(before_minutes)}"
-    return line + "."
+            note = f"{'up' if minutes > before_minutes else 'down'} from {duration_text(before_minutes)}"
+    return {"label": "Focus sessions", "value": f"{len(now)} · {duration_text(minutes)}", "note": note}

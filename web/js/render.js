@@ -2,9 +2,12 @@
 // Each function returns a string; app.js puts it into the page.
 // web/preview.html shows the HTML each one produces, and styles.css styles it.
 
-import { dateHint, parseDate } from "./dates.js";
+import { dateHint, parseDate, shortDate } from "./dates.js";
+import { dateField, dayField, timeField } from "./fields.js";
+import { icon, tagIcon } from "./icons.js";
 import { PERIODS, canStep, focusPeriod, focusStreaks, sessionCounts } from "./stats.js";
 import { ADJUST_STEP, IDLE, LENGTHS, MAX_MINUTES, isPaused, isStrict, readoutText, ringShare, roundSize } from "./timer.js";
+import { barLinks, navOrder, navTimer } from "./nav.js";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // A tab list's one shared pill, which slides under the chosen tab (.segment-pill in
@@ -12,6 +15,7 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // moves it from there.
 const SEGMENT_PILL = `<span class="segment-pill" aria-hidden="true"></span>`;
 const pillPlace = (count, index) => ` style="--tab-count: ${count}; --tab-index: ${Math.max(0, index)}"`;
+const TREND_ICONS = { up: "arrow-up", down: "arrow-down", flat: "arrow-right" };
 const TREND_WORDS = { up: "Trending up", down: "Trending down", flat: "Steady", none: "Not enough data" };
 
 // Makes text safe to put inside HTML: "<b>" shows as the text <b>, not bold.
@@ -45,55 +49,78 @@ function progressBar(percent) {
   return `<div class="progress" style="--progress: ${width}%"><span class="progress-bar"></span></div>`;
 }
 
+// --- Shared parts: a fact as a row, a comparison as two bars, the detail behind a tap ---
+
+// Facts as rows, label left and value right. rows: [{ label, value, note? }]; "" when empty.
+export function factRows(rows) {
+  if (rows.length === 0) return "";
+  return `<dl class="fact-list">${rows.map((r) => `<div class="fact">
+      <dt>${escapeHtml(r.label)}</dt>
+      <dd>${escapeHtml(r.value)}${r.note ? ` <span class="fact-note">${escapeHtml(r.note)}</span>` : ""}</dd>
+    </div>`).join("")}</dl>`;
+}
+
+// Days or nights with something against those without it, as two bars sized against max.
+// patterns: [{ title, measure, unit, with, without, n_with, n_without, count, max }]; "" when empty.
+export function compareBars(patterns) {
+  if (patterns.length === 0) return "";
+  const row = (p, side, value, n) => {
+    const share = p.max > 0 ? Math.min(100, Math.round((value / p.max) * 100)) : 0;
+    return `<div class="compare-row">
+        <span class="compare-side">${side} <span class="compare-count">${formatNumber(n)} ${escapeHtml(p.count)}</span></span>
+        <span class="level-bar compare-bar" aria-hidden="true"><span style="--share: ${share}%"></span></span>
+        <span class="compare-value">${escapeHtml(withUnit(value, p.unit))}</span>
+      </div>`;
+  };
+  return `<ul class="compare-list">${patterns.map((p) => `<li class="compare">
+      <h3 class="compare-title">${escapeHtml(p.title)} <span class="compare-measure">${escapeHtml(p.measure)}</span></h3>
+      ${row(p, "With", p.with, p.n_with)}
+      ${row(p, "Without", p.without, p.n_without)}
+    </li>`).join("")}</ul>`;
+}
+
+// Detail that opens with a tap. name: unique on its page, so a redraw can keep it open
+// (folds.js). summary is escaped here; body is HTML that is already escaped.
+// open: starts open.
+export function fold(name, summary, body, open = false) {
+  return `<details class="fold" data-fold="${escapeHtml(name)}"${open ? " open" : ""}><summary>${escapeHtml(summary)}</summary>
+    <div class="fold-body">${body}</div></details>`;
+}
+
 function capitalize(s) {
   const text = String(s);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function renderBrief(brief) {
-  const sentences = brief.sentences
-    .map((s) => `<p class="brief-text">${escapeHtml(s)}</p>`)
-    .join("");
-  if (brief.facts.length === 0) return `<div class="brief">${sentences}</div>`;
-
-  const facts = brief.facts.map((f) => {
+  const rows = brief.facts.map((f) => {
     if (f.kind === "bedtime") {
-      return `<li>${escapeHtml(`Sleep: in bed late on ${f.value} of ${f.nights} nights (bedtime ${f.bedtime})`)}</li>`;
+      return { label: "Sleep", value: `in bed late on ${f.value} of ${f.nights} nights`, note: `bedtime ${f.bedtime}` };
     }
     if (f.kind === "deadline") {
       const left = f.days_left < 0 ? "date passed"
         : f.days_left === 0 ? "today"
         : f.days_left === 1 ? "tomorrow"
         : `${f.days_left} days left`;
-      return `<li>${escapeHtml(`Study: ${f.name}, ${f.date} (${left})`)}</li>`;
+      return { label: "Study", value: `${f.name}, ${f.date} (${left})` };
     }
-    const name = capitalize(f.area_id);
-    const when = f.date ? ` on ${f.date}` : "";
-    const rule = f.mode === "limit" ? "limit" : "target";
-    return `<li>${escapeHtml(name)}${escapeHtml(when)}: ${formatNumber(f.value)} (${rule} ${formatNumber(f.target)})</li>`;
-  }).join("");
-
-  return `<div class="brief">${sentences}
-    <details class="brief-facts"><summary>Numbers used</summary><ul>${facts}</ul></details>
+    const value = f.mode === "limit"
+      ? `${formatNumber(f.value)} h, limit ${formatNumber(f.target)} h`
+      : `${formatNumber(f.value)} of ${formatNumber(f.target)} h`;
+    return { label: capitalize(f.area_id), value };
+  });
+  const limit = brief.limit ? `<p class="brief-limit">${escapeHtml(brief.limit)}</p>` : "";
+  const warning = brief.warning ? `<p class="brief-warning">${escapeHtml(brief.warning)}</p>` : "";
+  const facts = rows.length > 0 ? fold("brief", "Why this", factRows(rows)) : "";
+  return `<div class="brief">
+    <p class="brief-do">${escapeHtml(brief.action)}</p>${limit}${warning}${facts}
   </div>`;
 }
 
 // --- Scores: icons, rings and the hero ---
 
-// Small line icons, drawn here so the page needs no icon files.
-const ICONS = {
-  home: `<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>`,
-  sleep: `<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>`,
-  study: `<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 21H20"/>`,
-  work: `<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>`,
-  settings: `<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>`,
-  insights: `<path d="M5 20V11M12 20V4M19 20v-6"/>`,
-  focus: `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2"/>`,
-};
-
-export function icon(name, className) {
-  return `<svg class="${className}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.home}</svg>`;
-}
+// A panel title's icon. Only the marble pages show it (marble.css).
+export const titled = (name, text) => `${icon(name, "title-icon")}${escapeHtml(text)}`;
 
 // "Pay attention" -> "pay_attention", for styling by level.
 function levelKey(label) {
@@ -117,7 +144,16 @@ function gauge(score) {
       </linearGradient></defs>
       <path class="gauge-track" d="${arc}" pathLength="100"/>
       <path class="gauge-fill" d="${arc}" pathLength="100" stroke="url(#${id})" stroke-dasharray="${filled(score)} 100"/>
+      ${gaugeHere(score)}
     </svg>`;
+}
+
+// Where the score stands on the gauge: a point of light in a thin ring. Only Home shows it (marble.css).
+function gaugeHere(score) {
+  if (score === null || score === undefined) return "";
+  const angle = (Math.PI * filled(score)) / 100;
+  const at = `cx="${(100 - 84 * Math.cos(angle)).toFixed(2)}" cy="${(104 - 84 * Math.sin(angle)).toFixed(2)}"`;
+  return `<g class="gauge-here"><circle ${at} r="5.6"/><circle ${at} r="2.1"/></g>`;
 }
 
 // The level word and, next to it, the top reason: "Fair · Mostly hours: 4 of 10 h in the last 7 days".
@@ -150,47 +186,50 @@ function hero({ kicker, label = kicker, number, unit = "", headline, score, leve
   </section>`;
 }
 
-// Small line glyphs for the pills, drawn on a 16-unit grid.
-const PILL_GLYPHS = {
-  moon: '<path d="M12.5 10.2A5.5 5.5 0 0 1 5.8 3.5a5.5 5.5 0 1 0 6.7 6.7Z"/>',
-  hourglass: '<path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3 5 3.5 5 5.5s-5 2.5-5 5.5M10.5 2.5c0 3-5 3.5-5 5.5s5 2.5 5 5.5"/>',
-  clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
-  check: '<path d="M3.5 8.5l3 3 6-6.5"/>',
-  sparkle: '<path d="M8 2.5c.6 2.6 1.9 3.9 4.5 4.5-2.6.6-3.9 1.9-4.5 4.5-.6-2.6-1.9-3.9-4.5-4.5 2.6-.6 3.9-1.9 4.5-4.5Z"/>',
-  wave: '<path d="M2 8c1-3.4 3-3.4 4 0s3 3.4 4 0 3-3.4 4 0"/>',
-};
-
-function pillGlyph(label, areaId) {
-  const key = { Bedtime: "clock", Logging: "check", Quality: "sparkle", Regularity: "wave" }[label]
-    || (areaId === "sleep" ? "moon" : "hourglass");
-  return `<svg class="ring-pill-glyph" viewBox="0 0 16 16">${PILL_GLYPHS[key]}</svg>`;
+// The top of a module's page in marble: the dark lead card with the week's figure, the module's own
+// drawing and what comes next, then the contributors as one row of figures. Every module page starts
+// with it, so they read as one family; only what stands in the middle is the module's own.
+// readings: kicker, number, headline and the level's words, with has: whether there is a figure to show. Without one the headline stands
+// alone. parts: the drawing and the panels beside it, as HTML.
+export function stage({ has, kicker, label, number, unit, headline, level, statusAfter, under = "" }, parts, contributors) {
+  return `<section class="hero module-hero" data-level="${levelKey(level)}" aria-label="${escapeHtml(label)}">
+    <div class="stage">
+      <div class="stage-now">
+        ${has || under ? `<p class="hero-kicker">${escapeHtml(capitalize(kicker))}</p>` : ""}
+        ${has ? `<p class="hero-value"><span class="hero-number">${number}</span>${unit}</p>` : ""}
+        <h2 class="hero-headline">${escapeHtml(headline)}</h2>
+        ${heroStatus(level, null, statusAfter)}
+        ${under}
+      </div>
+      ${parts}
+    </div>
+    ${figureRow(contributors)}
+  </section>`;
 }
 
-// The contributors under a module's hero: one capsule each, its outline lit to the score.
-// A tap opens that one's line under the pills ("Late \u00b7 4 of 7 nights on time"); a second
-// tap, or a tap on another pill, closes it. Only one line shows at a time.
-function ringPills(contributors, areaId) {
+const FIGURE_ICONS = { Sleep: "sleep", Study: "study", Work: "work", Hours: "hourglass", Bedtime: "clock", Quality: "sparkles", Regularity: "wave", Logging: "check" };
+
+// The contributors as figures sharing one pane. A tap opens that one's line under them, as the ring
+// pills do. Only the lowest one gets a meter: the others don't need the attention.
+function figureRow(contributors) {
   if (contributors.length === 0) return "";
-  const pills = contributors.map((c, i) => {
-    const has = c.score !== null && c.score !== undefined;
-    return `<li class="ring-pill">
-        <button type="button" class="ring-pill-button" aria-expanded="false" aria-controls="ring-detail-${i}">
-          <span class="ring-pill-dial" aria-hidden="true">
-            <svg viewBox="0 0 76 40"><rect class="ring-pill-track" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100"/>
-              <rect class="ring-pill-fill" x="1.5" y="1.5" width="73" height="37" rx="18.5" pathLength="100" stroke-dasharray="${filled(c.score)} 100"/></svg>
-            ${pillGlyph(c.label, areaId)}<span class="ring-pill-number">${has ? formatNumber(c.score) : "\u2013"}</span>
-          </span>
-          <span class="ring-pill-label">${escapeHtml(c.label)}<span class="visually-hidden">: ${has ? `score ${formatNumber(c.score)}` : "not logged"}</span></span>
+  const scores = contributors.map((c) => c.score ?? null);
+  const lowest = Math.min(...scores.filter((s) => s !== null));
+  const weak = lowest < 85 && scores.filter((s) => s !== null).length > 1 ? scores.indexOf(lowest) : -1;
+  const figures = contributors.map((c, i) => `<li data-name="${escapeHtml(c.label)}">
+        <button type="button" class="figure ring-pill-button" aria-expanded="false" aria-controls="ring-detail-${i}" data-level="${levelKey(c.level)}"${i === weak ? ` data-weakest style="--share: ${filled(c.score)}%"` : ""}>
+          <span class="figure-name">${icon(FIGURE_ICONS[c.label])}${escapeHtml(c.label)}</span>
+          <span class="figure-score">${scores[i] === null ? "\u2013" : formatNumber(c.score)}</span>
+          <span class="figure-level">${escapeHtml(c.level)}</span>
         </button>
-      </li>`;
-  }).join("");
+      </li>`).join("");
   const details = contributors.map((c, i) => `<p class="ring-detail" id="ring-detail-${i}" data-level="${levelKey(c.level)}" hidden>
         <span class="ring-detail-label">${escapeHtml(c.label)}</span>
-        <span class="ring-detail-level">${escapeHtml(c.level)}</span>
         <span class="ring-detail-text">${escapeHtml(c.text)}</span>
+        ${c.page ? `<a href="#/${escapeHtml(c.page)}">Open ${escapeHtml(c.label)}</a>` : ""}
       </p>`).join("");
-  return `<ul class="ring-pills" aria-label="Contributor scores">${pills}</ul>
-      <div class="ring-details">${details}</div>`;
+  return `<div class="figures"><ul aria-label="Contributor scores">${figures}</ul>
+      <div class="ring-details">${details}</div></div>`;
 }
 
 // Under a hero: "Learning your rhythm · day 4 of 14" for the first two weeks, then the last
@@ -309,7 +348,7 @@ export function renderTasks(tasks, focusable = false, showArea = false) {
   const items = tasks.map((t, i) => `<li class="task${t.done ? " is-done" : ""}">
     <label>
       <input type="checkbox" data-index="${i}"${t.done ? " checked" : ""}>
-      <span class="task-text">${escapeHtml(t.text)}</span>
+      <span class="task-text">${t.at ? `${escapeHtml(t.at)} ` : ""}${escapeHtml(t.text)}</span>
     </label>
     ${showArea && SESSION_AREAS[t.area] ? `<button type="button" class="task-area" data-task-area="${i}"
       aria-label="${escapeHtml(t.text)}: ${SESSION_AREAS[t.area]}. Switch area">${SESSION_AREAS[t.area]}</button>` : ""}
@@ -322,27 +361,39 @@ export function renderTasks(tasks, focusable = false, showArea = false) {
 
 // --- Settings screen ---
 
-export function renderHabitList(habits) {
-  if (habits.length === 0) return `<p class="empty">No habits yet.</p>`;
+// Puts "X removed, Undo" where a removed habit or goal was. removed: { index, item } or null.
+function withUndoRow(rows, removed) {
+  if (!removed) return rows.join("");
+  const name = escapeHtml(removed.item.name);
+  return rows.toSpliced(removed.index, 0, `<li class="is-removed">
+    <span>${name} removed</span>
+    <div class="button-row">
+      <button type="button" class="btn btn-small" data-undo-remove aria-label="Undo, bring back ${name}">Undo</button>
+    </div>
+  </li>`).join("");
+}
+
+export function renderHabitList(habits, removed = null) {
+  if (habits.length === 0 && !removed) return `<p class="empty">No habits yet.</p>`;
   const items = habits.map((h, i) => `<li>
     <span>${escapeHtml(h.name)}</span>
     <div class="button-row">
       <button type="button" class="btn btn-small" data-remove-habit="${i}">Remove</button>
     </div>
-  </li>`).join("");
-  return `<ul class="edit-list">${items}</ul>`;
+  </li>`);
+  return `<ul class="edit-list">${withUndoRow(items, removed)}</ul>`;
 }
 
-export function renderGoalList(goals) {
-  if (goals.length === 0) return `<p class="empty">No goals yet.</p>`;
+export function renderGoalList(goals, removed = null) {
+  if (goals.length === 0 && !removed) return `<p class="empty">No goals yet.</p>`;
   const items = goals.map((g, i) => `<li>
     <span>${escapeHtml(g.name)} (${formatNumber(g.percent)}%)</span>
     <div class="button-row">
       <button type="button" class="btn btn-small" data-edit-goal="${i}">Edit</button>
       <button type="button" class="btn btn-small" data-remove-goal="${i}">Remove</button>
     </div>
-  </li>`).join("");
-  return `<ul class="edit-list">${items}</ul>`;
+  </li>`);
+  return `<ul class="edit-list">${withUndoRow(items, removed)}</ul>`;
 }
 
 // --- Sleep ---
@@ -380,11 +431,11 @@ export function gapText(bedtime, wakeTime) {
 function timeInputs(idStart, name, bed, wake, bedLabel, wakeLabel) {
   return `<div class="field">
       <label for="${idStart}-bed">${bedLabel}</label>
-      <input id="${idStart}-bed" name="${name}-bed" ${TIME_BOX} value="${escapeHtml(bed)}">
+      ${timeField(`<input id="${idStart}-bed" name="${name}-bed" ${TIME_BOX} value="${escapeHtml(bed)}">`, bedLabel)}
     </div>
     <div class="field">
       <label for="${idStart}-wake">${wakeLabel}</label>
-      <input id="${idStart}-wake" name="${name}-wake" ${TIME_BOX} value="${escapeHtml(wake)}">
+      ${timeField(`<input id="${idStart}-wake" name="${name}-wake" ${TIME_BOX} value="${escapeHtml(wake)}">`, wakeLabel)}
     </div>
     <output class="sleep-gap">${escapeHtml(gapText(bed, wake))}</output>`;
 }
@@ -482,7 +533,7 @@ export function renderStudyGoals(goals, hours, prefix, today = null, withSteps =
 
   const items = rows.map((g, i) => {
     const n = i + 1;
-    const dateText = g.dateText ?? g.date ?? "";
+    const dateText = g.dateText ?? (g.date ? shortDate(g.date) : "");
     const hint = studyDateHint(dateText, today);
     const remove = rows.length > 1
       ? `<button type="button" class="btn btn-small" data-remove-study="${i}">Remove<span class="visually-hidden"> goal ${n}</span></button>`
@@ -508,7 +559,7 @@ export function renderStudyGoals(goals, hours, prefix, today = null, withSteps =
       </div>
       <div class="field">
         <label for="${id}-study-date-${i}">Date<span class="visually-hidden"> for goal ${n}</span></label>
-        <input id="${id}-study-date-${i}" name="study-date" type="text" autocomplete="off" placeholder="in 12 days" aria-describedby="${id}-study-date-hint-${i}" value="${escapeHtml(dateText)}">
+        ${dayField(`<input id="${id}-study-date-${i}" name="study-date" type="text" autocomplete="off" placeholder="in 12 days" aria-describedby="${id}-study-date-hint-${i}" value="${escapeHtml(dateText)}">`, `goal ${n}`)}
         <p class="hint date-hint" id="${id}-study-date-hint-${i}" aria-live="polite">${escapeHtml(hint)}</p>
       </div>
       <div class="field field-narrow">
@@ -675,11 +726,11 @@ function workSchedule(work, hours, id, withReminder) {
       <div class="day-toggles" role="group" aria-labelledby="${id}-work-days-label">${toggles}</div>
       <div class="field">
         <label for="${id}-work-start">From</label>
-        <input id="${id}-work-start" name="work-start" ${TIME_BOX} value="${escapeHtml(start)}">
+        ${timeField(`<input id="${id}-work-start" name="work-start" ${TIME_BOX} value="${escapeHtml(start)}">`, "start")}
       </div>
       <div class="field">
         <label for="${id}-work-end">To</label>
-        <input id="${id}-work-end" name="work-end" ${TIME_BOX} value="${escapeHtml(end)}">
+        ${timeField(`<input id="${id}-work-end" name="work-end" ${TIME_BOX} value="${escapeHtml(end)}">`, "end")}
       </div>
       <output class="work-week">${escapeHtml(weekHoursText(days.length, start, end))}</output>
       ${withReminder ? `<div class="work-option work-reminder">
@@ -724,7 +775,7 @@ export function renderWorkQuestion(index, work, hours, prefix, { hideLegend = fa
     () => workTextField(id, "role", "Role or main kind of work", "For example: Software developer, Nurse, Barista.", work.role),
     () => workSchedule(work, hours, id, withSteps),
     () => workChoices("radio", "focus", id, WORK_FOCUS, WORK_FOCUS_LABELS, (v) => work.focus === v),
-    () => workTextField(id, "goal", "Work goal", "For example: Fix 3 bugs.", work.goal)
+    () => workTextField(id, "goal", "Work goal", "For example: Finish the monthly report.", work.goal)
       + (withSteps ? workSteps(id, work.goal_steps) : ""),
     () => workChoices("checkbox", "derailer", id, DERAILERS, DERAILER_LABELS, (v) => (work.derailers || []).includes(v)),
   ][index]();
@@ -737,17 +788,120 @@ export function renderWorkQuestion(index, work, hours, prefix, { hideLegend = fa
 
 // --- Nav and module pages ---
 
-// The nav's links: Home, the modules that are switched on, Insights, Settings.
-// areas: [{ id, label }]; current: the page showing ("home", a module id or "settings").
-export function renderNav(areas, modules, current) {
-  const link = (page, href, text, extra = "") =>
-    `<a class="nav-link${extra}" href="${href}"${page === current || (page === "focus" && current === "focus-stats") ? ' aria-current="page"' : ""}>${icon(page, "nav-icon")}<span>${escapeHtml(text)}</span></a>`;
-  const shown = areas.filter((a) => modules.includes(a.id));
-  const label = shown.length > 0 ? `<p class="nav-label">Modules</p>` : "";
-  const moduleLinks = shown.map((a) => link(a.id, `#/${escapeHtml(a.id)}`, a.label)).join("");
-  const focus = modules.some((id) => id === "study" || id === "work")
-    ? link("focus", "#/focus", "Focus", " nav-focus") : "";
-  return `${link("home", "#/", "Home")}${label}${moduleLinks}${focus}${link("insights", "#/insights", "Insights", " nav-insights")}${link("settings", "#/settings", "Settings", " nav-settings")}`;
+const NAV_NAMES = { home: "Home", insights: "Insights", focus: "Focus", settings: "Settings" };
+const MARK_WORDS = { open: "not logged yet", logged: "logged today", rest: "rest day" };
+
+function navShown(areas, modules) {
+  return areas.filter((a) => modules.includes(a.id));
+}
+
+const navName = (shown, page) => shown.find((a) => a.id === page)?.label ?? NAV_NAMES[page];
+const navHref = (page) => (page === "home" ? "#/" : `#/${escapeHtml(page)}`);
+const navNameSpan = (name) => `<span class="nav-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`;
+
+// One link: a module's carries its mark for today. mark: { state } or undefined while unknown.
+function navLink(page, name, { current = false, bar = true, mark } = {}) {
+  const words = [];
+  let marks = "";
+  if (mark) {
+    const said = MARK_WORDS[mark.state];
+    marks = `<span class="nav-mark is-${escapeHtml(mark.state)}" title="${said}">${mark.state === "logged" ? icon("check", "nav-check") : ""}</span>`;
+    words.push(said);
+  }
+  const extra = page === "settings" || page === "insights" || page === "focus" ? ` nav-${page}` : "";
+  return `<a class="nav-link${extra}" href="${navHref(page)}"${current ? ' aria-current="page"' : ""}${bar ? "" : ' data-bar="no"'}>`
+    + `<span class="nav-face">${icon(page, "nav-icon")}<span class="nav-marks" aria-hidden="true">${marks}</span></span>${navNameSpan(name)}`
+    + `${words.length ? `<span class="visually-hidden">, ${words.join(", ")}</span>` : ""}</a>`;
+}
+
+// The small ring: a track, then the arc or the stopwatch's point.
+function navRing(running, timer, now, size, radius) {
+  const half = size / 2;
+  const circle = (name, extra = "") => `<circle class="${name}" cx="${half}" cy="${half}" r="${radius}"${extra}/>`;
+  let over = "";
+  if (running?.watch) over = `<circle class="nav-point" cx="${half}" cy="${half - radius}" r="${size > 20 ? 3 : 2}"/>`;
+  else if (running && running.state !== "ready" && running.state !== "away") {
+    over = circle("nav-arc", ` data-timer-ring pathLength="100" stroke-dasharray="${Math.round(ringShare(timer, now) * 1000) / 10} 100" transform="rotate(-90 ${half} ${half})"`);
+  }
+  return `<svg viewBox="0 0 ${size} ${size}">${circle("nav-track")}${over}</svg>`;
+}
+
+function navTime(running, timer, now, name) {
+  if (running.state === "away") return `<span class="${name}" aria-hidden="true">?</span>`;
+  const text = readoutText(timer, now);
+  return `<span class="${name}" aria-hidden="true" data-timer-text${text.length > 5 ? " data-long" : ""}>${text}</span>`;
+}
+
+// Focus: a link like the others, with the time at its end while a session runs.
+function navFocus(running, timer, now, { current, bar }) {
+  const said = running ? ` data-nav-timer data-state="${running.state}" aria-label="${escapeHtml(running.said)}"` : "";
+  return `<a class="nav-link nav-focus" href="#/focus"${current ? ' aria-current="page"' : ""}${bar ? "" : ' data-bar="no"'}${said}>`
+    + `<span class="nav-face">${icon("focus", "nav-icon")}</span>${navNameSpan("Focus")}`
+    + `${running ? navTime(running, timer, now, "nav-end") : ""}</a>`;
+}
+
+// The bar's own strip for a running timer.
+function navStrip(running, timer, now) {
+  if (!running) return '<span class="nav-strip" hidden></span>';
+  return `<a class="nav-strip" href="#/focus" data-nav-timer data-state="${running.state}" aria-label="${escapeHtml(running.said)}">`
+    + `<span class="nav-dial" aria-hidden="true">${navRing(running, timer, now, 20, 8.5)}</span>`
+    + `<span class="nav-words" aria-hidden="true">${running.strip}</span>`
+    + `${navTime(running, timer, now, "nav-time")}${icon("arrow-right", "icon-arrow")}</a>`;
+}
+
+// The menu's links, in the order on screen: Home and Focus, the modules that are on, then Insights and Settings.
+// The column shows them all; data-bar="no" marks the ones the phone's bar leaves to More.
+// areas: [{ id, label }]; current: the page showing; marks: today's from GET /api/nav;
+// timer: the running one; picked: the modules chosen for the bar; open: whether the More sheet is.
+export function renderNav(areas, modules, current, { marks = [], timer = IDLE, now = 0, picked = [], open = false } = {}) {
+  const shown = navShown(areas, modules);
+  const ids = shown.map((a) => a.id);
+  const bar = barLinks(ids, picked);
+  const at = current === "focus-stats" ? "focus" : current;
+  // On Focus the big clock is on the page, so the menu shows no time.
+  const running = current === "focus" ? null : navTimer(timer, now);
+  const link = (page) => navLink(page, navName(shown, page), {
+    current: page === at, bar: bar.links.includes(page), mark: marks.find((m) => m.id === page),
+  });
+  const list = ids.length > 0
+    ? `<p class="nav-label" aria-hidden="true">Modules</p><ul class="nav-modules" aria-label="Modules">${ids.map((id) => `<li>${link(id)}</li>`).join("")}</ul>`
+      + '<p class="nav-label" aria-hidden="true">General</p>'
+    : "";
+  const focus = navOrder(ids).includes("focus")
+    ? navFocus(running, timer, now, { current: at === "focus", bar: bar.links.includes("focus") }) : "";
+  const inSheet = navOrder(ids).includes(at) && !bar.links.includes(at);
+  const more = bar.more
+    ? `<button type="button" class="nav-link nav-more" aria-haspopup="dialog" aria-expanded="${open}"${inSheet ? ' aria-current="page"' : ""}>`
+      + `<span class="nav-face">${icon("more", "nav-icon")}</span>${navNameSpan("More")}</button>`
+    : "";
+  return `${navStrip(running, timer, now)}${link("home")}${focus}${list}${link("insights")}${link("settings")}${more}`;
+}
+
+// The More sheet: what the bar doesn't show, or (ticks set) the choice of the bar's modules.
+export function renderNavSheet(areas, modules, current, { marks = [], picked = [], ticks = null } = {}) {
+  const shown = navShown(areas, modules);
+  const ids = shown.map((a) => a.id);
+  const at = current === "focus-stats" ? "focus" : current;
+  const head = '<div class="nav-sheet-head"><h2 id="nav-sheet-title">More</h2>'
+    + '<button type="button" class="btn btn-small btn-ghost" data-nav-close>Close</button></div>';
+  if (ticks) {
+    const full = ticks.length >= 3;
+    const boxes = shown.map((a) => {
+      const on = ticks.includes(a.id);
+      return `<li><label class="nav-pick"><input type="checkbox" value="${escapeHtml(a.id)}"${on ? " checked" : ""}${full && !on ? " disabled" : ""}>`
+        + `${icon(a.id, "nav-icon")}${navNameSpan(a.label)}</label></li>`;
+    }).join("");
+    return `${head}<ul class="nav-picks" aria-label="Modules in the bar">${boxes}</ul>`
+      + `<p class="hint">${full ? "Untick one first." : ""}</p><button type="button" class="btn" data-nav-done>Done</button>`;
+  }
+  const bar = barLinks(ids, picked);
+  const left = navOrder(ids).filter((page) => !bar.links.includes(page));
+  const row = (page) => navLink(page, navName(shown, page), { current: page === at, mark: marks.find((m) => m.id === page) });
+  const rest = left.filter((page) => ids.includes(page)).map(row).join("");
+  const rows = left.filter((page) => !ids.includes(page)).map(row).join("")
+    + (rest && `<p class="nav-label" aria-hidden="true">Modules</p>${rest}`);
+  const choose = ids.length > 3 ? '<button type="button" class="nav-link nav-choose" data-nav-choose>Choose what\'s in the bar</button>' : "";
+  return `${head}<div class="nav-rows">${rows}</div>${choose}`;
 }
 
 // "2026-11-06" -> "Fri 6"; today's own date -> "Today".
@@ -772,7 +926,7 @@ function logNumber(name, label, step, value) {
 function logTime(name, label, value, hint) {
   return `<div class="field">
       <label for="mod-log-${name}">${label}</label>
-      <input id="mod-log-${name}" name="${name}" ${TIME_BOX} value="${escapeHtml(value)}" aria-describedby="mod-log-${name}-hint">
+      ${timeField(`<input id="mod-log-${name}" name="${name}" ${TIME_BOX} value="${escapeHtml(value)}" aria-describedby="mod-log-${name}-hint">`, label)}
       <p class="hint time-hint" id="mod-log-${name}-hint">${hint}</p>
     </div>`;
 }
@@ -871,41 +1025,52 @@ function morningFields(day) {
   </div>`;
 }
 
-// The Nights chart: each of the last 14 nights as a band from bedtime to wake, on a clock
-// axis that fits them (so a 00:30 bedtime sits just after 23:30, not a day away). The
-// schedule, if any, is a shaded band behind them; a night without both times is a gap.
-// nights: [{ date, bedtime, wake_time }], oldest first.
-export function nightsChart(nights, schedule, today) {
+// The Nights chart: each of the last 14 nights hangs from its bedtime to its wake-up on a clock
+// that fits them (so a 00:30 bedtime sits just under 23:30, not a day away). The schedule, if any,
+// is a shaded band across it, tonight a dashed outline, and a night without both times a gap.
+// A tap on a night shows it on the dial (dial.js). On a narrow panel only the last 7 show.
+// nights: [{ date, bedtime, wake_time }], oldest first; tonight: { bedtime, wake_time } or null.
+export function nightsChart(nights, schedule, today, tonight = null) {
   const afterNoon = (t) => (minutesOf(t) - 720 + MINUTES_A_DAY) % MINUTES_A_DAY;
   const span = (bed, wake) => [afterNoon(bed), afterNoon(bed) + gapMinutes(bed, wake)];
   const spans = nights.map((n) => (n.bedtime && n.wake_time ? span(n.bedtime, n.wake_time) : null));
   const plan = schedule ? span(schedule.bedtime, schedule.wake_time) : null;
-  const ends = [...spans.filter(Boolean), ...(plan ? [plan] : [])].flat();
-  if (!spans.some(Boolean)) return `<p class="hint">No nights with both times yet. Log when you went to bed and got up to see them here.</p>`;
+  const next = tonight ? span(tonight.bedtime, tonight.wake_time) : null;
+  const ends = [...spans, plan, next].filter(Boolean).flat();
+  const none = `<p class="hint nights-none">No nights with both times yet. Log when you went to bed and got up to see them here.</p>`;
+  if (ends.length === 0) return none;
   const start = Math.floor((Math.min(...ends) - 30) / 60) * 60;
   const end = Math.ceil((Math.max(...ends) + 30) / 60) * 60;
-  const at = (m) => `${Math.round(((m - start) / (end - start)) * 1000) / 10}%`;
-  const width = ([a, b]) => `${Math.round(((b - a) / (end - start)) * 1000) / 10}%`;
+  const share = (m) => Math.round((m / (end - start)) * 1000) / 10;
+  const place = ([a, b]) => `top: ${share(a - start)}%; height: ${share(b - a)}%`;
   const clock = (m) => `${String(Math.floor(((m + 720) % MINUTES_A_DAY) / 60)).padStart(2, "0")}:00`;
   const step = end - start > 12 * 60 ? 180 : 120;
   const ticks = [];
   for (let m = Math.ceil(start / step) * step; m <= end; m += step) ticks.push(m);
 
-  const planBand = plan ? `<span class="night-plan" style="left: ${at(plan[0])}; width: ${width(plan)}"></span>` : "";
-  const rows = nights.map((n, i) => {
+  const columns = nights.map((n, i) => {
     const s = spans[i];
     const label = dayLabel(n.date, today);
-    return `<li class="night${s ? "" : " is-gap"}">
-        <span class="night-day" aria-hidden="true">${escapeHtml(label)}</span>
-        <span class="night-track">${planBand}${s ? `<span class="night-band" style="left: ${at(s[0])}; width: ${width(s)}"></span>` : ""}</span>
-        <span class="visually-hidden">${escapeHtml(s ? `${label}: in bed ${n.bedtime}, up ${n.wake_time}` : `${label}: not logged`)}</span>
-      </li>`;
+    const [day, date = ""] = label.split(" ");
+    const name = `<span class="night-day" aria-hidden="true">${day}${date ? ` <span class="night-date">${date}</span>` : ""}</span>`;
+    if (!s) return `<li class="night is-gap"><span class="night-track"></span>${name}<span class="visually-hidden">${escapeHtml(label)}: not logged</span></li>`;
+    return `<li class="night"><button type="button" class="night-pick" data-night="${escapeHtml(n.date)}" data-bed="${escapeHtml(n.bedtime)}" data-wake="${escapeHtml(n.wake_time)}"
+          data-label="Night to ${escapeHtml(label)}"${n.date === today ? " data-last" : ""} aria-pressed="false">
+        <span class="night-track"><span class="night-band" style="${place(s)}"></span></span>${name}
+        <span class="visually-hidden">${escapeHtml(`${label}: in bed ${n.bedtime}, up ${n.wake_time}`)}</span>
+      </button></li>`;
   }).join("");
   return `<div class="nights-chart">
-    <ol class="nights" aria-label="Bed and wake times, last 14 nights">${rows}</ol>
-    <div class="nights-axis" aria-hidden="true"><span></span><span class="night-track">${ticks.map((m) => `<span style="left: ${at(m)}">${clock(m)}</span>`).join("")}</span></div>
-    ${plan ? `<p class="hint chart-key"><span class="plan-swatch" aria-hidden="true"></span>Shaded: your schedule, ${escapeHtml(schedule.bedtime)} to ${escapeHtml(schedule.wake_time)}</p>` : ""}
-  </div>`;
+    <div class="nights-axis" aria-hidden="true">${ticks.map((m) => `<span style="top: ${share(m - start)}%">${clock(m)}</span>`).join("")}</div>
+    <div class="nights-field">
+      <div class="nights-lines" aria-hidden="true">${plan ? `<span class="night-plan" style="${place(plan)}"></span>` : ""}${ticks.map((m) => `<span class="night-line" style="top: ${share(m - start)}%"></span>`).join("")}</div>
+      <ol class="nights" style="--nights: ${nights.length + (next ? 1 : 0)}" aria-label="Bed and wake times, last 14 nights">${columns}
+        ${next ? `<li class="night is-tonight" aria-hidden="true"><span class="night-track"><span class="night-next" style="${place(next)}"></span></span><span class="night-day">${icon("moon")}</span></li>` : ""}
+      </ol>
+    </div>
+  </div>
+  ${plan ? `<p class="hint chart-key"><span><span class="plan-swatch" aria-hidden="true"></span>Shaded: your schedule, ${escapeHtml(schedule.bedtime)} to ${escapeHtml(schedule.wake_time)}</span>${next ? `<span aria-hidden="true"><span class="next-swatch"></span>Tonight</span>` : ""}</p>` : ""}
+  ${spans.some(Boolean) ? `<p class="hint night-said" role="status" data-hint="Pick a night to see its hours.">Pick a night to see its hours.</p>` : none}`;
 }
 
 // Under the Nights chart: how much your bedtime moved in the last 7 days, and weekend drift.
@@ -915,7 +1080,8 @@ function rhythmLines(rhythm) {
     rhythm.drift && `Bedtime moved ${rhythm.drift} over the last 7 days.`,
     rhythm.jetlag && `Weekend nights sit ${rhythm.jetlag} away from your weekday rhythm.`,
   ].filter(Boolean);
-  return lines.map((line) => `<p class="hint nights-note">${escapeHtml(line)}</p>`).join("");
+  if (lines.length === 0) return "";
+  return `<div class="nights-found">${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div>`;
 }
 
 // Today's log fields for one module. The names match the Home log form.
@@ -927,7 +1093,7 @@ function moduleLogFields(areaId, day, settings, stampState, usualTimes = null) {
     <div class="sleep-times sleep-log-times">
       ${logTimeBlock("bedtime", "In bed", "When you got into bed to sleep", day.bedtime, usual.bedtime)}
       ${logTimeBlock("wake_time", "Up", "When you got out of bed", day.wake_time, usual.wake_time)}
-      <output class="sleep-gap">${escapeHtml(gapText(day.bedtime, day.wake_time))}</output>
+      <output class="sleep-gap visually-hidden">${escapeHtml(gapText(day.bedtime, day.wake_time))}</output>
     </div>
     ${morningFields(day)}`;
   }
@@ -1049,7 +1215,7 @@ export function renderClientPick(clients, chosen, id, hidden = false) {
   if (open.length === 0) return "";
   const option = (value, name) => `<option value="${escapeHtml(value)}"${value === (chosen || "") ? " selected" : ""}>${escapeHtml(name)}</option>`;
   return `<div class="client-pick" data-client-pick${hidden ? " hidden" : ""}>
-      <label for="${escapeHtml(id)}">Client</label>
+      <label for="${escapeHtml(id)}">Client or project</label>
       <select id="${escapeHtml(id)}" name="client">${option("", "None")}${open.map((c) => option(c.id, c.name)).join("")}</select>
     </div>`;
 }
@@ -1078,22 +1244,17 @@ function clientMark(clients, id) {
 }
 
 // One line about a timer running for a module, linking to its page; "" when none is.
-// Used on Home and on the other module's page.
-export function timerLine(timer, now, toFocus = false) {
+// Used on the other module's page; the menu has the time.
+export function timerLine(timer) {
   const label = SESSION_AREAS[timer.area];
   if (!label) return "";
-  const href = toFocus ? "#/focus" : `#/${escapeHtml(timer.area)}`;
-  const link = (text) => `<a href="${href}">${escapeHtml(text)}</a>`;
+  const link = (text) => `<a href="#/${escapeHtml(timer.area)}">${escapeHtml(text)}</a>`;
   if (timer.phase === "away") return `<p class="focus-line">${link(`A ${label} session needs an answer`)}</p>`;
-  if (timer.phase === "watch") {
-    return `<p class="focus-line">${link(`${label} stopwatch`)} · <span class="focus-time" data-timer-text role="timer">`
-      + `${readoutText(timer, now)}</span> counted${isPaused(timer) ? " · paused" : ""}</p>`;
-  }
+  if (timer.phase === "watch") return `<p class="focus-line">${link(`${label} stopwatch`)}${isPaused(timer) ? " · paused" : ""}</p>`;
   if (timer.phase !== "focus" && timer.phase !== "break") return "";
   const what = timer.phase === "focus" ? `${label} session ${timer.round} of ${roundSize(timer)}` : `${label} break`;
   const state = timer.waiting ? " · ready to start" : isPaused(timer) ? " · paused" : "";
-  return `<p class="focus-line">${link(what)} · <span class="focus-time" data-timer-text role="timer">`
-    + `${readoutText(timer, now)}</span> left${state}</p>`;
+  return `<p class="focus-line">${link(what)}${state}</p>`;
 }
 
 // The running timer's buttons. Resume becomes "Start break" / "Start session" when the
@@ -1120,25 +1281,6 @@ export function timerButtons(timer) {
   return { toggle, more };
 }
 
-// The time as an LCD readout in a bezel: a seven-segment face, unlit "8"s behind the lit
-// digits, and under a countdown a timeline of the time left. The stopwatch has no limit to
-// show, so it gets no timeline.
-function focusRing(timer, now) {
-  const share = Math.round(ringShare(timer, now) * 1000) / 10;
-  const text = readoutText(timer, now);
-  const what = timer.phase === "watch" ? "Time counted " : "Time left ";
-  return `<div class="focus-ring focus-lcd" data-phase="${escapeHtml(timer.phase)}">
-    <p class="focus-clock">
-      <span class="lcd-ghost" aria-hidden="true" data-timer-ghost>${text.replace(/\d/g, "8")}</span>
-      <span class="visually-hidden">${what}</span><span class="lcd-digits" data-timer-text role="timer">${text}</span>
-    </p>
-    ${timer.phase === "watch" ? "" : `<svg class="lcd-timeline" viewBox="0 0 200 4" preserveAspectRatio="none" aria-hidden="true">
-      <line class="focus-ring-track" x1="2" y1="2" x2="198" y2="2" pathLength="100"/>
-      <line class="focus-ring-fill" data-timer-ring x1="2" y1="2" x2="198" y2="2" pathLength="100" stroke-dasharray="${share} 100"/>
-    </svg>`}
-  </div>`;
-}
-
 // The task names of recent sessions in one area, newest first and each once: the task
 // popover's Recent tab. log: the Focus page's days, newest first.
 export function recentTasks(log, area, limit = 8) {
@@ -1155,11 +1297,11 @@ export function recentTasks(log, area, limit = 8) {
 // The Focus page's task picker, after TickTick's: "No task ›" opens a popover with Recent,
 // Task and Habit tabs, a search box and grouped rows. The choice is kept in a hidden input
 // with the form's task id, so the start form reads it as before.
-// sources: { recent: [names], habits: [names], area, showHabits }. With an area, only that
-// module's tasks are listed (and older tasks that have no module yet). showHabits: false
+// sources: { recent: [names], habits: [names], area }. With an area, only that
+// module's tasks are listed (and older tasks that have no module yet).
 // drops the Habit tab, as the module pages do.
 export function renderTaskPopover(id, tasks, goals, chosen, sources = {}) {
-  const { recent = [], habits = [], estimates = {}, tallies = {}, area = null, showHabits = true } = sources;
+  const { recent = [], habits = [], estimates = {}, tallies = {}, area = null } = sources;
   const tally = (text) => {
     const done = tallies[text] || 0;
     const planned = estimates[text] || 0;
@@ -1178,7 +1320,7 @@ export function renderTaskPopover(id, tasks, goals, chosen, sources = {}) {
   const panes = [
     ["recent", "Recent", group("", recent) || empty("No recent tasks yet.")],
     ["task", "Task", (group("Today", open) + group("Study goals", goalNames)) || empty("No tasks for today. Add them on Home.")],
-    ...(showHabits ? [["habit", "Habit", group("", habits) || empty("No habits yet.")]] : []),
+    ["habit", "Habit", group("", habits) || empty("No habits yet.")],
   ];
   const tabs = panes.map(([key, label]) => `<button type="button" class="segment" role="tab" id="${pid}-pop-tab-${key}"
         aria-controls="${pid}-pop-panel-${key}" aria-selected="${key === "task"}" tabindex="${key === "task" ? 0 : -1}" data-tab="${key}">${label}</button>`).join("");
@@ -1248,115 +1390,19 @@ export function renderFocusAreaPicker(options, selected, name) {
 
 const FOCUS_MODES = [["timer", "Timer"], ["stopwatch", "Stopwatch"]];
 
-// The session length as a badge ("25 Min." and a pencil) that opens in place into a
-// minutes card and a check. #focus-own holds the minutes the form starts with.
-const PENCIL = `<svg class="duration-icon duration-pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>`;
-const CHECK = `<svg class="duration-icon duration-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
-function durationControl(minutes) {
-  return `<div class="duration" data-duration data-open="false" role="group" aria-label="Session length">
-      <input type="hidden" id="focus-own" name="focus-own" value="${minutes}">
-      <label class="duration-card duration-mins">
-        <input class="duration-num" name="duration-mins" type="text" inputmode="numeric" maxlength="3" value="${minutes}" tabindex="-1" aria-label="Minutes" aria-describedby="focus-own-hint">
-        <span class="duration-unit">Min.</span>
-      </label>
-      <button type="button" class="duration-card duration-toggle" data-duration-toggle aria-expanded="false" aria-label="Change length">${PENCIL}${CHECK}</button>
-    </div>`;
-}
-
-// The start forms, in two tabs: Timer (a set length, counted down in rounds of sessions and
-// breaks) and Stopwatch (counts up until stopped). mode: the tab to show first.
-// areaOptions, when given, adds a Study/Work switch to both forms; the checked radio is
-// read at submit time so changing it doesn't need a full panel redraw.
-function focusStartForm(areaId, timer, tasks, goals = [], mode = "timer", areaOptions = null, sources = {}) {
-  const done = timer.phase === "done" && timer.area === areaId;
-  const minutes = done ? timer.minutes : 25;
-  const chosen = done ? timer.task : null;
-  const area = escapeHtml(areaId);
-  const picker = areaOptions ? renderFocusAreaPicker(areaOptions, areaId, "focus-area") : "";
-  const watchPicker = areaOptions ? renderFocusAreaPicker(areaOptions, areaId, "watch-area") : "";
-  const formGoals = areaId === "study" ? goals : [];
-  const clientPick = (id) => renderClientPick(sources.clients, done ? timer.client : sources.lastClient, id, areaId !== "work");
-  const tabs = FOCUS_MODES.map(([key, label]) => `<button type="button" class="segment" role="tab" id="focus-tab-${key}"
-      aria-controls="focus-pane-${key}" aria-selected="${key === mode}" tabindex="${key === mode ? 0 : -1}" data-tab="${key}">${label}</button>`).join("");
-  return `<div class="segmented focus-modes" role="tablist" aria-label="Focus mode" data-tabs="focus-${area}"${pillPlace(FOCUS_MODES.length, FOCUS_MODES.findIndex(([key]) => key === mode))}>${SEGMENT_PILL}${tabs}</div>
-  <div class="focus-pane" id="focus-pane-timer" role="tabpanel" aria-labelledby="focus-tab-timer"${mode === "timer" ? "" : " hidden"}>
-  <form id="focus-form" class="focus-form" data-area="${area}" novalidate>
-    ${picker}
-    ${done ? `<p class="focus-note">Round done: ${roundSize(timer)} sessions. Take a proper break.</p>` : ""}
-    ${durationControl(minutes)}
-    <p class="hint" id="focus-own-hint">1 to ${MAX_MINUTES} minutes. Rounds of sessions with breaks between.</p>
-    <div class="focus-task-picker">${renderTaskPopover("focus-task", tasks, formGoals, chosen, { ...sources, showHabits: false })}</div>
-    ${clientPick("focus-client")}
-    <div class="task-estimate-slot" data-task-estimate-slot>${renderTaskEstimate(chosen, sources.tallies?.[chosen] || 0, sources.estimates?.[chosen] || 0)}</div>
-    <div class="form-actions">
-      <button type="submit" class="btn btn-main">${done ? "Start another round" : "Start"}</button>
-    </div>
-  </form>
-  </div>
-  <div class="focus-pane" id="focus-pane-stopwatch" role="tabpanel" aria-labelledby="focus-tab-stopwatch"${mode === "stopwatch" ? "" : " hidden"}>
-  <form id="watch-form" class="focus-form" data-area="${area}" novalidate>
-    ${watchPicker}
-    <p class="hint">Counts up until you stop it, for up to ${MAX_MINUTES / 60} hours. Stop saves the whole minutes.</p>
-    <div class="focus-task-picker">${renderTaskPopover("watch-task", tasks, formGoals, chosen, { ...sources, showHabits: false })}</div>
-    ${clientPick("watch-client")}
-    <div class="form-actions">
-      <button type="submit" class="btn btn-main">Start stopwatch</button>
-    </div>
-  </form>
-  </div>`;
-}
-
-// The timer part of a module's focus panel, for whatever the timer is doing now.
+// The Focus page's timer, also on the Study and Work stage, laid out like TickTick's Focus
+// screen: the mode switch on top, "Focus ›" (the task), a large ring with the time, and one Start
+// pill. Clicking the time opens the minute wheel from the Pixlpin timer in the ring's place.
+// Running, the ring counts down and the controls sit under it.
 // timer: the state from timer.js; tasks: today's focus tasks; message: a short note to show;
-// goals: study goal names for the task picker (Study only); mode: "timer" or "stopwatch",
-// the tab the start forms open on.
-export function renderFocusPanel(areaId, timer, tasks, now, message = "", goals = [], mode = "timer", areaOptions = null, sources = {}) {
+// goals: study goal names for the task picker (Study only); mode: "timer" or "stopwatch", the tab
+// the start forms open on. areaOptions, when given, adds a Study/Work switch to both forms.
+export function renderFocusCard(areaId, timer, tasks, now, message = "", goals = [], mode = "timer", areaOptions = null, sources = {}) {
   const note = message ? `<p class="focus-message">${escapeHtml(message)}</p>` : "";
   const busy = ["focus", "break", "away", "watch"].includes(timer.phase);
   // On the Focus page the running timer chooses the area; while idle the radio does.
   const effectiveArea = areaOptions && busy && SESSION_AREAS[timer.area] ? timer.area : areaId;
-  if (busy && timer.area !== effectiveArea) return `${timerLine(timer, now)}${note}`;
-
-  if (timer.phase === "away") {
-    const p = timer.pending;
-    return `<p class="focus-note">Your ${escapeHtml(durationText(p.minutes))} session ended at ${escapeHtml(p.ended_at)} while Compass wasn't open. Save it?</p>
-    <div class="form-actions">
-      <button type="button" class="btn btn-primary" data-focus="keep">Save session</button>
-      <button type="button" class="btn btn-ghost" data-focus="drop">Discard session</button>
-    </div>${note}`;
-  }
-  if (!busy) return `${focusStartForm(areaId, timer, tasks, goals, mode, areaOptions, sources)}${note}`;
-
-  const paused = isPaused(timer);
-  const watch = timer.phase === "watch";
-  const task = [timer.task, clientName(sources.clients, timer.client)].filter(Boolean).map((text) => ` · ${text}`).join("");
-  const prefix = areaOptions ? `${SESSION_AREAS[effectiveArea] || ""} ` : "";
-  const sentence = (text) => areaOptions ? `${prefix}${text}` : text.charAt(0).toUpperCase() + text.slice(1);
-  let what = sentence(`stopwatch${task}`);
-  if (!watch) {
-    const phrase = timer.phase === "focus"
-      ? `session ${timer.round} of ${roundSize(timer)}${task}`
-      : timer.long ? "long break · the round ends after it" : `break · then session ${timer.round + 1} of ${roundSize(timer)}`;
-    what = sentence(phrase);
-  }
-  const { toggle, more } = timerButtons(timer);
-  return `<div class="focus-running" data-phase="${escapeHtml(timer.phase)}"${paused ? " data-paused" : ""}>
-    ${focusRing(timer, now)}
-    <p class="focus-what">${escapeHtml(what)}${timer.waiting ? " · ready to start" : paused ? " · paused" : ""}</p>
-    <div class="form-actions focus-actions">${toggle}${more}</div>
-  </div>${note}`;
-}
-
-// The Focus page's timer, laid out like TickTick's Focus screen: the mode switch on top,
-// "Focus ›" (the task), a large ring with the time, and one Start pill. Clicking the time
-// opens the minute wheel from the Pixlpin timer in the ring's place. Running, the ring
-// counts down and the controls sit under it. Monochrome: no colour on the Focus page.
-// Same arguments as renderFocusPanel, so the Focus page and its live redraw share wiring.
-export function renderFocusCard(areaId, timer, tasks, now, message = "", goals = [], mode = "timer", areaOptions = null, sources = {}) {
-  const note = message ? `<p class="focus-message">${escapeHtml(message)}</p>` : "";
-  const busy = ["focus", "break", "away", "watch"].includes(timer.phase);
-  const effectiveArea = areaOptions && busy && SESSION_AREAS[timer.area] ? timer.area : areaId;
-  if (busy && timer.area !== effectiveArea) return `${timerLine(timer, now)}${note}`;
+  if (busy && timer.area !== effectiveArea) return `${timerLine(timer)}${note}`;
 
   if (timer.phase === "away") {
     const p = timer.pending;
@@ -1395,9 +1441,30 @@ export function renderFocusCard(areaId, timer, tasks, now, message = "", goals =
     <p class="focus-card-head">${label}${timer.waiting ? " · ready to start" : paused ? " · paused" : ""}</p>
     ${focusDial(share, timer.phase === "focus" ? `<button type="button" class="focus-adjust is-less" data-focus="less"
         aria-label="${ADJUST_STEP} minutes less">−</button>${time}<button type="button" class="focus-adjust is-more" data-focus="more"
-        aria-label="${ADJUST_STEP} minutes more">+</button>` : time, !watch)}
+        aria-label="${ADJUST_STEP} minutes more">+</button>${timer.waiting ? "" : onlyClockButton}` : watch ? time + onlyClockButton : time, !watch)}
     <div class="form-actions focus-card-actions">${toggle}${more}</div>
   </div>${note}`;
+}
+
+const onlyClockButton = `<button type="button" class="only-clock-open" data-only-clock aria-label="Only the clock" title="Only the clock">${icon("maximize")}</button>`;
+
+// Only the clock (onlyclock.js): the dial by itself, and the buttons that show when someone moves or taps.
+// Strict mode leaves just the way back to the page.
+export function renderOnlyClock(timer, now) {
+  const watch = timer.phase === "watch";
+  const share = watch ? 0 : Math.round(ringShare(timer, now) * 1000) / 10;
+  const text = readoutText(timer, now);
+  const time = `<p class="focus-card-time">
+      <span class="visually-hidden">${watch ? "Time counted " : "Time left "}</span><span class="visually-hidden" data-timer-text role="timer">${text}</span><span class="focus-digits" data-timer-digits aria-hidden="true">${timeDigits(text)}</span>
+    </p>`;
+  const paused = isPaused(timer);
+  const toggle = paused ? '<button type="button" class="btn" data-focus="resume">Resume</button>'
+    : isStrict(timer) ? "" : '<button type="button" class="btn" data-focus="pause">Pause</button>';
+  const end = isStrict(timer) ? "" : `<button type="button" class="btn" data-focus="finish">${watch ? "Stop and save" : "Finish early"}</button>`;
+  return {
+    clock: `<div class="focus-card" data-state="running" data-phase="${escapeHtml(timer.phase)}"${paused ? " data-paused" : ""}>${focusDial(share, time, !watch)}</div>`,
+    buttons: `${toggle}${end}<button type="button" class="btn" data-only-out>Show the page</button>`,
+  };
 }
 
 // "24:59" as one slot per character, so app.js can roll just the digits that change.
@@ -1407,7 +1474,7 @@ export const timeDigits = (text) => [...String(text)]
 // The ring with whatever sits inside it. share: the filled part, 0 to 100, drawn from 12
 // o'clock; live: whether app.js keeps it moving (only a running countdown).
 function focusDial(share, inside, live = false) {
-  return `<div class="focus-card-dial">
+  return `<div class="focus-card-dial"${live ? ` style="--at: ${share}"` : ""}>
       <svg class="focus-card-ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="focus-ring-track" cx="50" cy="50" r="47" pathLength="100"/>
         <circle class="focus-ring-fill"${live ? " data-timer-ring" : ""} cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="${share} 100"/>
@@ -1445,12 +1512,12 @@ function focusCardStart(areaId, timer, tasks, goals, mode, areaOptions, sources 
       <input type="radio" name="focus-minutes" value="${n}"${n === minutes ? " checked" : ""}>
       <span>${n}<span class="visually-hidden"> minutes</span></span>
     </label>`).join("");
-  const chosen = done ? timer.task : sources.preset || null;
+  const chosen = sources.preset || (done ? timer.task : null);
   const area = escapeHtml(areaId);
   const formGoals = areaId === "study" ? goals : [];
   const areaSwitch = (name) => areaOptions ? renderFocusAreaPicker(areaOptions, areaId, name) : "";
   const taskLine = (id, clientId) => `<div class="focus-task-picker">${renderTaskPopover(id, tasks, formGoals, chosen, sources)}</div>
-        ${renderClientPick(sources.clients, done ? timer.client : sources.lastClient, clientId, areaId !== "work")}`;
+        ${renderClientPick(sources.clients, sources.client || (done ? timer.client : sources.lastClient), clientId, areaId !== "work")}`;
   const tabs = FOCUS_MODES.map(([key, label]) => `<button type="button" class="segment" role="tab" id="focus-tab-${key}"
       aria-controls="focus-pane-${key}" aria-selected="${key === mode}" tabindex="${key === mode ? 0 : -1}" data-tab="${key}">${label}</button>`).join("");
   const timerDial = focusDial(100, `<button type="button" class="focus-card-trigger" data-focus-card-open
@@ -1505,11 +1572,11 @@ function focusCardStart(areaId, timer, tasks, goals, mode, areaOptions, sources 
   </div>`;
 }
 
-// Home: today's focus sessions in one line, and the timer if one is running.
+// Home: today's focus sessions in one line. A running timer shows in the menu.
 // focus: the dashboard's { today: { count, minutes, study, work } }.
-export function renderFocusSummary(focus, timer = IDLE, now = 0, toFocus = true) {
+export function renderFocusSummary(focus) {
   const today = focus.today;
-  if (today.count === 0) return timerLine(timer, now, toFocus);
+  if (today.count === 0) return "";
   const parts = Object.entries(SESSION_AREAS).filter(([id]) => today[id] > 0)
     .map(([id, label]) => `${label} ${durationText(today[id])}`);
   const sessions = `${today.count} ${today.count === 1 ? "session" : "sessions"} today`;
@@ -1517,7 +1584,7 @@ export function renderFocusSummary(focus, timer = IDLE, now = 0, toFocus = true)
   return `<div class="focus-summary-stat">
       <p class="focus-summary-value">${escapeHtml(durationText(today.minutes))}</p>
       <p class="focus-summary-label">${escapeHtml(label)}</p>
-    </div>${timerLine(timer, now, toFocus)}`;
+    </div>`;
 }
 
 // --- The Focus page ---
@@ -1764,12 +1831,12 @@ export function renderRecordPop(areas, today, clients = []) {
       <p class="record-pop-title" id="record-pop-title">Add a focus record</p>
       ${areaField}
       <div class="field" data-record-new-only>
-        <label for="record-date">Day it started</label>
-        <input id="record-date" name="record-date" type="date" max="${escapeHtml(today)}" value="${escapeHtml(today)}">
+        <label for="record-date-text">Day it started</label>
+        ${dateField({ id: "record-date", name: "record-date", label: "the day it started", value: today, max: today })}
       </div>
       <div class="record-times">
-        <div class="field"><label for="record-start">Start</label><input id="record-start" type="text" inputmode="numeric" placeholder="09:00" autocomplete="off" data-time aria-describedby="record-error"></div>
-        <div class="field"><label for="record-end">End</label><input id="record-end" type="text" inputmode="numeric" placeholder="09:25" autocomplete="off" data-time aria-describedby="record-error"></div>
+        <div class="field"><label for="record-start">Start</label>${timeField(`<input id="record-start" type="text" inputmode="numeric" placeholder="09:00" autocomplete="off" data-time aria-describedby="record-error">`, "start")}</div>
+        <div class="field"><label for="record-end">End</label>${timeField(`<input id="record-end" type="text" inputmode="numeric" placeholder="09:25" autocomplete="off" data-time aria-describedby="record-error">`, "end")}</div>
       </div>
       <div class="field">
         <label for="record-task">Task</label>
@@ -2002,7 +2069,6 @@ export function renderFocusPage(data, timer, tasks, now, message = "", options =
               aria-haspopup="menu" aria-expanded="false" aria-controls="focus-more-menu" aria-label="More focus options">&#8943;</button>
             <div class="focus-more-menu" id="focus-more-menu" role="menu" hidden>
               <button type="button" role="menuitem" data-focus-menu="record">Focus record</button>
-              <button type="button" role="menuitem" data-focus-menu="fullscreen">Full-screen timer</button>
               <button type="button" role="menuitem" data-focus-menu="settings">Timer length</button>
               <button type="button" role="menuitem" data-focus-menu="prefs">Focus settings</button>
             </div>
@@ -2022,61 +2088,71 @@ export function renderFocusPage(data, timer, tasks, now, message = "", options =
   </div>`;
 }
 
-// A module's page: the hero (the last 7 days, with its contributor pills), today's log, the last
-// 7 days, the last 12 weeks and details. Study and Work also get the focus timer and today's sessions.
+// A module's page: the stage (the last 7 days, what stands in its centre, the page's own panels),
+// the figures, today's log, the chart and the details. Study and Work also get the focus timer and
+// today's sessions.
 // area: the module's entry from the dashboard; dates: the 7 days in area.series;
 // day: what is logged today; settings: for the sleep schedule and the work type;
-// focusTimer: the timer's HTML from renderFocusPanel (a fresh start form when not given);
-// extras: the module's own panels from panels.js, as HTML for three places: the side column
-// (after the log), the top of the main column, and under its chart.
+// focusTimer: the timer's HTML from renderFocusCard (a fresh start form when not given);
+// extras: the module's own panels from panels.js, as HTML for each place: beside and under the
+// centre of the stage (top), what stands in the centre when not the timer (dial), the side column
+// after the log (side, sideEnd), under the chart (main), and the full width under both (end).
 export function renderModulePage(area, dates, today, day, settings, focusTimer = "", stampState = "none", extras = {}) {
   const id = escapeHtml(area.id);
   const hasValue = area.value !== null && area.value !== undefined;
   const hasScore = area.score !== null && area.score !== undefined;
   const target = targetText(area.target, area.mode, area.unit);
   const trend = TREND_WORDS[area.trend] && area.trend !== "none"
-    ? `<span class="trend" data-trend="${escapeHtml(area.trend)}">${TREND_WORDS[area.trend]}</span>`
+    ? `<span class="trend" data-trend="${escapeHtml(area.trend)}">${icon(TREND_ICONS[area.trend], "icon-arrow")}${TREND_WORDS[area.trend]}</span>`
     : "";
+  const study = area.id === "study";
   const goals = area.details.goals || [];
   const steps = area.details.steps;
-  const lines = goals.length > 0
-    ? renderStudyGoalList(goals)
-    : area.details.lines.map((line, i) => `<p>${escapeHtml(line)}</p>${steps && steps.after === i ? renderWorkGoalSteps(steps) : ""}`).join("");
+  const rows = area.details.rows;
+  let facts;
+  if (study) facts = renderStudyGoalList(goals);
+  else if (steps && rows.length > steps.after) {
+    const at = steps.after + 1;
+    facts = `${factRows(rows.slice(0, at))}${renderWorkGoalSteps(steps)}${factRows(rows.slice(at))}`;
+  } else facts = factRows(rows);
+  if (area.id === "work" && rows.length === 0) {
+    facts = `<p class="empty">Add your role, goal and hours with Edit work.</p>`;
+  }
   const hasHistory = area.history && area.history.length > 0;
-  const hasNights = Array.isArray(area.nights) && area.nights.length > 0;
-  const chartTab = (range, label, selected) => `<button type="button" class="segment" role="tab" id="chart-tab-${range}"
-        aria-controls="chart-${range}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-tab="${range}"><span class="visually-hidden">Last </span>${label}</button>`;
+  const schedule = settings.sleep_schedule;
+  const hasNights = Array.isArray(area.nights) && area.nights.length > 0 && Boolean(schedule || area.nights.some((n) => n.bedtime));
+  // The chart's tabs, the first one showing. Sleep opens on its nights.
+  const views = [
+    hasNights && { id: "nights", name: "Nights", body: `${nightsChart(area.nights, schedule, today, schedule && area.tonight ? { ...schedule, bedtime: area.tonight.bedtime } : null)}
+      ${rhythmLines(area.rhythm)}` },
+    // Work's days are its seam, on the stage.
+    area.id !== "work" && { id: "days", name: `<span class="visually-hidden">Last </span>7 days`, body: weekBars(area, dates, today) },
+    hasHistory && { id: "weeks", name: `<span class="visually-hidden">Last </span>12 weeks`, body: `${historyBars(area)}
+      ${area.usual ? `<p class="hint chart-key"><span class="usual-swatch" aria-hidden="true"></span>Shaded: your usual range, ${escapeHtml(usualSpan(area))}</p>` : ""}` },
+  ].filter(Boolean);
+  const tabbed = views.length > 1;
   const chart = `<section class="panel module-chart" data-part="chart" aria-labelledby="module-chart-title">
     <div class="panel-head">
-      <h2 id="module-chart-title">Over time</h2>
-      ${hasHistory ? `<div class="segmented" role="tablist" aria-label="Chart range" data-tabs="chart"${pillPlace(hasNights ? 3 : 2, 0)}>${SEGMENT_PILL}
-        ${chartTab("days", "7 days", true)}
-        ${chartTab("weeks", "12 weeks", false)}
-        ${hasNights ? `<button type="button" class="segment" role="tab" id="chart-tab-nights" aria-controls="chart-nights" aria-selected="false" tabindex="-1" data-tab="nights">Nights</button>` : ""}
-      </div>` : `<p class="stat">Last 7 days</p>`}
+      <h2 id="module-chart-title">${titled("trend", area.id === "work" ? "12 weeks" : "Over time")}</h2>
+      ${tabbed ? `<div class="segmented" role="tablist" aria-label="Chart range" data-tabs="${hasNights ? "nights-chart" : "chart"}"${pillPlace(views.length, 0)}>${SEGMENT_PILL}
+        ${views.map((v, i) => `<button type="button" class="segment" role="tab" id="chart-tab-${v.id}" aria-controls="chart-${v.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-tab="${v.id}">${v.name}</button>`).join("")}
+      </div>` : area.id === "work" ? "" : `<p class="stat">Last 7 days</p>`}
     </div>
     ${baselineLine(area.learning, area.usual && { ...area.usual, text: area.usual.text.split(" \u00b7 ").slice(0, 2).join(" \u00b7 ") })}
-    <div class="chart-panel" id="chart-days"${hasHistory ? ` role="tabpanel" aria-labelledby="chart-tab-days"` : ""}>
-      ${weekBars(area, dates, today)}
-    </div>
-    ${hasHistory ? `<div class="chart-panel" id="chart-weeks" role="tabpanel" aria-labelledby="chart-tab-weeks" hidden>
-      ${historyBars(area)}
-      ${area.usual ? `<p class="hint chart-key"><span class="usual-swatch" aria-hidden="true"></span>Shaded: your usual range, ${escapeHtml(usualSpan(area))}</p>` : ""}
-    </div>` : ""}
-    ${hasHistory && hasNights ? `<div class="chart-panel" id="chart-nights" role="tabpanel" aria-labelledby="chart-tab-nights" hidden>
-      ${nightsChart(area.nights, settings.sleep_schedule, today)}
-      ${rhythmLines(area.rhythm)}
-    </div>` : ""}
+    ${views.map((v, i) => `<div class="chart-panel" id="chart-${v.id}"${tabbed ? ` role="tabpanel" aria-labelledby="chart-tab-${v.id}"` : ""}${i === 0 ? "" : " hidden"}>
+      ${v.body}
+    </div>`).join("")}
   </section>`;
   // "What moves your sleep": a day's tags against the night after it (sleep only).
   const patterns = area.sleep_patterns && area.sleep_patterns.length > 0
     ? `<section class="panel panel-quiet module-patterns" data-part="patterns" aria-labelledby="module-patterns-title">
-    <h2 id="module-patterns-title">What moves your sleep</h2>
-    ${area.sleep_patterns.map((p) => `<p>${escapeHtml(p.text)} <span class="hint">${escapeHtml(p.detail)}</span></p>`).join("")}
+    <h2 id="module-patterns-title">${titled("bulb", "What moves your sleep")}</h2>
+    ${compareBars(area.sleep_patterns)}
   </section>`
     : "";
 
-  const top = hero({
+  const readings = {
+    has: hasValue,
     kicker: area.period,
     label: `${area.label}, ${area.period}`,
     number: hasValue ? formatNumber(area.value) : "-",
@@ -2085,26 +2161,22 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
     score: area.score,
     level: area.score_label,
     statusAfter: `${hasScore ? `<span class="visually-hidden">Score ${formatNumber(area.score)}, ${escapeHtml(target)}</span>` : ""}${trend}`,
-    extra: ringPills(area.contributors || [], area.id),
-  });
-  const restDays = area.rest_days ? `<p>${area.rest_days} rest day${area.rest_days === 1 ? "" : "s"} in the last 7 days</p>` : "";
-  const guidance = area.guidance ? `<p class="hero-note">${escapeHtml(area.guidance)}</p>` : "";
-  const debt = area.debt ? `<p>Sleep debt: ${escapeHtml(area.debt.text)}</p>` : "";
-
+  };
   const timed = SESSION_AREAS[area.id] !== undefined;
-  const focus = timed
-    ? `<section class="panel module-focus" data-part="focus" aria-labelledby="module-focus-title">
-    <h2 id="module-focus-title">Focus timer</h2>
-    <div id="focus-timer">${focusTimer || renderFocusPanel(area.id, IDLE, day.tasks || [], 0)}</div>
-    <h3 class="focus-list-title">Today's sessions</h3>
-    <div id="focus-sessions">${renderSessionList(day.sessions, area.id, settings.clients)}</div>
-  </section>`
-    : "";
+  // On Study and Work the timer stands in the stage's centre.
+  const centre = timed
+    ? `<section class="stage-centre module-focus" data-part="focus" aria-label="Focus timer"><div id="focus-timer">${focusTimer || renderFocusCard(area.id, IDLE, day.tasks || [], 0)}</div></section>`
+    : extras.dial || "";
+  const top = stage(readings, centre + (extras.top || ""), area.contributors || []);
+  const restDays = area.rest_days ? `<p>${area.rest_days} rest day${area.rest_days === 1 ? "" : "s"} in the last 7 days</p>` : "";
+
+  const sessions = timed ? `<h3 class="focus-list-title">Today's sessions</h3>
+    <div id="focus-sessions">${renderSessionList(day.sessions, area.id, settings.clients)}</div>` : "";
   const breakdown = timed ? focusBreakdown(day, area.id) : "";
 
   // On Study and Work the timer is the page's main action, so Save is a plain white pill.
   const log = `<section class="panel module-log" data-part="log" aria-labelledby="module-log-title">
-    <h2 id="module-log-title">${area.id === "sleep" ? "Log last night" : "Log today"}</h2>
+    <h2 id="module-log-title">${titled("pencil", area.id === "sleep" ? "Log last night" : "Log today")}</h2>
     <form id="module-log-form" data-area="${id}" novalidate>
       ${moduleLogFields(area.id, day, settings, stampState, area.usual_times)}
       <div class="form-actions">
@@ -2113,12 +2185,16 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
       </div>
     </form>
     ${timed ? `<p class="hint focus-breakdown" id="focus-breakdown"${breakdown ? "" : " hidden"}>${escapeHtml(breakdown)}</p>` : ""}
+    ${sessions}
   </section>`;
-  const details = `<section class="panel panel-quiet module-details" id="module-details" data-part="details" aria-labelledby="module-details-title">
-    <h2 id="module-details-title">${escapeHtml(area.details.title)}</h2>
-    ${guidance}
-    ${lines}
-    ${debt}
+  const plans = goals.map((g) => g.plan).filter(Boolean);
+  const leftToday = plans.reduce((sum, p) => sum + p.left, 0);
+  const sharedToday = plans.reduce((sum, p) => sum + p.share, 0);
+  const total = plans.length === 0 ? "" : leftToday > 0 ? `${durationText(leftToday)} left today` : sharedToday > 0 ? "Done for today" : "";
+  const detailsTitle = `<h2 id="module-details-title">${titled({ sleep: "calendar", study: "target", work: "flag" }[area.id], area.details.title)}</h2>`;
+  const details = `<section class="panel${study ? "" : " panel-quiet"} module-details" id="module-details" data-part="details" aria-labelledby="module-details-title">
+    ${total ? `<div class="panel-head">${detailsTitle}<p class="stat">${escapeHtml(total)}</p></div>` : detailsTitle}
+    ${facts}
     ${restDays}
     <div class="form-actions">
       <button type="button" class="btn" id="module-edit">Edit ${escapeHtml(area.label.toLowerCase())}</button>
@@ -2131,26 +2207,44 @@ export function renderModulePage(area, dates, today, day, settings, focusTimer =
   return `${top}
   <div class="module-layout">
     <div class="module-side">
-  ${focus}
   ${log}
   ${extras.side || ""}
-  ${details}
+  ${study ? "" : details}
   ${extras.sideEnd || ""}
     </div>
     <div class="module-main">
-  ${extras.top || ""}
   ${chart}
+  ${study ? details : ""}
   ${extras.main || ""}
   ${patterns}
     </div>
-  </div>`;
+  </div>
+  ${extras.end ? `<div class="module-end">${extras.end}</div>` : ""}`;
 }
 
-// The Study page's goals: name and countdown, the sessions put in, the pace line, and the
-// steps as checkboxes. goals: details.goals from the dashboard.
+// One plan row's top line: name, when, today's share, a Focus button until it is done, and the
+// bar under it. plan: a study_plan item (or a goal's plan); when: the countdown text; tag: the
+// name's element, a heading where the row is a section of its own.
+export function planHead(plan, when, tag = "span") {
+  const done = plan.left === 0;
+  const side = plan.resting ? "Rest day" : done ? "Done for today &#10003;" : `${escapeHtml(durationText(plan.done))} of ${escapeHtml(durationText(plan.share))}`;
+  const focus = plan.resting || done ? ""
+    : `<button type="button" class="btn btn-ghost btn-small task-focus" data-focus-goal="${escapeHtml(plan.name)}"
+          aria-label="Focus on ${escapeHtml(plan.name)}" title="Focus">${icon("focus", "task-focus-icon")}</button>`;
+  return `<div class="plan-head">
+          <${tag} class="plan-name">${escapeHtml(plan.name)}${when ? ` <span class="plan-when">${escapeHtml(when)}</span>` : ""}</${tag}>
+          <span class="plan-side">${side}</span>
+          ${focus}
+        </div>
+        ${plan.share > 0 ? `<div class="level-bar plan-bar" aria-hidden="true"><span style="--share: ${Math.min(100, Math.round((plan.done / plan.share) * 100))}%"></span></div>` : ""}`;
+}
+
+// The Study page's goals: each goal once, with today's share, the sessions put in, the pace and
+// notes in a fold, and the steps as checkboxes. goals: details.goals from the dashboard.
 export function renderStudyGoalList(goals) {
+  if (goals.length === 0) return `<p class="empty">No study goals yet.</p>`;
   const items = goals.map((g) => {
-    const meta = [g.when, g.steps_text].filter(Boolean).map(escapeHtml).join(" · ");
+    const plan = g.plan;
     const steps = g.steps.length > 0
       ? `<ul class="task-list study-step-list" aria-label="Steps for ${escapeHtml(g.name)}">${g.steps.map((step, j) => `<li class="task${step.done ? " is-done" : ""}">
         <label>
@@ -2159,12 +2253,22 @@ export function renderStudyGoalList(goals) {
         </label>
       </li>`).join("")}</ul>`
       : "";
+    const notes = [
+      g.steps_text ? `<p class="study-goal-meta">${escapeHtml(g.steps_text)}</p>` : "",
+      steps,
+      `<p class="study-goal-sessions">${escapeHtml(g.sessions)}</p>`,
+      g.pace ? `<p class="hint">${escapeHtml(g.pace)}</p>` : "",
+      plan?.note ? `<p class="hint">${escapeHtml(plan.note)}</p>` : "",
+      plan?.resting && plan.text ? `<p class="hint">${escapeHtml(plan.text)}</p>` : "",
+    ].filter(Boolean);
+    const warning = plan?.warning ? `<p class="hint balance-warning">${escapeHtml(plan.warning)}</p>` : "";
+    const head = plan
+      ? planHead(plan, g.when, "h3")
+      : `<h3 class="study-goal-name">${escapeHtml(g.name)}${g.when ? ` <span class="plan-when">${escapeHtml(g.when)}</span>` : ""}</h3>`;
     return `<li class="study-goal">
-      <h3 class="study-goal-name">${escapeHtml(g.name)}</h3>
-      ${meta ? `<p class="study-goal-meta">${meta}</p>` : ""}
-      <p class="study-goal-sessions">${escapeHtml(g.sessions)}</p>
-      ${g.pace ? `<p class="hint">${escapeHtml(g.pace)}</p>` : ""}
-      ${steps}
+      ${head}
+      ${warning}
+      ${fold(`goal-${g.index}`, "Details", notes.join(""))}
     </li>`;
   }).join("");
   return `<ul class="study-goal-list">${items}</ul>`;
@@ -2192,7 +2296,12 @@ export function renderModuleEdit(areaId, settings, hours, title = "", today = nu
   if (areaId === "sleep") {
     fields = renderSleepChoice(settings, "mod", false, true);
   } else if (areaId === "study") {
-    fields = `<div id="module-study">${renderStudyGoals(settings.study_goals, hours, "mod", today, true)}</div>`;
+    fields = `<div id="module-study">${renderStudyGoals(settings.study_goals, hours, "mod", today, true)}</div>
+      <fieldset class="work-question">
+        <legend>When do you focus best?</legend>
+        <p class="hint">Your study sessions are planned here first, until 10 sessions show your real best hours.</p>
+        ${workChoices("radio", "focus", "mod", WORK_FOCUS, WORK_FOCUS_LABELS, (v) => settings.work.focus === v)}
+      </fieldset>`;
   } else {
     fields = WORK_QUESTIONS.map((_, i) => renderWorkQuestion(i, settings.work, hours, "mod", { withSteps: true })).join("");
   }
@@ -2220,7 +2329,7 @@ export function renderCheckIn(day, tags) {
     ? ""
     : `<button type="button" class="btn btn-small btn-ghost" data-clear-mood>Clear</button>`;
   const picked = day.tags || [];
-  const toggles = tags.map((tag) => `<button type="button" class="tag-toggle" data-tag="${escapeHtml(tag.id)}" aria-pressed="${picked.includes(tag.id)}">${escapeHtml(tag.label)}</button>`).join("");
+  const toggles = tags.map((tag) => `<button type="button" class="tag-toggle" data-tag="${escapeHtml(tag.id)}" aria-pressed="${picked.includes(tag.id)}">${tagIcon(tag.id)}${escapeHtml(tag.label)}</button>`).join("");
 
   return `<fieldset class="mood">
       <legend>Mood</legend>
@@ -2243,41 +2352,52 @@ export function renderCarryOver(items) {
   return `<p class="hint">From yesterday:</p><div class="button-row">${buttons}</div>`;
 }
 
-// The Insights page: the weekly review, patterns and streaks. data: GET /api/insights.
-export function renderInsights(data) {
-  const { review, patterns, streaks } = data;
-  const has = review.score.value !== null && review.score.value !== undefined;
-  const top = hero({
-    kicker: "Weekly review",
-    number: has ? formatNumber(review.score.value) : "-",
-    headline: review.score.headline,
-    score: review.score.value,
-    level: review.score.label,
-    extra: `<p class="hero-meta">
-      <span>${escapeHtml(review.range)}</span>
-      ${review.score.text ? `<span>${escapeHtml(review.score.text)}</span>` : ""}
-    </p>`,
-  });
+// The week's score in Home's gauge, on Insights' stage.
+function scoreGauge(score) {
+  const has = score.value !== null && score.value !== undefined;
+  return `<div class="stage-centre"><div class="gauge-wrap">
+      ${gauge(score.value)}
+      <div class="gauge-readout"><p class="hero-value"><span class="hero-number">${has ? formatNumber(score.value) : "–"}</span></p></div>
+    </div></div>`;
+}
 
-  const rows = review.modules.map((m) => {
-    const scored = m.score !== null && m.score !== undefined;
-    const said = [m.value_text + (m.value_text.endsWith(".") || !m.change_text ? "" : "."), m.change_text, m.best]
-      .filter(Boolean).join(" ");
-    return `<li class="review-row" data-level="${levelKey(m.score_label)}">
-        <a class="review-name" href="#/${escapeHtml(m.id)}">${escapeHtml(m.label)}</a>
-        <span class="review-score">${scored ? `Score ${formatNumber(m.score)}` : "No score"}</span>
-        <span class="review-text">${escapeHtml(said)}</span>
-      </li>`;
-  }).join("");
-  const extras = review.extras.map((line) => `<p class="review-extra">${escapeHtml(line)}</p>`).join("");
-  const change = review.change ? `<p class="review-change">${escapeHtml(review.change)}</p>` : "";
+const BEAT_ICONS = { night: "moon", day: "bolt", mood: "mood" };
+
+function weekStory({ headline, beats, days }) {
+  const rows = beats.map((b) => `<li><button type="button" class="story-beat" data-beat="${days.findIndex((d) => d.date === b.date)}" aria-pressed="false">
+        ${icon(BEAT_ICONS[b.id])}<span>${escapeHtml(b.label)}</span><span class="story-when">${escapeHtml(b.text)}</span>
+      </button></li>`).join("");
+  return `<section class="panel module-story" data-part="story" aria-labelledby="module-story-title">
+    <p class="story-kicker" id="module-story-title">${titled("note", "The week's story")}</p>
+    <h2 class="story-headline">${escapeHtml(headline)}</h2>
+    ${rows ? `<ul class="story-beats">${rows}</ul>` : ""}
+  </section>`;
+}
+
+// A module's figure for the week, in the shape figureRow() takes. The line it opens links to its page.
+function weekFigure(m) {
+  const logged = m.value !== null && m.value !== undefined;
+  const said = logged ? [`${withUnit(m.value, m.unit)} ${m.period || "in the last 7 days"}`, m.change].filter(Boolean).join(", ") : "Nothing logged";
+  return { label: m.label, score: m.score, level: m.score_label, text: said, page: m.id };
+}
+
+const insightsPanel = (part, name, title, body) => `<section class="panel module-${part}" data-part="${part}" aria-labelledby="module-${part}-title">
+    <h2 id="module-${part}-title">${titled(name, title)}</h2>
+    ${body}
+  </section>`;
+
+// The Insights page: the stage with the week's score, story and tide, then the modules' figures,
+// this week's other numbers, patterns, streaks and the progress report. data: GET /api/insights;
+// drawing: the tide's HTML (tide.js).
+export function renderInsights(data, drawing = "") {
+  const { review, story, patterns, streaks } = data;
+  const under = `<p class="hero-meta"><span>${escapeHtml(review.range)}</span>${review.score.text ? `<span>${escapeHtml(review.score.text)}</span>` : ""}</p>`;
+  const top = stage({ has: false, kicker: "Weekly review", label: "Weekly review", headline: review.score.headline, level: review.score.label, under },
+    scoreGauge(review.score) + weekStory(story) + drawing, review.modules.map(weekFigure));
 
   const patternItems = patterns.length > 0
-    ? `<ul class="pattern-list">${patterns.map((p) => `<li>
-        <p>${escapeHtml(p.text)}</p>
-        <p class="hint">${escapeHtml(p.detail)}</p>
-      </li>`).join("")}</ul>`
-    : `<p class="empty">No patterns yet. Compass needs at least 3 days on each side of a comparison, from the last 4 weeks.</p>`;
+    ? compareBars(patterns)
+    : `<p class="empty">No patterns yet. Compass needs at least 3 days on each side of a comparison, from the last 4 weeks. Sleep's own patterns are on the Sleep page.</p>`;
 
   const streakItems = streaks.map((s, i) => `<li class="streak" data-state="${escapeHtml(s.state || "out")}" style="--i: ${i}">
       <svg class="streak-compass" viewBox="0 0 24 24" aria-hidden="true">
@@ -2293,43 +2413,31 @@ export function renderInsights(data) {
       <span class="streak-best">Best: ${formatNumber(s.best)}</span>
     </li>`).join("");
 
-  // Wide screens: the week and its patterns in the side column, streaks and the progress report
-  // beside them. Phones read them in this same order.
+  const also = review.extras.length > 0 ? factRows(review.extras) : `<p class="empty">Nothing else logged this week.</p>`;
   return `${top}
-  <div class="page-layout">
-    <div class="page-side">
-  <section class="panel" aria-labelledby="review-title">
-    <h2 id="review-title">Last 7 days</h2>
-    <ul class="review-list">${rows}</ul>
-    ${extras}
-    ${change}
-  </section>
-  <section class="panel panel-quiet" aria-labelledby="patterns-title">
-    <h2 id="patterns-title">Patterns</h2>
-    ${patternItems}
-  </section>
-    </div>
-    <div class="page-main">
-  <section class="panel" aria-labelledby="streaks-title">
-    <h2 id="streaks-title">Streaks</h2>
-    <p class="hint">One missed day only fades a streak; do it the next day to revive it. Rest days don't count against you.</p>
-    <ul class="streak-list">${streakItems}</ul>
-    ${renderShield(data.shield, data.date)}
-  </section>
+  <div class="module-layout">
+    <div class="module-side">
+  ${insightsPanel("also", "list", "Also this week", also)}
   ${renderFocusReport(data.focus_report)}
+    </div>
+    <div class="module-main">
+  ${insightsPanel("patterns", "bulb", "Patterns", patternItems)}
+  ${insightsPanel("streaks", "flame", "Streaks", `<ul class="streak-list">${streakItems}</ul>
+    ${fold("how-streaks-work", "How streaks work", `<p class="hint">One missed day only fades a streak; do it the next day to revive it. Rest days don't count against you.</p>`)}
+    ${renderShield(data.shield, data.date)}`)}
     </div>
   </div>`;
 }
 
-// The weekly progress report: locked for the first 7 days, then a few plain lines.
-// report: { locked, text } or { locked: false, lines }, or null without Study or Work.
+// The weekly progress report: locked for the first 7 days, then fact rows.
+// report: { locked, text } or { locked: false, rows }, or null without Study or Work.
 export function renderFocusReport(report) {
   if (!report) return "";
   const body = report.locked
     ? `<p class="empty focus-report-locked">${escapeHtml(report.text)}</p>`
-    : `<ul class="focus-report">${report.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
-  return `<section class="panel" aria-labelledby="focus-report-title">
-    <h2 id="focus-report-title">Progress report</h2>
+    : factRows(report.rows);
+  return `<section class="panel module-progress" data-part="progress" aria-labelledby="focus-report-title">
+    <h2 id="focus-report-title">${titled("trend", "Progress report")}</h2>
     ${body}
   </section>`;
 }
@@ -2342,8 +2450,7 @@ export function renderShield(shield, today) {
       <button type="button" class="btn btn-small" data-shield-end>End the pause now</button>
     </div>`;
   }
-  return `<form class="shield" id="shield-form" novalidate>
-    <h3>Pause streaks</h3>
+  return fold("pause-streaks", "Pause streaks", `<form class="shield" id="shield-form" novalidate>
     <p class="hint">For a holiday or an exam period. Paused days neither count nor break a streak.</p>
     <div class="field">
       <label for="shield-reason">Reason</label>
@@ -2353,12 +2460,12 @@ export function renderShield(shield, today) {
       </select>
     </div>
     <div class="field">
-      <label for="shield-end">Until</label>
-      <input id="shield-end" name="end" type="date" min="${escapeHtml(today)}" required>
+      <label for="shield-end-text">Until</label>
+      ${dateField({ id: "shield-end", name: "end", label: "the last day of the pause", min: today })}
     </div>
     <p class="form-error" id="shield-error" role="alert" hidden></p>
     <div class="form-actions">
       <button type="submit" class="btn">Pause streaks</button>
     </div>
-  </form>`;
+  </form>`);
 }

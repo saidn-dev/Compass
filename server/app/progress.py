@@ -43,8 +43,8 @@ def _week_total(by_date: dict[str, dict], keys: list[str], fields: list[str]) ->
 def focus_report(days: list[dict], settings: Settings, today: str) -> dict | None:
     """The weekly progress report, or None when neither Study nor Work is switched on.
 
-    Locked for the first 7 days: {"locked": True, "text"}. Then {"locked": False, "lines"}:
-    the last 7 days' hours with the best and worst day, those hours against the starting point
+    Locked for the first 7 days: {"locked": True, "text"}. Then {"locked": False, "rows"}:
+    the last 7 days' hours, those hours against the starting point
     (the onboarding estimate, or the first 7 days without one) and the time reclaimed since.
     """
     fields = [FOCUS_AREAS[m] for m in settings.modules if m in FOCUS_AREAS]
@@ -64,37 +64,35 @@ def focus_report(days: list[dict], settings: Settings, today: str) -> dict | Non
 
     week_keys = last_n_dates(today, 7)
     total = _week_total(by_date, week_keys, fields)
-    lines = []
+    label = what.capitalize()
     if total is None:
-        lines.append(f"Last 7 days: no {what} logged yet.")
+        rows = [{"label": label, "value": "Nothing logged"}]
     else:
-        lines.append(f"Last 7 days: {_hours(total)} of {what}.")
-        logged = [(k, _focus(by_date.get(k, {}), fields)) for k in week_keys]
-        logged = [(k, v) for k, v in logged if v is not None]
-        if len(logged) >= 2:
-            best = max(logged, key=lambda p: p[1])
-            worst = min(logged, key=lambda p: p[1])
-            lines.append(f"Best day: {_day_text(best[0])} ({_hours(best[1])}). "
-                         f"Lightest day: {_day_text(worst[0])} ({_hours(worst[1])}).")
+        rows = [{"label": label, "value": _hours(total)}]
 
     estimates = [getattr(start_point, f, None) for f in fields] if start_point else []
     estimates = [e for e in estimates if e is not None]
     if estimates:
-        pace, basis = sum(estimates), f"your starting estimate of {_hours(sum(estimates))} a week"
+        total_estimate = sum(estimates)
+        pace, against, basis_note = total_estimate, "your starting estimate", f"{_hours(total_estimate)} a week"
     else:
         first_week = _week_total(by_date, [(date.fromisoformat(start) + timedelta(days=i)).isoformat()
                                            for i in range(7)], fields)
-        pace = first_week
-        basis = None if first_week is None else f"your first week ({_hours(first_week)})"
+        pace, against = first_week, "your first week"
+        basis_note = None if first_week is None else _hours(first_week)
 
     if pace is not None and total is not None:
         diff = round(total - pace, 1)
         if diff > 0:
-            lines.append(f"{_hours(diff)} a week over {basis}.")
+            value = f"{_hours(diff)} a week over"
         elif diff < 0:
-            lines.append(f"{_hours(-diff)} under {basis}.")
+            value = f"{_hours(-diff)} a week under"
         else:
-            lines.append(f"The same as {basis}.")
+            value = "The same"
+        row = {"label": f"Against {against}", "value": value}
+        if basis_note is not None:
+            row["note"] = basis_note
+        rows.append(row)
 
         reclaimed = 0.0
         end = date.fromisoformat(today)
@@ -104,12 +102,9 @@ def focus_report(days: list[dict], settings: Settings, today: str) -> dict | Non
             if week is not None:
                 reclaimed += max(0.0, week - pace)
             end -= timedelta(days=7)
-        if reclaimed > 0:
-            lines.append(f"Since you started: {_hours(reclaimed)} reclaimed.")
-        else:
-            lines.append("Since you started: weeks above your starting pace add up here.")
-    return {"locked": False, "lines": lines}
-
+        rows.append({"label": "Reclaimed since you started",
+                     "value": _hours(reclaimed) if reclaimed > 0 else "None yet"})
+    return {"locked": False, "rows": rows}
 
 def goal_pace(goal: StudyGoal, days: list[dict], today: str) -> str | None:
     """"At this pace you'll reach X by Thu 27 Nov, 2 days late."

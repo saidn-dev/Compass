@@ -8,12 +8,20 @@
 //   rate(answer)        saves a topic's rating
 //   refresh()           draws the page's panels again (an open form stays as it is)
 //   focusOn(name)       opens the Focus page with that study goal picked
+//   timeThis(goal)      puts a study goal in the timer on this page
+//   timeProject(id)     sets that project in the timer on this page
+//   view()              what the page's drawing remembers for the visit (sky.js, seam.js)
+//   today()             today's date
 //   editModule()        opens the module's Edit form
 //   safely, announce, showFormError   as in app.js
 
-import { renderClientForm, renderCourseForm, renderCourseParts } from "./panels.js";
+import { nextDue, renderClientForm, renderCourseForm, renderCourseParts, renderTopicCard } from "./panels.js";
+import { renderSeam, veinWords, weekShown } from "./seam.js";
+import { pickedTopic, renderSky, sameTopic, topicList } from "./sky.js";
 
 const ARM_MS = 3000; // how long "Tap again" waits for the second tap
+
+const NEAR = 28; // how far from a star, in px, a tap on the empty sky still picks it
 
 const number = (input) => (input.value.trim() === "" ? null : Number(input.value));
 const isPercent = (n) => n >= 0 && n <= 100;
@@ -26,7 +34,9 @@ export function bindModuleExtras(view, app) {
   const focusOne = (...selectors) => {
     for (const selector of selectors) {
       const target = view.querySelector(selector);
-      if (target) return target.focus({ preventScroll: true });
+      if (!target) continue;
+      target.closest("details")?.setAttribute("open", ""); // a closed fold can't take the keyboard
+      return target.focus({ preventScroll: true });
     }
   };
 
@@ -57,6 +67,36 @@ export function bindModuleExtras(view, app) {
     return false;
   };
 
+  const star = (topic) => view.querySelector(`[data-star][data-goal="${CSS.escape(topic.goal)}"][data-topic="${CSS.escape(topic.topic)}"]`);
+  // The page's drawing again, from what the page already has: a pick needs nothing new.
+  const redraw = () => {
+    const { topic_map: map, review, project_weeks: weeks, clients: projects } = app.area();
+    const sticks = part("sticks");
+    if (sticks) sticks.outerHTML = renderSky(map, app.view());
+    const card = part("review");
+    if (card) card.outerHTML = renderTopicCard(map, review, app.view());
+    const seam = part("week");
+    if (seam) seam.outerHTML = renderSeam(weeks, projects, app.view(), app.today());
+  };
+  // The seam's one pick: a project or a day. The same again lets go.
+  const pickSeam = (next, ...focus) => {
+    const view = app.view();
+    const same = view.pick && view.pick.vein === next.vein && view.pick.day === next.day;
+    view.pick = same ? null : next;
+    redraw();
+    focusOne(...focus);
+    if (next.vein !== undefined && !same) {
+      const { week } = weekShown(app.area().project_weeks, view);
+      app.announce(veinWords(week, week.veins.find((v) => v.id === next.vein)));
+    }
+  };
+  const row = (id) => `.seam-row[data-vein="${CSS.escape(id)}"]`;
+  const pick = (topic) => {
+    Object.assign(app.view(), { pick: topic, goal: null });
+    redraw();
+    star(topic).focus({ preventScroll: true });
+  };
+
   const clients = () => app.settings().clients;
   const saveOutcomes = (outcomes, ...focus) => (
     change(() => app.saveDay(app.area().week_plan.week, { outcomes }), ...focus));
@@ -78,22 +118,42 @@ export function bindModuleExtras(view, app) {
     "[data-plan-stop]": () => change(() => app.save({ sleep_plan: null }), "[data-plan-start]", "#module-edit"),
 
     // Study
+    "[data-star]": (button) => pick({ goal: button.dataset.goal, topic: button.dataset.topic }),
+    "[data-next-due]": () => {
+      const { topic_map: map, review } = app.area();
+      Object.assign(app.view(), { pick: nextDue(map, review, app.view()), goal: null });
+      redraw();
+      focusOne("[data-next-due]");
+    },
+    "[data-time-goal]": (button) => app.timeThis(button.dataset.timeGoal),
     "[data-focus-goal]": (button) => app.focusOn(button.dataset.focusGoal),
     "[data-add-topics]": () => {
       app.editModule();
       focusOne('textarea[name="study-topics"]');
     },
+    // A finger needn't be exact: the nearest star within reach.
+    ".sky-plot": (plot, event) => {
+      if (event.target.closest("button")) return;
+      let best = null;
+      let reach = NEAR;
+      for (const one of plot.querySelectorAll("[data-star]")) {
+        const box = one.getBoundingClientRect();
+        const gap = Math.hypot(box.left + box.width / 2 - event.clientX, box.top + box.height / 2 - event.clientY);
+        if (gap <= reach) [best, reach] = [one, gap];
+      }
+      if (best) pick({ goal: best.dataset.goal, topic: best.dataset.topic });
+    },
     "[data-rate]": (button) => {
       const { goal, topic } = button.closest(".review-topic").dataset;
-      const again = button.closest(".is-done") !== null; // changing today's answer
       const rating = button.dataset.rate;
       app.safely(async () => {
         await app.rate({ goal, topic, rating, date: app.today() });
+        // On to the new next one; with nothing left, the card stays on this one.
+        Object.assign(app.view(), { pick: null, goal: null, last: { goal, topic } });
         await app.refresh();
-        const back = app.area().review?.done.find((r) => r.goal === goal && r.topic === topic)?.back;
+        const back = app.area().review?.done.find((r) => sameTopic(r, { goal, topic }))?.back;
         app.announce(`${topic}: ${back ? `back ${back}` : "saved"}.`);
-        const same = `.is-done [data-goal="${CSS.escape(goal)}"][data-topic="${CSS.escape(topic)}"] [aria-pressed="true"]`;
-        focusOne(again ? same : ".review-list-topics:not(.is-done) [data-rate]", same);
+        focusOne(`[data-part="review"] [data-rate="${rating}"]`);
       });
     },
     "[data-course-edit]": (button) => {
@@ -119,7 +179,25 @@ export function bindModuleExtras(view, app) {
       }, '[data-course-edit="new"]');
     },
 
-    // Work
+    // Work: the seam. A row, or the vein itself.
+    "[data-vein]": (target) => {
+      const id = target.dataset.vein;
+      app.view().rowStop = id;
+      pickSeam({ vein: id }, row(id));
+    },
+    "[data-day]": (button) => {
+      const day = Number(button.dataset.day);
+      app.view().dayStop = day;
+      pickSeam({ day }, `[data-day="${day}"]`);
+    },
+    "[data-week]": (button) => {
+      const way = button.dataset.week;
+      const view = app.view();
+      Object.assign(view, { week: view.week + (way === "back" ? 1 : -1), pick: null, dayStop: null, rowStop: null });
+      redraw();
+      focusOne(`[data-week="${way}"]:not([disabled])`, "[data-week]:not([disabled])");
+    },
+    "[data-time-project]": (button) => app.timeProject(button.dataset.timeProject),
     "[data-outcome-remove]": (button) => {
       const index = Number(button.dataset.outcomeRemove);
       saveOutcomes(outcomes().filter((_, i) => i !== index), "#outcome-text");
@@ -162,13 +240,52 @@ export function bindModuleExtras(view, app) {
   view.addEventListener("click", (event) => {
     for (const [selector, act] of Object.entries(clicks)) {
       const target = event.target.closest(selector);
-      if (target) return act(target);
+      if (target) return act(target, event);
     }
+  });
+
+  // The sky is one Tab stop: Left and Right walk the topics across goals, Home and End jump,
+  // Escape lets the pick go. Enter picks, as on any button, and so does Space.
+  view.addEventListener("keydown", (event) => {
+    const from = event.target.closest?.("[data-star]");
+    if (!from) return;
+    const { topic_map: map } = app.area();
+    const here = { goal: from.dataset.goal, topic: from.dataset.topic };
+    if (event.key === " ") {
+      // Or the app's Space shortcut would start the timer after a click on a star.
+      event.preventDefault();
+      return pick(here);
+    }
+    if (event.key === "Escape") {
+      Object.assign(app.view(), { pick: null, last: null, goal: here.goal });
+      redraw();
+      return star(here).focus({ preventScroll: true });
+    }
+    const list = topicList(map);
+    const at = list.findIndex((row) => sameTopic(row, here));
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = list[Math.max(0, Math.min(list.length - 1, to))];
+    if (!star(next)) {
+      // One goal at a time: the next goal's sky comes into view, the pick stays.
+      Object.assign(app.view(), { pick: pickedTopic(map, app.view()), goal: next.goal });
+      redraw();
+    }
+    for (const one of view.querySelectorAll("[data-star]")) one.tabIndex = -1;
+    star(next).tabIndex = 0;
+    star(next).focus();
   });
 
   view.addEventListener("change", (event) => {
     const { target } = event;
-    if (target.dataset.outcome !== undefined) {
+    if (target.dataset.skyGoal !== undefined) {
+      const { topic_map: map } = app.area();
+      const rows = topicList(map).filter((row) => row.goal === target.value);
+      Object.assign(app.view(), { goal: null, pick: rows.find((one) => sameTopic(one, map.next)) ?? rows[0] });
+      redraw();
+      focusOne("[data-sky-goal]");
+    } else if (target.dataset.outcome !== undefined) {
       const index = Number(target.dataset.outcome);
       saveOutcomes(outcomes().map((o, i) => (i === index ? { ...o, done: target.checked } : o)), `#outcome-${index}`);
     } else if (target.dataset.sheetMonth !== undefined) {
@@ -214,8 +331,8 @@ export function bindModuleExtras(view, app) {
       const rate = number($("client-rate"));
       const currency = $("client-currency").value.trim().toUpperCase();
       const taken = clients().some((c) => c.id !== form.dataset.id && c.name.toLowerCase() === name.toLowerCase());
-      const error = !name ? "Give the client a name."
-        : taken ? "You already have a client with that name."
+      const error = !name ? "Give it a name."
+        : taken ? "You already have a client or project with that name."
         : $("client-rate").validity.badInput || (rate !== null && !(rate >= 0)) ? "The rate is a number, or blank." : "";
       if (error) return app.showFormError("client-error", error);
       // A short id that stays the same if the client is renamed later: sessions point at it.
@@ -235,4 +352,30 @@ export function bindModuleExtras(view, app) {
     event.preventDefault();
     act(event.target);
   });
+
+  // The seam's two groups, each one Tab stop: Left and Right walk the days, Up and Down the
+  // projects, and Escape lets the pick go.
+  view.addEventListener("keydown", (event) => {
+    const from = event.target.closest?.(".seam-day, .seam-row");
+    if (!from) return;
+    const days = from.matches(".seam-day");
+    if (event.key === "Escape") {
+      app.view().pick = null;
+      redraw();
+      return focusOne(days ? `[data-day="${from.dataset.day}"]` : row(from.dataset.vein));
+    }
+    const list = [...view.querySelectorAll(days ? ".seam-day" : ".seam-row")];
+    const at = list.indexOf(from);
+    const [back, on] = days ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    const to = { [on]: at + 1, [back]: at - 1, Home: 0, End: list.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = list[Math.max(0, Math.min(list.length - 1, to))];
+    for (const one of list) one.tabIndex = one === next ? 0 : -1;
+    if (days) app.view().dayStop = Number(next.dataset.day);
+    else app.view().rowStop = next.dataset.vein;
+    next.focus();
+  });
+
+  return { redraw };
 }

@@ -8,6 +8,7 @@ import io
 import re
 from datetime import date, timedelta
 
+from app.balance import late_finish
 from app.models import Client, Settings
 
 MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -117,3 +118,60 @@ def timesheet_name(client: Client, month: str) -> str:
     """"timesheet-acme-studio-2026-12.csv": plain letters and digits only."""
     slug = re.sub(r"[^a-z0-9]+", "-", client.name.lower()).strip("-") or "client"
     return f"timesheet-{slug}-{month}.csv"
+
+
+WEEKS_SHOWN = 4
+VEINS = 4   # projects with a vein of their own; five are all drawn, as "1 more" would save nothing
+
+
+def project_weeks(settings: Settings, days: list[dict], today: str, bedtime: str | None) -> list[dict]:
+    """Four weeks, Monday to Sunday, oldest first, each day's work split by project.
+
+    A day's minutes are its work hours (its sessions included), or the sessions' total when that
+    is more. veins run bottom first: the projects with the most time that week, then the rest as
+    "more", then the time on none. In every day the veins add up to the day's minutes.
+    days: every day loaded, with session minutes already counted in work_hours.
+    """
+    now = date.fromisoformat(today)
+    monday = now - timedelta(days=now.weekday())
+    by_date = {d["date"]: d for d in days}
+    order = [c.id for c in settings.clients]
+    names = {c.id: c.name for c in settings.clients}
+    weeks = []
+    for back in range(WEEKS_SHOWN - 1, -1, -1):
+        start = monday - timedelta(weeks=back)
+        row, split = [], {}
+        for i in range(7):
+            key = (start + timedelta(days=i)).isoformat()
+            ahead = key > today
+            d = {} if ahead else by_date.get(key, {})
+            sessions = _work(d)
+            timed = sum(s["minutes"] for s in sessions)
+            hours = d.get("work_hours")
+            minutes = None if hours is None and not timed else max(round((hours or 0) * 60), timed)
+            for s in sessions:
+                if s.get("client") in names:
+                    split.setdefault(s["client"], [0] * 7)[i] += s["minutes"]
+            row.append({"date": key, "minutes": minutes, "rest": d.get("rest") is True,
+                        "late": late_finish(d, bedtime) if bedtime else None, "ahead": ahead})
+        ranked = sorted(split, key=lambda c: (-sum(split[c]), order.index(c)))
+        shown = ranked if len(ranked) <= VEINS + 1 else ranked[:VEINS]
+        rest = ranked[len(shown):]
+        veins = [_vein(c, names[c], "project", split[c]) for c in shown]
+        if rest:
+            veins.append(_vein("more", f"{len(rest)} more", "more", [sum(split[c][i] for c in rest) for i in range(7)],
+                               [{"name": names[c], "total": sum(split[c])} for c in rest]))
+        loose = [max(0, (day["minutes"] or 0) - sum(m[i] for m in split.values())) for i, day in enumerate(row)]
+        veins.append(_vein("none", "No project" if settings.clients else "Work", "none", loose))
+        weeks.append({"range": f"{_short(start)} to {_short(start + timedelta(days=6))}",
+                      "minutes": sum(day["minutes"] or 0 for day in row), "days": row,
+                      "veins": [v for v in veins if v["total"]]})
+    return weeks
+
+
+def _vein(key: str, name: str, kind: str, minutes: list[int], names: list[dict] | None = None) -> dict:
+    return {"id": key, "name": name, "kind": kind, "minutes": minutes, "total": sum(minutes), "names": names or []}
+
+
+def _short(d: date) -> str:
+    return f"{d.day} {d.strftime('%b')}"

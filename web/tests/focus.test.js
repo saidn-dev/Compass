@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert";
 import {
   renderFocusAreaPicker, renderFocusCard, renderFocusLog, renderFocusPage,
-  renderFocusPanel, renderFocusSummary, renderFocusTotals, startedAt, renderTaskPopover, recentTasks,
+  renderFocusSummary, renderFocusTotals, startedAt, renderTaskPopover, recentTasks,
   renderFocusTimeline, renderFocusHours, renderFocusYear, renderRecordPop, renderTasks, renderFocusStatsPage,
   timerButtons, renderFocusGoal, renderTaskEstimate,
 } from "../js/render.js";
@@ -68,17 +68,9 @@ test("the area picker offers only the enabled modules and ticks the current one"
   assert.ok(!renderFocusAreaPicker([{ id: "work", label: "Work" }], "work", "focus-area").includes("Study"));
 });
 
-test("the Focus panel has an area switch on both start forms when both modules are on", () => {
-  const html = renderFocusPanel("study", IDLE, TASKS, NOW, "", [], "timer", AREAS);
-  assert.match(html, /name="focus-area" value="study" checked/);
-  assert.match(html, /name="watch-area" value="study" checked/);
-  assert.ok(html.includes('<form id="focus-form" class="focus-form" data-area="study"'));
-  assert.ok(html.includes('<form id="watch-form" class="focus-form" data-area="study"'));
-});
-
-test("the Focus panel controls the running area even when another module was picked", () => {
+test("the Focus card controls the running area even when another module was picked", () => {
   const running = startSession({ area: "work", task: null, minutes: 25 }, NOW);
-  const html = renderFocusPanel("study", running, TASKS, NOW, "", [], "timer", AREAS);
+  const html = renderFocusCard("study", running, TASKS, NOW, "", [], "timer", AREAS);
   assert.ok(html.includes('data-focus="pause"'));
   assert.ok(!html.includes('<a href="#/work">'));
   assert.ok(html.includes("Work session 1 of 4"));
@@ -158,7 +150,7 @@ test("the Focus card's minute wheel offers every length and keeps the form hooks
 test("the Focus page has a header menu while the stats stay on screen", () => {
   const html = renderFocusPage(FOCUS, IDLE, TASKS, NOW, "", { areas: AREAS });
   assert.ok(html.includes('id="focus-more-button"') && html.includes('aria-haspopup="menu"'));
-  assert.ok(html.includes("Focus statistics") && html.includes("Full-screen timer"));
+  assert.ok(html.includes("Focus statistics") && !html.includes("Full-screen timer"));
   assert.ok(html.indexOf('id="focus-more-menu"') < html.indexOf('id="focus-page-totals"'));
 });
 
@@ -211,12 +203,9 @@ test("the Focus card offers Save or Discard for a session missed while away", ()
   assert.ok(html.includes('data-focus="keep"') && html.includes('data-focus="drop"'));
 });
 
-test("Home's focus line links to the Focus page when one is available", () => {
+test("Home has no timer line: the menu shows the running timer", () => {
   const focus = { today: { count: 0, minutes: 0 }, week: { count: 0, minutes: 0 } };
-  const running = startSession({ area: "work", task: null, minutes: 50 }, NOW);
-  const html = renderFocusSummary(focus, running, NOW, true);
-  assert.ok(html.includes('href="#/focus"'));
-  assert.ok(!html.includes('href="#/work"'));
+  assert.strictEqual(renderFocusSummary(focus), "");
 });
 
 

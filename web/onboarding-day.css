@@ -1,0 +1,425 @@
+/* The new onboarding (?setup=new): Rome behind every screen, how one screen follows another, the ring, and the question
+   inside it (data-ring="in"). The question beside the ring (data-ring="aside") and what only one screen has are in
+   onboarding-screens.css. Colours and sizes are tokens of marble.css. */
+
+/* --- Rome from night to sunrise: data-near is the screen, 1 to 6. Same view, crop and place as Home.
+   Three pictures lie over one another, so a step only fades one in. --dusk is how much dark lies over them for the text. --- */
+
+.setup-rome {
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: max(120vh, 900px);
+  overflow: hidden;
+  background: #060d1a;
+  pointer-events: none;
+
+  & img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+  & picture { position: absolute; inset: 0; transition: opacity 900ms ease; }
+  & .rome-first-light { opacity: var(--first, 0); }
+  & .rome-sunrise { opacity: var(--sunrise, 0); }
+  &::before, &::after { content: ""; position: absolute; z-index: 1; inset: 0; transition: opacity 900ms ease; }
+  &::after { background: linear-gradient(rgb(12 11 13 / 0.75), transparent 9rem), linear-gradient(rgb(12 11 13 / 0.6), rgb(12 11 13 / 0.78) 60vh); opacity: var(--dusk, 0.6); }
+  &[data-near="2"] { --first: 0.45; }
+  &[data-near="3"] { --first: 1; --dusk: 0.72; }
+  &[data-near="4"] { --first: 1; --sunrise: 0.35; --dusk: 0.75; }
+  &[data-near="5"] { --first: 1; --sunrise: 0.7; --dusk: 0.8; }
+  &[data-near="6"] { --first: 1; --sunrise: 1; --dusk: 0.85; }
+}
+/* On a phone the words stand on the city itself, so below the sky it is out of focus. */
+@media (max-width: 799px) {
+  .setup-rome::before { opacity: 1; background: rgb(12 11 13 / 0.45); backdrop-filter: blur(14px); mask-image: linear-gradient(transparent 24vh, #000 46vh); }
+}
+body:not([data-page="onboarding"]) .setup-rome { display: none; }
+
+.setup { --ring-dark: rgb(19 17 15 / 0.86); }
+
+/* Rome takes the marble's place, and the sheet of glass round the app. */
+body[data-look="marble"][data-page="onboarding"]:has(.setup) {
+  --frost: rgb(24 20 17 / 0.72);
+  --frost-edge: rgb(244 236 222 / 0.14);
+
+  &::before, &::after, & .shell::before, & .shell::after { content: none; }
+  & .shell { margin: 0; border-radius: 0; background: none; box-shadow: none; min-height: 100svh; }
+  & .site-header { position: relative; z-index: 1; }
+  & .site-header-inner { flex-direction: row; justify-content: flex-start; }
+  & .today { display: none; }
+  & main { margin-top: 0; padding-top: var(--space-4); }
+}
+
+/* --- One screen after another. --way: 1 going on, -1 going back. --- */
+
+/* All but the ring: that one travels to its place on the next screen (ring.js). */
+.setup.is-leaving { pointer-events: none; }
+.setup.is-leaving > :not(.setup-body, .step-label), .setup.is-leaving > .setup-body > :not(.ring), .setup.is-leaving .ring > div { opacity: 0; transition: opacity 140ms, transform 140ms var(--ease-out); }
+.setup.is-leaving > .setup-body > :not(.ring), .setup.is-leaving > h1 { transform: translateX(calc(var(--way, 1) * -1rem)); }
+@media (prefers-reduced-motion: no-preference) {
+  .setup.is-entering > :is(h1, .setup-actions) { animation: setup-in 380ms var(--ease-out) backwards; }
+  .setup.is-entering > .setup-body > :not(.ring, dialog) { animation: setup-in 380ms var(--ease-out) 90ms backwards; }
+  .setup.is-entering .ring-read { animation: setup-fade 300ms 200ms backwards; }
+}
+@keyframes setup-fade { from { opacity: 0; } }
+@keyframes setup-in { from { opacity: 0; transform: translateX(calc(var(--way, 1) * 1.25rem)); } }
+
+/* --- The quiet way on, beside the gold Next --- */
+
+body[data-look="marble"] .setup .setup-actions .btn-main { border-color: var(--gold); min-height: 2.75rem; padding-block: 0; background: var(--gold); color: var(--on-gold); box-shadow: 0 0 1.75rem -0.25rem var(--gold-glow), inset 0 1px 0 rgb(255 246 224 / 0.45); font-weight: 600; }
+body[data-look="marble"] .setup .setup-actions .btn-main:hover { border-color: var(--gold-hover); background: var(--gold-hover); }
+body[data-look="marble"] .setup .btn-ahead { border-color: transparent; background: none; color: var(--marble-soft); font-size: var(--text-sm); font-weight: 500; }
+body[data-look="marble"] .setup .btn-ahead:hover { color: var(--text); text-decoration: underline; text-underline-offset: 0.25em; }
+
+/* --- The ring --- */
+
+.setup .ring {
+  position: relative;
+  width: min(100%, 24rem);
+  margin: 0 auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(19 17 15 / 0.95) 60%, rgb(19 17 15 / 0.86));
+  box-shadow: 0 0 0 1px var(--rule), 0 2rem 5rem rgb(0 0 0 / 0.4);
+
+  & svg { display: block; width: 100%; height: 100%; }
+  & > svg { overflow: visible; }
+}
+.setup .ring-track, .setup .ring-arc, .setup .ring-band { fill: none; }
+.setup .ring-track { stroke: rgb(233 221 198 / 0.07); stroke-width: 22; }
+.setup .ring-arc { stroke: var(--marble-soft); stroke-width: 17; stroke-linecap: round; opacity: 0.5; cursor: pointer; touch-action: none; transition: opacity 220ms, stroke-width 280ms var(--ease-out); }
+.setup .ring-arc[data-on] { opacity: 1; stroke-width: 23; cursor: grab; }
+.setup .ring-arc.is-held { cursor: grabbing; }
+.setup .ring-arc[data-fixed] { cursor: default; }
+.setup .ring-arc:is([data-tone="sleep"], [data-tone="night"]) { stroke: var(--sleep); }
+.setup .ring-arc[data-tone="work"] { stroke: var(--work); }
+.setup .ring-arc[data-tone="study"] { stroke: var(--study); }
+.setup .ring-arc[data-tone="task"] { stroke: var(--text); }
+.setup .ring-arc[data-quiet] { opacity: 0.25; }
+.setup .ring-band { stroke: var(--marble-soft); stroke-width: 2.5; stroke-linecap: round; opacity: 0.4; transition: opacity 220ms, stroke-width 280ms var(--ease-out); }
+.setup .ring-band[data-on] { opacity: 1; stroke-width: 5; }
+.setup .ring-tick { stroke: rgb(233 221 198 / 0.35); }
+.setup .ring-hour { fill: var(--text-muted); font: 400 0.75rem var(--font); font-size: calc(0.75rem * var(--ring-text, 1)); text-anchor: middle; dominant-baseline: central; }
+
+.setup .ring :is(.ring-label, .ring-figure, .ring-note):empty { display: none; }
+.setup .ring-handle { position: absolute; display: grid; place-items: center; width: 3rem; height: 3rem; margin: -1.5rem; border-radius: 50%; cursor: grab; touch-action: none; }
+.setup .ring-handle:focus-visible { outline: 2px solid var(--ring-to); outline-offset: -3px; }
+.setup .ring-handle i { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; border-radius: 50%; background: var(--text); color: var(--on-gold); box-shadow: 0 2px 10px rgb(0 0 0 / 0.5); transition: transform 200ms var(--ease-out); }
+.setup .ring-handle svg { width: 1.25rem; height: 1.25rem; }
+.setup .ring-handle b { position: absolute; bottom: calc(100% - 0.125rem); padding: 0.125rem 0.625rem; border-radius: var(--radius-pill); background: #0b0a09; color: var(--text); font: 500 0.9375rem / 1.5 var(--font); font-variant-numeric: tabular-nums; opacity: 0; transform: translateY(0.375rem); transition: opacity 160ms, transform 200ms var(--ease-out); pointer-events: none; }
+.setup .ring-handle:is(.is-held, .is-moving) { z-index: 1; cursor: grabbing; }
+.setup .ring-handle:is(.is-held, .is-moving) i { transform: scale(1.2); }
+.setup .ring-handle:is(.is-moving, :focus-visible) b { opacity: 1; transform: none; }
+@media (hover: hover) {
+  .setup .ring-arc:not([data-on]):hover { opacity: 0.75; }
+  .setup .ring-handle:not(.is-held):hover i { transform: scale(1.07); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .setup .ring-handle { animation: ring-grip 260ms var(--ease-out) backwards; }
+}
+@keyframes ring-grip { from { opacity: 0; scale: 0.7; } }
+
+.setup .ring-read { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.setup :is(.ring-read, .day-free) p { margin: 0; }
+.setup :is(.ring-label, .ring-note, .day-free) { color: var(--marble-soft); font-size: var(--text-sm); }
+.setup :is(.ring-figure, .day-free-figure) { color: var(--text); font: 300 1.875rem / 1.2 var(--serif); font-variant-numeric: tabular-nums; }
+
+/* --- The time picker (js/onboarding/clock.js): a dial of its own size, hours outside, minutes inside. Its light ring is
+   the sky of the day, dark at midnight and brightest at noon. --- */
+
+.setup .clock {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 20rem;
+  height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  background: #1a1714;
+  box-shadow: 0 0 0 1px var(--border-hover), 0 1.5rem 4rem rgb(0 0 0 / 0.6);
+  color: var(--text);
+  font: 500 0.8125rem / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  opacity: 0;
+  --size: 1;
+  scale: calc(var(--size) * 0.94);
+  transition: opacity 160ms, scale 160ms var(--ease-out), overlay 180ms allow-discrete, display 180ms allow-discrete;
+
+  &:popover-open { opacity: 1; scale: var(--size); transition-duration: 200ms, 280ms, 280ms, 280ms; }
+  @starting-style { &:popover-open { opacity: 0; scale: calc(var(--size) * 0.94); } }
+  @media (min-width: 1024px) and (min-height: 860px) { & { --size: 1.2; } } /* the big ring has room for it */
+  &::backdrop { background: none; }
+  &[data-held] { cursor: grabbing; }
+
+  /* Hours: 2.75rem wide. Minutes: the plain ring inside them. */
+  &::before, &::after { content: ""; position: absolute; border-radius: 50%; }
+  &::before { inset: 0.125rem; background: conic-gradient(rgb(233 221 198 / 0.02), rgb(233 221 198 / 0.05) 20%, rgb(233 221 198 / 0.17) 34%, rgb(233 221 198 / 0.22) 50%, rgb(233 221 198 / 0.17) 66%, rgb(233 221 198 / 0.05) 80%, rgb(233 221 198 / 0.02)); mask: radial-gradient(closest-side, transparent calc(100% - 2.75rem), #000 calc(100% - 2.7rem)); }
+  &::after { inset: calc(50% - 4.625rem); box-shadow: 0 0 0 1px var(--rule); }
+}
+.setup .clock-numbers span { position: absolute; z-index: 1; translate: -50% -50%; color: var(--marble-soft); pointer-events: none; }
+.setup .clock-numbers [data-main] { color: var(--text); font-size: 0.9375rem; font-weight: 600; }
+
+.setup .clock-hand { --out: 0.0625rem; position: absolute; z-index: 1; inset: 0; pointer-events: none; rotate: var(--turn, 0turn); transition: rotate 260ms var(--ease-out); }
+.setup .clock-hand[data-unit="minute"] { --out: 2.125rem; }
+.setup .clock-hand b { position: absolute; top: calc(var(--out) + 0.1875rem); left: calc(50% - 1.1875rem); display: grid; place-items: center; width: 2.375rem; height: 2.375rem; border-radius: 50%; background: var(--text); color: var(--on-gold); font: 650 0.9375rem / 1 var(--font); box-shadow: 0 2px 10px rgb(0 0 0 / 0.5); rotate: calc(var(--turn, 0turn) * -1); transition: rotate 260ms var(--ease-out), scale 200ms var(--ease-out); }
+.setup .clock-hand b:focus { outline: none; }
+.setup .clock-hand b:focus-visible { outline: 2px solid var(--gold-hover); outline-offset: 2px; }
+.setup .clock[data-held="hour"] [data-unit="hour"] b, .setup .clock[data-held="minute"] [data-unit="minute"] b { scale: 1.14; }
+.setup .clock[data-held] :is(.clock-hand, .clock-hand b) { transition-duration: 110ms; }
+.setup .clock[data-unset] .clock-hand b { background: var(--ahead); color: var(--text); }
+
+.setup .clock-middle { position: absolute; z-index: 1; inset: calc(50% - 4.25rem); display: grid; justify-items: center; align-content: center; cursor: default; }
+.setup .clock-sky { display: grid; height: 1.25rem; color: var(--marble-soft); }
+.setup .clock-sky .icon { grid-area: 1 / 1; width: 1.25rem; height: 1.25rem; color: inherit; opacity: 0; translate: 0 0.25rem; transition: opacity 180ms, translate 240ms var(--ease-out); }
+.setup .clock[data-sky="moon"] [data-icon="moon"], .setup .clock[data-sky="sunrise"] [data-icon="sunrise"], .setup .clock[data-sky="sun"] [data-icon="sun"], .setup .clock[data-sky="sunset"] [data-icon="sunset"] { opacity: 1; translate: 0; }
+.setup .field .clock-middle label { display: block; margin-top: 0.25rem; color: var(--marble-soft); font-size: var(--text-sm); line-height: 1.2; text-align: center; }
+.setup .clock input:is(#setup-clock-time) { width: 6.5rem; height: 2.375rem; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0.5rem; background: none; box-shadow: none; color: var(--text); font: 300 2.125rem / 1 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: center; user-select: text; cursor: text; }
+.setup .clock input:is(#setup-clock-time):focus { outline: none; background: var(--lift); }
+.setup .clock input:is(#setup-clock-time)[aria-invalid] { color: var(--danger-text); }
+.setup .clock-done { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.25rem; margin-top: 0.25rem; padding: 0 0.875rem 0 0.625rem; border: 0; border-radius: var(--radius-pill); background: var(--lift-hover); color: var(--text); font: 550 var(--text-sm) / 1 var(--font); cursor: pointer; transition: background-color 140ms, scale 160ms var(--ease-out); }
+.setup .day-ask .clock-done .icon, .setup .clock-done .icon { width: 1rem; height: 1rem; color: inherit; }
+.setup .clock-done:active { scale: 0.96; }
+.setup .clock-done:focus-visible { outline: 2px solid var(--gold-hover); outline-offset: 2px; }
+@media (hover: hover) {
+  .setup .clock-done:hover { background: rgb(233 221 198 / 0.24); }
+  .setup .clock input:is(#setup-clock-time):not(:focus):hover { background: var(--field); }
+}
+/* The picker takes the question's place; the question waits, unseen. */
+.setup .day-ask > * { transition: opacity 160ms; }
+.setup .day-ask:has(.clock:popover-open) > * { opacity: 0; }
+
+/* --- Your day --- */
+
+.setup[data-ring] {
+  --ring-size: min(18rem, 100vw - 3rem, 100svh - 36.5rem);
+  display: grid;
+  grid-template: "head step" auto "ring ring" auto "tabs tabs" auto "ask ask" minmax(0, 1fr) "error error" auto "foot foot" auto / 1fr auto;
+  gap: 0.625rem 1rem;
+  width: 100%;
+  max-width: none;
+  height: 100svh;
+  padding-block: calc(0.75rem + env(safe-area-inset-top, 0px)) calc(1rem + env(safe-area-inset-bottom, 0px));
+
+  & > h1 { grid-area: head; font-size: 1.625rem; line-height: 1.2; }
+  & > .step-label { grid-area: step; align-self: center; color: var(--marble-soft); font-size: var(--text-sm); font-weight: 500; }
+  & > .setup-body { display: contents; }
+  & .ring { grid-area: ring; width: max(12rem, var(--ring-size)); --ring-text: 1.35; }
+  & .day-tabs { grid-area: tabs; }
+  & .day-question { grid-area: ask; min-height: 0; margin-inline: -1rem; padding: 0.5rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; mask-image: linear-gradient(#000 calc(100% - 1.25rem), transparent); }
+  & :is(.day-free, .day-side) { display: none; }
+  & > .setup-actions { grid-area: foot; margin: 0; flex-wrap: nowrap; }
+  & > .setup-error { grid-area: error; margin: 0; padding: 0.625rem 1rem; border-radius: var(--radius-small); background: var(--sheet); text-align: center; }
+  & .btn-ahead { padding-inline: 0.75rem; }
+}
+main:has(> .view-onboarding > .setup[data-ring]) { padding-block: 0 !important; }
+
+/* The question */
+.setup .day-ask { display: grid; gap: 0.75rem; justify-items: center; text-align: center; --tone: var(--marble-soft); }
+.setup .day-ask[data-stop="sleep"] { --tone: var(--sleep); }
+.setup .day-ask:is([data-stop="kind"], [data-stop="hours"]) { --tone: var(--work); }
+.setup .day-ask > *, .setup .day-more > * { margin: 0; }
+.setup .day-ask h2 { font: 400 1.375rem / 1.25 var(--serif); text-wrap: balance; }
+.setup .day-ask h2:focus { outline: none; }
+.setup .day-why { max-width: 21rem; color: var(--marble-soft); font-size: var(--text-sm); line-height: 1.4; text-wrap: balance; }
+.setup .day-fit:empty { display: none; }
+.setup .day-fit { max-width: 20rem; color: var(--text); font-size: var(--text-sm); line-height: 1.4; text-wrap: balance; }
+.setup .day-more { display: grid; gap: 0.625rem; justify-items: center; width: 100%; min-width: 0; }
+.setup .day-none { color: var(--marble-soft); }
+.setup .day-ask .setup-times { justify-content: center; flex-wrap: nowrap; }
+.setup .day-ask .field { display: grid; gap: 0.25rem; }
+.setup .day-ask .field label { color: var(--marble-soft); font-size: var(--text-sm); font-weight: 400; text-align: left; }
+.setup .day-ask .pick-field { width: 8rem; }
+.setup .day-ask .pick-field > input, .setup .day-ask .input-unit input { height: 2.75rem; min-height: 0; }
+.setup .day-ask .input-unit { justify-content: center; }
+.setup .day-ask .input-unit input { width: 5.5rem; }
+.setup .day-ask .check-option { min-height: 2.25rem; padding: 0; gap: 0.625rem; font-size: 0.9375rem; text-align: left; }
+
+/* Answers to tap, all one height: chosen is lit in the part's colour and has an edge. */
+.setup .day-ask .setup-pills { justify-content: center; gap: 0.5rem; margin: 0; }
+.setup .day-ask .setup-pill span, .setup .day-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--marble-soft);
+  font: 500 0.9375rem / 1.2 var(--font);
+  cursor: pointer;
+  transition: background-color 180ms, border-color 180ms, color 180ms, scale 200ms var(--ease-out);
+}
+.setup .day-ask .setup-pill :checked + span, .setup .day-chip[aria-pressed="true"] { border-color: var(--tone); background: color-mix(in oklab, var(--tone) 24%, transparent); color: var(--text); }
+.setup :is(.setup-pill:active span, .day-chip:active, .day-tab:active) { scale: 0.95; }
+@media (hover: hover) {
+  .setup .day-ask .setup-pill:hover input:not(:checked) + span, .setup .day-chip:not([aria-pressed="true"]):hover { background: var(--lift); color: var(--text); }
+}
+.setup .day-ask .setup-days .setup-pills { flex-wrap: nowrap; gap: 0.25rem; }
+.setup .day-ask .setup-days .setup-pill span { width: 2.75rem; padding: 0; font-size: 0.8125rem; }
+
+/* The icons of the answers: quieter than their words until one is chosen, then in the part's colour. */
+.setup .day-ask .icon, .setup .day-help .setup-pill .icon { width: 1.125rem; height: 1.125rem; color: var(--text-muted); transition: color 180ms; }
+.setup .day-help .setup-pill span { display: inline-flex; align-items: center; gap: 0.5rem; }
+.setup .day-ask :is(.setup-pill :checked + span, .day-chip[aria-pressed="true"]) .icon { color: var(--tone); }
+.setup .day-ask .field label { display: flex; align-items: center; gap: 0.375rem; }
+.setup .day-ask .field label .icon { width: 1rem; height: 1rem; color: var(--tone); }
+.setup .day-ask .check-option .icon { margin-right: -0.25rem; }
+@media (hover: hover) { .setup :is(.setup-pill:hover, .day-chip:hover, .day-link:hover) .icon { color: var(--marble-soft); } }
+
+/* Two or three ways of answering: the lit pill slides. */
+.setup .setup-choose { --at: 0; position: relative; display: grid; grid-template-columns: repeat(var(--of), minmax(max-content, 1fr)); padding: 3px; border-radius: var(--radius-pill); background: var(--track); isolation: isolate; }
+.setup .setup-choose::before { content: ""; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc((100% - 6px) / var(--of)); border: 1px solid var(--edge-gold); border-radius: var(--radius-pill); background: var(--lift-hover); transform: translateX(calc(var(--at) * 100%)); transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.setup .setup-choose:has(label:nth-child(2) :checked) { --at: 1; }
+.setup .setup-choose:has(label:nth-child(3) :checked) { --at: 2; }
+.setup .setup-choose label { position: relative; cursor: pointer; }
+.setup .setup-choose input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.setup .setup-choose span { display: grid; place-items: center; min-height: 2.375rem; padding: 0 0.875rem; border-radius: var(--radius-pill); color: var(--marble-soft); font-size: var(--text-sm); font-weight: 500; transition: color 160ms; }
+.setup .setup-choose :is(:checked + span, label:hover span) { color: var(--text); }
+
+.setup .day-link { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0 0.5rem; border: 0; background: none; color: var(--marble-soft); font: 500 var(--text-sm) / 1.3 var(--font); text-decoration: underline; text-decoration-color: var(--border-hover); text-underline-offset: 0.25em; cursor: pointer; transition: color 140ms, text-decoration-color 140ms; }
+.setup .day-link:is(:hover, :active) { color: var(--text); text-decoration-color: currentColor; }
+.setup .day-names { display: flex; gap: 0.375rem; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.setup .day-names .day-chip { flex: none; min-height: 2.375rem; max-width: 10rem; font-size: var(--text-sm); white-space: nowrap; }
+.setup .day-names .day-chip span { overflow: hidden; text-overflow: ellipsis; }
+.setup .day-chip-add { border-style: dashed; }
+.setup .day-names input { display: block; width: 9rem; field-sizing: content; min-width: 6rem; max-width: 11rem; text-overflow: ellipsis; border-color: var(--field-edge); background: var(--well); color: var(--text); text-align: left; cursor: text; }
+.setup .day-why .from-ai { display: block; width: fit-content; margin: 0.375rem auto 0; }
+.setup .day-asks { font-size: var(--text-sm); line-height: 1.4; }
+.setup .day-asks > * { margin: 0; }
+.setup .day-asks ul { padding: 0; list-style: none; color: var(--marble-soft); }
+.setup .day-names input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+
+/* The tabs: where they are, what each answer is, and a tick once they have been through it. */
+.setup .day-tabs { display: flex; justify-content: center; gap: 0.125rem; justify-self: center; max-width: 100%; padding: 0.25rem; border: 1px solid var(--rule); border-radius: 1.25rem; background: var(--ring-dark); }
+.setup .day-tab { display: flex; align-items: center; gap: 0.625rem; min-width: 0; min-height: 3rem; padding: 0.25rem 0.625rem; border: 0; border-radius: 1rem; background: none; color: var(--marble-soft); font: 400 var(--text-2xs) / 1.35 var(--font); text-align: left; cursor: pointer; transition: background-color 220ms, color 160ms, scale 200ms var(--ease-out); }
+.setup .day-tab[data-part-tab="sleep"] { --tone: var(--sleep); }
+.setup .day-tab[data-part-tab="work"] { --tone: var(--work); }
+.setup .day-tab-words { min-width: 0; font-variant-numeric: tabular-nums; }
+.setup .day-tab :is(b, small) { display: block; overflow: hidden; font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.setup .day-tab b { color: inherit; font-size: var(--text-sm); font-weight: 500; }
+.setup .day-tab[aria-current] { background: var(--lift-hover); }
+.setup .day-tab[aria-current] b { color: var(--text); }
+@media (hover: hover) { .setup .day-tab:not([aria-current]):hover { background: var(--lift); } }
+.setup .day-tab-sign { position: relative; display: none; color: var(--tone, var(--marble-soft)); }
+.setup .day-tab-sign svg { display: block; width: 1.25rem; height: 1.25rem; transition: opacity 200ms, scale 260ms var(--ease-out); }
+.setup .day-tab .day-tick { position: absolute; inset: 0; opacity: 0; scale: 0.6; stroke-width: 2.25; }
+.setup .day-tab[data-done] .day-tab-sign svg:first-child { opacity: 0; }
+.setup .day-tab[data-done] .day-tick { opacity: 1; scale: 1; }
+
+/* What was there leaves, what is new comes in: a step sideways between questions (--way), none within one. */
+.setup :is(.day-question, .day-more).is-leaving { opacity: 0; transform: translateX(calc(var(--way, 0) * -0.75rem)); transition: opacity 100ms, transform 100ms var(--ease-out); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .setup .day-question.is-coming .day-ask > * { animation: day-in 300ms var(--ease-out) backwards; }
+  .setup .day-question.is-coming .day-ask > :nth-child(n + 3) { animation-delay: 45ms; }
+  .setup .day-more.is-coming { animation: day-in 260ms var(--ease-out); }
+}
+@keyframes day-in { from { opacity: 0; transform: translate(calc(var(--way, 0) * 1.25rem), calc((1 - var(--way, 0) * var(--way, 0)) * 0.375rem)); } }
+
+/* "How much sleep do you need?" */
+.setup .day-help { width: min(28rem, 100% - 2rem); max-height: calc(100svh - 2rem); overflow-y: auto; }
+.setup .day-help[open] { display: grid; gap: var(--space-4); }
+.setup .day-help > * { margin: 0; }
+.setup .day-help .setup-pill :checked + span { background: var(--lift-hover); color: var(--text); border-color: var(--edge-gold); }
+.setup .day-advice { display: grid; gap: var(--space-2); }
+.setup .day-advice > * { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .setup .day-help[open] { animation: setup-sheet 240ms var(--ease-out); }
+}
+@keyframes setup-sheet { from { opacity: 0; transform: translateY(0.75rem) scale(0.98); } }
+
+/* Phones: the tick stands by the name, the tabs share the width. */
+@media (max-width: 799px) {
+  body:has(.setup[data-ring]) { --pad: 1rem; }
+  .setup .day-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .setup .day-tab { justify-content: center; padding-inline: 0.25rem; text-align: center; }
+  .setup .ring-handle i { width: 1.875rem; height: 1.875rem; }
+  body[data-look="marble"][data-page="onboarding"]:has(.setup[data-ring]) .site-header { display: none; }
+  .setup .day-tab[data-done] b::after { content: ""; display: inline-block; width: 0.375rem; height: 0.625rem; margin: 0 0 0.125rem 0.375rem; border: solid var(--tone, var(--marble-soft)); border-width: 0 1.75px 1.75px 0; rotate: 40deg; }
+}
+/* Too low to hold everything: the page scrolls instead of the question. */
+@media (max-height: 599px) {
+  .setup[data-ring] { height: auto; min-height: 100svh; }
+  .setup[data-ring] .day-question { overflow: visible; mask-image: none; }
+}
+
+/* With room, the question stands inside the ring. */
+@media (min-width: 800px) and (min-height: 640px) {
+  .setup[data-ring] {
+    --ring-size: min(42.5rem, 100svh - 9.25rem, 100vw - 4rem);
+    grid-template: "step head ." auto "free ring side" minmax(0, 1fr) "foot foot foot" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    padding-block: 1.25rem 1rem;
+
+    & > h1 { justify-self: center; min-height: 2.25rem; font-size: 1.75rem; }
+    & > .step-label { grid-column: 1 / -1; grid-row: 1; justify-self: end; white-space: nowrap; }
+    & .ring { align-self: center; width: var(--ring-size); --ring-text: 0.75; }
+    & .ring-read { display: none; }
+    & .day-question { grid-area: ring; place-self: center; position: relative; z-index: 1; width: calc(var(--ring-size) * 0.75); margin: 0; padding: 0; overflow: visible; mask-image: none; pointer-events: none; }
+    & .day-ask > * { pointer-events: auto; }
+    & .day-ask .setup-pills { max-width: 23rem; }
+    & .day-tabs { grid-area: foot; place-self: center; z-index: 1; }
+    & > .setup-error { grid-area: foot; place-self: center; z-index: 2; max-width: 22rem; }
+    & > .setup-actions { align-items: center; }
+  }
+  .setup .day-tab { padding: 0.25rem 1rem 0.25rem 0.75rem; }
+  .setup .day-tab-sign { display: block; }
+  body[data-look="marble"][data-page="onboarding"]:has(.setup[data-ring]) .site-header { position: absolute; inset: 0 0 auto; }
+  body[data-look="marble"][data-page="onboarding"]:has(.setup[data-ring]) .site-header-inner { padding-top: 1.625rem; }
+}
+/* Small laptops: the same question in a smaller ring. */
+@media (min-width: 800px) and (min-height: 640px) and (max-height: 779px) {
+  .setup .day-ask, .setup .day-more { gap: 0.5rem; }
+  .setup .day-ask h2 { font-size: 1.1875rem; }
+  .setup .day-why { line-height: 1.3; }
+  .setup .day-ask :is(.setup-pill span, .day-chip) { min-height: 2.375rem; padding-inline: 0.75rem; font-size: var(--text-sm); }
+  .setup .day-ask .setup-days .setup-pill span { width: 2.375rem; font-size: 0.75rem; }
+  .setup .day-ask :is(.pick-field > input, .input-unit input) { height: 2.5rem; }
+  .setup .day-ask .check-option, .setup .day-link { min-height: 1.75rem; font-size: var(--text-sm); }
+  .setup .day-names input { width: 7.5rem; }
+}
+/* Beside the ring: what the answers add up to. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  .setup[data-ring] { --ring-size: min(42.5rem, 100svh - 9.25rem, 100vw - 28rem); }
+  .setup .day-question .day-asks { display: none; }
+  .setup[data-ring] :is(.day-free, .day-side) { display: grid; align-self: center; gap: 0.25rem; }
+  /* Said right over the Next they pressed, clear of the ring. */
+  .setup[data-ring] > .setup-error { grid-area: side; place-self: end; max-width: min(17rem, 100%); }
+  .setup .day-free { grid-area: free; font-size: var(--text-base); }
+  .setup .day-free-figure { font-size: clamp(1.625rem, 6vw - 2.25rem, 2.5rem); }
+  .setup .day-side { grid-area: side; justify-items: end; text-align: right; }
+  .setup .day-side .setup-totals { display: grid; gap: 0.75rem; justify-items: end; color: var(--marble-soft); }
+  .setup .day-side .setup-totals b { display: block; color: var(--text); font: 300 1.625rem / 1.2 var(--serif); }
+  .setup .day-asks { max-width: 15rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+}
+/* Not wide enough to centre the tabs between Back and the two ways on. */
+@media (min-width: 1024px) and (max-width: 1159px) and (min-height: 640px) {
+  .setup[data-ring] .day-tabs { justify-self: start; margin-left: 6rem; }
+}
+@media (min-width: 800px) and (max-width: 1023px) and (min-height: 640px) {
+  .setup[data-ring] {
+    --ring-size: min(100svh - 13.5rem, 100vw - 4rem);
+    grid-template: "step head ." auto "free ring side" minmax(0, 1fr) "tabs tabs tabs" auto "foot foot foot" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .setup[data-ring] .day-tabs { grid-area: tabs; }
+}
+/* Wide but low: the ring at the left, the question at its side. */
+@media (min-width: 800px) and (max-height: 639px) {
+  .setup[data-ring] {
+    --ring-size: min(26rem, 100svh - 16rem);
+    grid-template: "head step" auto "ring ask" minmax(0, 1fr) "tabs tabs" auto "error error" auto "foot foot" auto / 1fr 1fr;
+  }
+  .setup[data-ring] > .step-label { justify-self: end; }
+  .setup .day-question { align-self: center; }
+  body[data-look="marble"][data-page="onboarding"]:has(.setup[data-ring]) .site-header { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-rome picture, .setup-rome::before, .setup-rome::after { transition-duration: 150ms !important; }
+  .setup :is(.ring-arc, .ring-band, .ring-handle *, .day-tab, .day-tab *, .day-chip, .setup-choose *, .setup-pill span, .clock, .clock *) { transition: none !important; }
+  .setup .setup-choose::before { transition: none; }
+}

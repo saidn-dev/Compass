@@ -2,13 +2,12 @@
 
 A rough guide from one thing, when you wake up. Alertness climbs for a couple of hours after
 waking, dips in the early afternoon (about 7 hours in) and comes back in the early evening.
-Not a measurement and not medical advice. Sleep debt changes the wording, never the times.
+Not a measurement and not medical advice. Sleep debt changes nothing here; the Tonight panel has it.
 """
 from app.areas import last_n_dates
 from app.models import Settings
 from app.settings_rules import target_for
 from app.sleep import MINUTES_A_DAY, USUAL_MIN_NIGHTS, USUAL_NIGHTS, _clock, _minutes, _usual_clock
-from app.sleep_depth import hm
 from app.tonight import tonight_bedtime
 
 # (id, label, minutes after waking it starts, and ends)
@@ -19,7 +18,6 @@ WINDOWS = (
 )
 WIND_DOWN_MINUTES = 30   # the same half hour as the wind-down reminder (web/js/winddown.js)
 MIN_WINDOW_MINUTES = 30  # a window cut shorter than this by bedtime is left out
-DEBT_WORTH_SAYING = 60
 
 
 def wake_up(settings: Settings, by_date: dict[str, dict], today: str) -> tuple[str, str] | None:
@@ -42,7 +40,7 @@ SOURCE_TEXT = {
 }
 
 
-def energy_forecast(settings: Settings, by_date: dict[str, dict], today: str, debt: dict | None = None) -> dict | None:
+def energy_forecast(settings: Settings, by_date: dict[str, dict], today: str) -> dict | None:
     """{"wake", "source", "text", "windows"} for today, or None without a wake-up time to go on."""
     if "sleep" not in settings.modules:
         return None
@@ -64,10 +62,7 @@ def energy_forecast(settings: Settings, by_date: dict[str, dict], today: str, de
             windows.append((name, label, start, end))
     windows.append(("wind-down", "Wind down", max(down, 0), awake))
 
-    text = SOURCE_TEXT[source].format(wake=wake)
-    if debt and debt["minutes"] >= DEBT_WORTH_SAYING:
-        text += f" You're {hm(debt['minutes'])} behind on sleep, so the dip may feel deeper."
     base = _minutes(wake)
-    return {"wake": wake, "source": source, "text": text,
+    return {"wake": wake, "source": source, "text": SOURCE_TEXT[source].format(wake=wake),
             "windows": [{"id": n, "label": label, "start": _clock(base + a), "end": _clock(base + b)}
                         for n, label, a, b in windows]}

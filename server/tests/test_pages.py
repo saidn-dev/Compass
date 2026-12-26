@@ -6,7 +6,6 @@ from app.models import Settings, SleepSchedule, StudyGoal, Target, WorkProfile, 
 from app.pages import module_details, top_reason, work_days_text
 
 TODAY = "2026-11-12"
-STOP = "This week's tip: Pick a time to stop work today and keep to it."
 
 
 def dated(rows):
@@ -33,25 +32,23 @@ WEEK = WorkSchedule(days=[0, 1, 2, 3, 4], start="09:00", end="17:00")
 
 def test_sleep_goal():
     s = Settings(modules=["sleep"], targets=[Target(area_id="sleep", target=7.5, mode="up")])
-    assert module_details("sleep", s, [], TODAY) == {"title": "Your goal", "lines": ["7.5 h a night"]}
+    assert module_details("sleep", s, [], TODAY) == {
+        "title": "Your goal", "rows": [{"label": "Target", "value": "7.5 h a night"}]}
 
 
-def test_sleep_schedule_without_enough_bedtimes():
-    d = module_details("sleep", with_schedule(), nights("22:00", "23:30", "23:45"), TODAY)
-    assert d == {"title": "Your schedule", "lines": ["In bed 22:30 · Up 06:00", "Last coffee by 14:30 to protect a 22:30 bedtime."]}
-
-
-def test_sleep_schedule_leaves_late_nights_to_the_bedtime_ring():
+def test_sleep_schedule_holds_the_plan_only():
+    # Late nights are the Bedtime ring's job, the last coffee is the Tonight panel's.
     d = module_details("sleep", with_schedule(), nights("22:00", "22:15", "23:30", "23:45", "00:30"), TODAY)
-    assert d["lines"] == ["In bed 22:30 · Up 06:00", "Last coffee by 14:30 to protect a 22:30 bedtime."]
+    assert d == {"title": "Your schedule", "rows": [{"label": "Planned", "value": "22:30 to 06:00"}]}
 
 
 def test_study_goals_in_saved_order():
     s = Settings(modules=["study"], study_goals=[
         StudyGoal(name="Exam", date="2026-11-24"), StudyGoal(name="Essay", date="2026-10-01"),
         StudyGoal(name="Thesis"), StudyGoal(name="Quiz", date="2026-11-12")])
-    assert module_details("study", s, [], TODAY)["lines"] == [
-        "Exam · in 12 days", "Essay · date passed", "Thesis", "Quiz · today"]
+    goals = module_details("study", s, [], TODAY)["goals"]
+    assert [(g["name"], g["when"]) for g in goals] == [
+        ("Exam", "in 12 days"), ("Essay", "date passed"), ("Thesis", None), ("Quiz", "today")]
 
 
 def session(date, task, minutes, area="study"):
@@ -85,25 +82,24 @@ def test_study_one_session_without_hours():
 
 def test_study_without_goals():
     d = module_details("study", Settings(modules=["study"]), [], TODAY)
-    assert d["lines"] == ["No study goals yet."]
-    assert d["goals"] == []
+    assert d == {"title": "Your goals", "rows": [], "goals": []}
 
 
 def test_work_full_profile():
     s = work(40, "up", kind="freelance", role="Software developer", goal="Fix 3 bugs", schedule=WEEK,
              focus="morning", derailers=["procrastination"])
-    assert module_details("work", s, [], TODAY) == {"title": "Your work", "lines": [
-        "Software developer",
-        "Goal: Fix 3 bugs",
-        "Mon to Fri, 09:00 to 17:00 · 40 h a week",
-        "This week's tip: Spend 10 minutes in the morning on the task you've been putting off."]}
+    assert module_details("work", s, [], TODAY) == {"title": "Your work", "rows": [
+        {"label": "Role", "value": "Software developer"},
+        {"label": "Goal", "value": "Fix 3 bugs"},
+        {"label": "Hours", "value": "Mon to Fri, 09:00 to 17:00"},
+        {"label": "A week", "value": "40 h"}]}
 
 
 def test_work_goal_steps_follow_the_goal_line():
     s = work(40, "up", role="Software developer", goal="Ship v2", schedule=WEEK,
              goal_steps=[{"text": "QA pass", "done": True}, {"text": "Update README"}])
     d = module_details("work", s, [], TODAY)
-    assert d["lines"][1] == "Goal: Ship v2"
+    assert d["rows"][1] == {"label": "Goal", "value": "Ship v2"}
     assert d["steps"] == {"after": 1, "text": "1 of 2 steps done", "items": [
         {"text": "QA pass", "done": True}, {"text": "Update README", "done": False}]}
 
@@ -114,17 +110,13 @@ def test_work_goal_without_steps_has_no_steps_entry():
 
 def test_work_hours_vary():
     d = module_details("work", work(25, "up", hours_vary=True), [], TODAY)
-    assert "Hours vary · 25 h a week" in d["lines"]
+    assert d["rows"] == [
+        {"label": "Hours", "value": "Vary"},
+        {"label": "A week", "value": "25 h"}]
 
 
-def test_work_empty_profile_has_only_the_tip():
-    d = module_details("work", Settings(modules=["work"]), [], TODAY)
-    assert d["lines"] == ["This week's tip: Block 30 minutes today for your most urgent task."]
-
-
-def test_work_limit_mode_gives_the_stop_tip():
-    d = module_details("work", work(40, "limit", kind="employed"), [], TODAY)
-    assert d["lines"][-1] == STOP
+def test_work_empty_profile_has_no_rows():
+    assert module_details("work", Settings(modules=["work"]), [], TODAY) == {"title": "Your work", "rows": []}
 
 
 @pytest.mark.parametrize("days, text", [

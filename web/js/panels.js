@@ -1,13 +1,17 @@
-// The modules' own panels: Sleep's energy, debt plan and year; Study's exam plan, review, best
-// hours and grades; Work's weekly outcomes, clients and balance. Like render.js, every function
+// The modules' own panels: Sleep's tonight, energy and year; Study's review, best hours and
+// grades; Work's weekly outcomes, clients and projects, and balance. Like render.js, every function
 // returns HTML text and all user text goes through escapeHtml. Clicks are in module-extras.js.
 // Each panel is a <section data-part="..."> so a refresh can swap it on its own (app.js).
 
 import {
-  clockMinutes, dayLabel, durationText, escapeHtml, formatNumber, hourAxis, hourBars, icon, percent, yearGrid,
+  clockMinutes, dayLabel, durationText, escapeHtml, factRows, fold, formatNumber, hourBars, planHead, titled, yearGrid,
 } from "./render.js";
 
 import { addDays } from "./dates.js";
+import { renderDial } from "./dial.js";
+import { icon } from "./icons.js";
+import { renderSeam } from "./seam.js";
+import { pickedTopic, renderSky, sameTopic, topicList } from "./sky.js";
 
 const MAX_COURSES = 8;
 const MAX_PARTS = 12;
@@ -16,10 +20,16 @@ const MAX_OUTCOMES = 3;
 
 const count = (n, one, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
-// One panel. stat: a short figure beside the title (already escaped).
-function panel(part, title, body, { stat = "", quiet = false } = {}) {
-  const heading = `<h2 id="module-${part}-title">${escapeHtml(title)}</h2>`;
-  return `<section class="panel${quiet ? " panel-quiet" : ""} module-${part}" data-part="${part}" aria-labelledby="module-${part}-title">
+// One panel. stat: a short figure beside the title (already escaped). lead: the page's one
+// highlighted panel.
+const TITLE_ICONS = {
+  tonight: "moon", energy: "bolt", year: "nights", review: "repeat", hours: "clock", grades: "school",
+  outcomes: "target", clients: "people", balance: "scales",
+};
+
+function panel(part, title, body, { stat = "", quiet = false, lead = false } = {}) {
+  const heading = `<h2 id="module-${part}-title">${titled(TITLE_ICONS[part], title)}</h2>`;
+  return `<section class="panel${quiet ? " panel-quiet" : ""}${lead ? " panel-lead" : ""} module-${part}" data-part="${part}" aria-labelledby="module-${part}-title">
     ${stat ? `<div class="panel-head">${heading}<p class="stat">${stat}</p></div>` : heading}
     ${body}
   </section>`;
@@ -29,18 +39,24 @@ const formError = (id) => `<p class="form-error" id="${id}" role="alert" hidden>
 
 // The panels of one module's page, by place (see renderModulePage).
 // dashboard: GET /api/dashboard; now: minutes since midnight, for the energy marker.
-export function modulePanels(area, dashboard, now) {
+// day, settings: today's log and the settings, for the dial's night and tonight's plan.
+// view: what a page's drawing remembers for one visit (sky.js, seam.js).
+export function modulePanels(area, dashboard, now, day = {}, settings = {}, view = { wide: true }) {
   if (area.id === "sleep") {
-    return { top: renderEnergy(area.energy, now) + renderDebtPlan(area), main: renderNightYear(area.year) };
+    return { dial: sleepDial(area, now, day, settings.sleep_schedule), top: renderTonight(area) + renderEnergy(area.energy, now),
+      main: "", end: renderNightYear(area.year) };
   }
   if (area.id === "study") {
     return {
-      top: renderStudyPlan(dashboard.study_plan) + renderReview(area.review),
+      top: renderTopicCard(area.topic_map, area.review, view) + renderSky(area.topic_map, view),
       main: renderBestHours(area.best_hours),
       sideEnd: renderGrades(area.courses || []),
     };
   }
-  return { top: renderOutcomes(area.week_plan), main: renderClients(area.clients) + renderBalance(area.balance) };
+  return {
+    top: renderOutcomes(area.week_plan) + renderSeam(area.project_weeks, area.clients, view, dashboard.date),
+    main: renderClients(area.clients) + renderBalance(area.balance),
+  };
 }
 
 // --- Sleep: energy ---
@@ -57,26 +73,25 @@ function energyNow(windows, now) {
   return next ? `${next.label} from ${next.start}` : "";
 }
 
-// Today's likely peak, dip, second peak and wind-down on a 24-hour track, with now marked.
+// The day on the dial. Without a schedule the log asks for hours, so there is no moon or sun to move.
+function sleepDial(area, now, day, schedule) {
+  const usual = area.usual_times || {};
+  const night = { bedtime: day.bedtime, wake_time: day.wake_time, hours: day.sleep_hours };
+  return `<div class="stage-centre">${renderDial({ night, now, windows: area.energy?.windows, movable: Boolean(schedule),
+    rest: { bedtime: usual.bedtime?.time ?? schedule?.bedtime, wake_time: usual.wake_time?.time ?? schedule?.wake_time },
+    tonight: schedule && area.tonight ? { bedtime: area.tonight.bedtime, wake_time: schedule.wake_time } : null })}</div>`;
+}
+
+// Today's likely peak, dip, second peak and wind-down in words and times. The dial beside it draws them,
+// so each mark here is a piece of the dial's own line.
 export function renderEnergy(energy, now) {
   if (!energy) return "";
-  const blocks = energy.windows.flatMap((w) => {
-    const start = clockMinutes(w.start);
-    const end = clockMinutes(w.end);
-    const parts = end > start ? [[start, end]] : [[start, 1440], [0, end]];
-    return parts.map(([a, b]) => `<span class="timeline-block" data-window="${escapeHtml(w.id)}"
-        style="left:${percent(a / 1440)};width:${percent((b - a) / 1440)}"></span>`);
-  }).join("");
   const rows = energy.windows.map((w) => `<li data-window="${escapeHtml(w.id)}"${inside(w, now) ? " data-now" : ""}>
         <span class="energy-mark" aria-hidden="true"></span>
         <span>${escapeHtml(w.label)}</span>
         <span class="energy-time">${escapeHtml(w.start)} to ${escapeHtml(w.end)}</span>
       </li>`).join("");
-  return panel("energy", "Energy today", `<div aria-hidden="true">
-      <div class="timeline-track energy-track">${blocks}<span class="energy-now" style="left:${percent(now / 1440)}"></span></div>
-      ${hourAxis()}
-    </div>
-    <ul class="energy-list">${rows}</ul>
+  return panel("energy", "Energy today", `<ul class="energy-list">${rows}</ul>
     <p class="hint">${escapeHtml(energy.text)}</p>`, { stat: escapeHtml(energyNow(energy.windows, now)) });
 }
 
@@ -93,34 +108,61 @@ export function energyLine(energy, now) {
   return `Your next good window is likely ${next.start} to ${next.end}.`;
 }
 
-// --- Sleep: paying back debt ---
+// --- Sleep: tonight ---
 
 const NIGHT_WORDS = { kept: "kept", late: "late", gap: "not logged", open: "not logged yet", ahead: "ahead", tonight: "tonight" };
 const NIGHT_MARKS = { kept: "&#10003;", late: "&#8722;" };
 
-// A plan offered, running or finished; nothing without debt.
-export function renderDebtPlan({ plan, plan_offer: offer, debt }) {
-  if (plan) {
-    // Nights are saved on the day you wake; here each is named by its evening, as a plan is.
-    const nights = plan.nights.map((n, i) => {
-      const state = i + 1 === plan.night ? "tonight" : n.state;
-      const evening = dayLabel(addDays(n.date, -1), "");
-      return `<li data-state="${escapeHtml(state)}">
+// The one home for tonight's bedtime, the last coffee, the sleep debt and the plan that pays it
+// back. Without a schedule only the debt is left; "" when there is nothing to say.
+export function renderTonight({ tonight, debt, plan, plan_offer: offer }) {
+  if (!tonight && !debt) return "";
+  const owed = debt && (debt.minutes > 0 ? durationText(debt.minutes) : "None");
+  const over = debt && `over ${count(debt.nights, "night")}`;
+  if (!tonight) {
+    return panel("tonight", "Sleep debt", `<p class="tonight-figure">${escapeHtml(owed)}</p>
+      <p class="tonight-note">${escapeHtml(over)}</p>`, { lead: true });
+  }
+  const rows = [{ label: "Last coffee", value: tonight.last_coffee }];
+  if (debt) {
+    const before = plan?.finished ? `was ${durationText(plan.debt_before)} before the plan` : over;
+    rows.push({ label: "Sleep debt", value: owed, note: before });
+  }
+  return panel("tonight", "Tonight", `<p class="tonight-figure"><span class="tonight-lead">In bed by</span> ${escapeHtml(tonight.bedtime)}</p>
+    ${tonight.earlier > 0 ? `<p class="tonight-note">${escapeHtml(durationText(tonight.earlier))} earlier than planned</p>` : ""}
+    ${factRows(rows)}
+    ${plan ? debtPlan(plan) : offer ? debtOffer(offer, tonight) : ""}`, { lead: true });
+}
+
+// What a plan would pay back. Said as a change to tonight's bedtime, so there is only one bedtime to follow.
+function debtOffer(offer, tonight) {
+  const how = offer.bedtime === tonight.bedtime ? "Keeping this bedtime"
+    : `${durationText((clockMinutes(tonight.bedtime) - clockMinutes(offer.bedtime) + 1440) % 1440)} earlier, at ${offer.bedtime},`;
+  const gain = offer.clears ? "clears the debt." : `pays back ${durationText(offer.paid)} of the debt.`;
+  return `<div class="tonight-plan">
+      <p>${escapeHtml(`${how} ${gain}`)}</p>
+      <button type="button" class="btn" data-plan-start>Start ${offer.nights}-night plan</button>
+    </div>`;
+}
+
+// The running or finished plan, a mark per night. Nights are saved on the day you wake; here
+// each is named by its evening, as a plan is.
+function debtPlan(plan) {
+  const nights = plan.nights.map((n, i) => {
+    const state = i + 1 === plan.night ? "tonight" : n.state;
+    const evening = dayLabel(addDays(n.date, -1), "");
+    return `<li data-state="${escapeHtml(state)}">
         <span class="plan-night" aria-hidden="true">${NIGHT_MARKS[state] ?? ""}</span>
         <span class="plan-night-day" aria-hidden="true">${state === "tonight" ? "Tonight" : escapeHtml(evening.split(" ")[0])}</span>
         <span class="visually-hidden">${escapeHtml(`${evening}: ${NIGHT_WORDS[state] ?? state}`)}</span>
       </li>`;
-    }).join("");
-    return panel("debt", "Sleep debt plan", `<p>${escapeHtml(plan.text)}</p>
-      <ol class="plan-nights">${nights}</ol>
-      <div class="form-actions">
-        <button type="button" class="btn${plan.finished ? "" : " btn-ghost"} btn-small" data-plan-stop>${plan.finished ? "Done" : "Stop the plan"}</button>
-      </div>`, { stat: `${plan.kept} of ${plan.nights.length} kept` });
-  }
-  if (!offer) return "";
-  const behind = `You're ${durationText(offer.debt)} behind on sleep.`;
-  return panel("debt", "Pay back your sleep debt", `<p>${escapeHtml(debt ? `${behind} ${offer.text}` : offer.text)}</p>
-      <div class="form-actions"><button type="button" class="btn" data-plan-start>Start this plan</button></div>`);
+  }).join("");
+  return `<div class="panel-head tonight-progress">
+      <h3>${plan.finished ? "Plan finished" : `Night ${plan.night} of ${plan.nights.length}`}</h3>
+      <p class="stat">${plan.kept} of ${plan.nights.length} kept</p>
+    </div>
+    <ol class="plan-nights">${nights}</ol>
+    <button type="button" class="btn${plan.finished ? "" : " btn-ghost"} btn-small" data-plan-stop>${plan.finished ? "Done" : "Stop the plan"}</button>`;
 }
 
 // --- Sleep: a year of nights ---
@@ -142,86 +184,79 @@ export function renderNightYear(year) {
   const best = year.best
     ? `<p class="hint">Best month: ${escapeHtml(year.best.label)}, with ${year.best.hit} of ${count(year.best.nights, "night")} at ${target} or more.</p>`
     : "";
-  return panel("year", "Your year of nights", `<div class="focus-year">
-      ${yearGrid(cells, `The last 53 weeks, a square per night. ${count(year.total, "night")} logged in all.`, ["Not logged", `${target} or more`])}
+  return panel("year", "Your year of nights", fold("year", "The last 53 weeks", `<div class="focus-year">
+      ${yearGrid(cells, "The last 53 weeks, a square per night.", ["Not logged", `${target} or more`])}
     </div>
-    ${best}`, { stat: `${count(year.total, "night")} logged` });
+    ${best}`, true), { stat: `${count(year.total, "night")} logged` });
 }
 
 // --- Study: the exam plan ---
 
 const daysAway = (n) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 
-// Today's share for each dated goal, soonest first, with a Focus button.
-function planRows(items, withText) {
-  return `<ul class="plan-list">${items.map((p) => {
-    const done = p.left === 0;
-    const side = p.resting ? "Rest day" : done ? "Done for today &#10003;" : `${escapeHtml(durationText(p.done))} of ${escapeHtml(durationText(p.share))}`;
-    const focus = p.resting || done ? ""
-      : `<button type="button" class="btn btn-ghost btn-small task-focus" data-focus-goal="${escapeHtml(p.name)}"
-          aria-label="Focus on ${escapeHtml(p.name)}" title="Focus">${icon("focus", "task-focus-icon")}</button>`;
-    return `<li class="plan-row">
-        <div class="plan-head">
-          <span class="plan-name">${escapeHtml(p.name)} <span class="plan-when">${daysAway(p.days_left)}</span></span>
-          <span class="plan-side">${side}</span>
-          ${focus}
-        </div>
-        ${p.share > 0 ? `<div class="level-bar plan-bar" aria-hidden="true"><span style="--share: ${Math.min(100, Math.round((p.done / p.share) * 100))}%"></span></div>` : ""}
-        ${withText ? `<p class="hint">${escapeHtml([p.text, p.note].filter(Boolean).join(" "))}</p>` : ""}
+// One plan goal's row: its name, countdown, today's share, Focus button and bar.
+function planRow(p) {
+  return `<li class="plan-row">
+        ${planHead(p, daysAway(p.days_left))}
       </li>`;
-  }).join("")}</ul>`;
 }
 
-export function renderStudyPlan(plan) {
-  if (!plan) return "";
-  const stat = plan.left > 0 ? `${durationText(plan.left)} left today` : plan.share > 0 ? "Done for today" : "";
-  return panel("plan", "Today's study plan", planRows(plan.items, true), { stat: escapeHtml(stat) });
+// The nearest deadline with no share today gets the plan row without a bar.
+function deadlineRow(deadline) {
+  return `<li class="plan-row">
+        <div class="plan-head">
+          <span class="plan-name">${escapeHtml(deadline.name)} <span class="plan-when">${escapeHtml(daysAway(deadline.days_left))}</span></span>
+        </div>
+      </li>`;
 }
 
-// Home's version, in Today's focus: only the goals with something to do today, and how many
-// topics are due. "" when there is nothing.
-export function renderHomePlan(plan, reviewsDue) {
+// Home's version, in Today's focus: only the goals with something to do today, the nearest
+// deadline without a share today, and how many topics are due. "" when there is nothing.
+export function renderHomePlan(plan, reviewsDue, deadline = null) {
   const items = (plan?.items || []).filter((p) => p.share > 0);
+  const rows = (deadline ? deadlineRow(deadline) : "") + items.map(planRow).join("");
   const reviews = reviewsDue > 0
-    ? `<a class="plan-link" href="#/study">${count(reviewsDue, "topic")} to review today →</a>` : "";
-  if (items.length === 0 && !reviews) return "";
+    ? `<a class="plan-link" href="#/study">${count(reviewsDue, "topic")} to review today${icon("arrow-right", "icon-arrow")}</a>` : "";
+  if (!rows && !reviews) return "";
   return `<div class="home-plan">
       <h3>Study plan</h3>
-      ${items.length > 0 ? planRows(items, false) : ""}
+      ${rows ? `<ul class="plan-list">${rows}</ul>` : ""}
       ${reviews}
     </div>`;
 }
 
-// --- Study: spaced review ---
+// --- Study: the topic in hand ---
 
 const RATINGS = [["weak", "Weak"], ["ok", "OK"], ["strong", "Strong"]];
 
-function reviewRow(row, said) {
+// The topic picked in the sky, with how well you know it: rated here after going over it. The
+// pressed rating is the one given today. map: area.topic_map; review: area.review.
+export function renderTopicCard(map, review, view) {
+  if (!map) return "";
+  const picked = pickedTopic(map, view);
+  const goal = map.goals.find((g) => g.goal === picked.goal);
+  const topic = goal.topics.find((t) => t.topic === picked.topic);
+  const today = review?.done.find((r) => sameTopic(r, picked))?.rating;
   const buttons = RATINGS.map(([id, label]) => `<button type="button" class="tag-toggle" data-rate="${id}"
-          aria-pressed="${row.back !== undefined && row.rating === id}">${label}</button>`).join("");
-  return `<li class="review-topic" data-goal="${escapeHtml(row.goal)}" data-topic="${escapeHtml(row.topic)}">
-      <div class="review-topic-text">
-        <span class="task-text">${escapeHtml(row.topic)}</span>
-        <span class="hint">${escapeHtml(`${row.goal} · ${said}`)}</span>
-      </div>
-      <div class="review-rates" role="group" aria-label="${escapeHtml(`How well do you know ${row.topic}?`)}">${buttons}</div>
-    </li>`;
+        aria-pressed="${today === id}">${label}</button>`).join("");
+  const title = sameTopic(picked, map.next) ? "Next topic" : map.next ? "Topic" : "Nothing due";
+  const due = map.next ? `${review.due.length} due today` : review?.next ? `Next one ${review.next}` : "";
+  const more = review?.due.length > 1
+    ? `<button type="button" class="btn btn-small" data-next-due>${icon("next")}Next due</button>` : "";
+  return panel("review", title, `<div class="review-topic" data-goal="${escapeHtml(picked.goal)}" data-topic="${escapeHtml(picked.topic)}">
+      <p class="topic-name" title="${escapeHtml(picked.topic)}">${escapeHtml(picked.topic)}</p>
+      <p class="topic-where">${escapeHtml(`${picked.goal} · ${topic.said}`)}</p>
+      <div class="review-rates" role="group" aria-label="${escapeHtml(`How well do you know ${picked.topic}?`)}">${buttons}</div>
+      <div class="topic-actions">${more}<button type="button" class="btn btn-small" data-time-goal="${escapeHtml(picked.goal)}">${icon("focus")}Time this</button></div>
+    </div>`, { stat: escapeHtml(due) });
 }
 
-// Topics to go over today, each rated after studying; then the ones rated today.
-export function renderReview(review) {
-  if (!review) {
-    return panel("review", "Topics to review", `<p class="hint">List a goal's topics, rate each one after studying it, and it comes back after 1, 3, 7 or 14 days. Weak ones come back sooner.</p>
-      <div class="form-actions"><button type="button" class="btn btn-small" data-add-topics>Add topics</button></div>`);
-  }
-  const due = review.due.map((r) => reviewRow(r, r.new ? "new" : `rated ${r.rating === "ok" ? "OK" : r.rating} last time`)).join("");
-  const done = review.done.map((r) => reviewRow(r, `back ${r.back}`)).join("");
-  const waiting = review.waiting > 0 ? `<p class="hint">${count(review.waiting, "more new topic")} on the way, a few a day.</p>` : "";
-  const nothing = `<p class="empty">Nothing due today.${review.next ? ` The next one is ${escapeHtml(review.next)}.` : ""}</p>`;
-  return panel("review", "Topics to review", `${due ? `<p class="hint">Go over it, then say how well you know it.</p><ul class="review-list-topics">${due}</ul>` : nothing}
-    ${waiting}
-    ${done ? `<h3 class="focus-list-title">Rated today</h3><ul class="review-list-topics is-done">${done}</ul>` : ""}`,
-  { stat: review.due.length > 0 ? `${review.due.length} due` : "" });
+// The due topic after the one shown, going round: what "Next due" picks.
+export function nextDue(map, review, view) {
+  const due = review.due.map(({ goal, topic }) => ({ goal, topic }));
+  const list = topicList(map);
+  const at = due.findIndex((row) => sameTopic(row, pickedTopic(map, view)));
+  return list.find((row) => sameTopic(row, due[(at + 1) % due.length]));
 }
 
 // --- Study: best hours ---
@@ -232,32 +267,41 @@ export function renderBestHours(best) {
   const from = Math.floor(clockMinutes(best.best.start) / 60);
   const to = Math.floor(clockMinutes(best.best.end) / 60) || 24;
   return panel("hours", "Best study hours", `<div class="focus-hours">${hourBars(best.hours, (h) => h >= from && h < to)}</div>
-    ${best.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
-    <p class="hint">From ${count(best.sessions, "session")} in the last 12 weeks.</p>`);
+    <p class="best-line">${escapeHtml(`Best from ${best.best.start} to ${best.best.end}`)}</p>
+    ${fold("best-hours", "More", `${factRows(best.rows.slice(1))}<p class="hint">From ${count(best.sessions, "session")} in 12 weeks.</p>`)}`);
 }
 
 // --- Study: grades ---
 
 export function renderGrades(courses) {
+  const marked = courses.filter((c) => c.standing !== null);
+  const average = marked.length > 0
+    ? `<p class="grade-average">${formatNumber(Math.round(marked.reduce((sum, c) => sum + c.standing, 0) / marked.length))}<span class="unit">%</span></p>
+      <p class="hint">${marked.length === 1 ? "so far" : `average of ${marked.length} courses so far`}</p>` : "";
   const items = courses.map((c, i) => {
     const parts = c.parts.map((p) => `<li><span>${escapeHtml(p.name)} <span class="plan-when">${formatNumber(p.weight)}%</span></span>
           <span>${p.mark === null ? "Not marked" : `${formatNumber(p.mark)}%`}</span></li>`).join("");
+    // With one marked course the big figure is its standing, so the row doesn't say it again.
+    const side = c.standing === null ? "No marks yet" : marked.length === 1 ? "" : `${formatNumber(c.standing)}% so far`;
     return `<li class="study-goal" data-state="${escapeHtml(c.state)}">
         <div class="plan-head">
           <h3 class="study-goal-name">${escapeHtml(c.name)}</h3>
-          <span class="plan-side">${c.standing === null ? "No marks yet" : `${formatNumber(c.standing)}% so far`}</span>
+          <span class="plan-side">${side}</span>
           <button type="button" class="btn btn-ghost btn-small" data-course-edit="${i}">Edit<span class="visually-hidden"> ${escapeHtml(c.name)}</span></button>
         </div>
         <p>${escapeHtml(c.text)}</p>
-        <ul class="grade-parts">${parts}</ul>
         ${c.missing > 0 && c.state !== "final" ? `<p class="hint">${formatNumber(c.missing)}% of the grade isn't listed yet.</p>` : ""}
+        ${fold(`grades-${i}`, "Marks", `<ul class="grade-parts">${parts}</ul>`)}
       </li>`;
   }).join("");
-  const body = items ? `<ul class="study-goal-list">${items}</ul>`
-    : `<p class="hint">Add a course with its coursework and exam weights to see where you stand and what the exam needs.</p>`;
   const add = courses.length < MAX_COURSES
     ? `<div class="form-actions"><button type="button" class="btn btn-small" data-course-edit="new">Add a course</button></div>` : "";
-  return panel("grades", "Grades", body + add);
+  // Not everyone who studies gets marks, so without a course the panel stays folded.
+  if (!items) {
+    return panel("grades", "Grades", fold("grades", "Taking a course with marks?",
+      `<p class="hint">Add it with the weight of each part to see where you stand and what the rest needs.</p>${add}`));
+  }
+  return panel("grades", "Grades", `${average}<ul class="study-goal-list">${items}</ul>${add}`);
 }
 
 const numberBox = (id, name, label, value, unit, attrs = "") => `<div class="field">
@@ -330,10 +374,10 @@ export function renderOutcomes(plan) {
     ${add}
     ${again}
     ${outcomes.length === 0 ? `<p class="hint">Pick up to ${MAX_OUTCOMES}. Insights shows how many you finish.</p>` : ""}`,
-  { stat: `${outcomes.length > 0 ? `${done} of ${outcomes.length} done · ` : ""}${escapeHtml(plan.range)}` });
+  { stat: outcomes.length > 0 ? `${done} of ${outcomes.length} done` : "" });
 }
 
-// --- Work: clients and what they pay ---
+// --- Work: clients and projects, and what they pay ---
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const monthLabel = (key) => `${MONTH_NAMES[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
@@ -367,18 +411,23 @@ export function renderClients(data) {
           <span class="plan-side">${escapeHtml(rate)}</span>
           <button type="button" class="btn btn-ghost btn-small" data-client-edit="${id}">Edit<span class="visually-hidden"> ${escapeHtml(c.name)}</span></button>
         </div>
-        <dl class="client-times">${spell("This week", c.week, c.currency)}${spell("This month", c.month, c.currency)}</dl>
+        <dl class="client-times">${spell("This month", c.month, c.currency)}</dl>
         ${sheet}
       </li>`;
   }).join("");
   const loose = live.length > 0 && data.loose > 0
-    ? `<p class="hint">${escapeHtml(durationText(data.loose))} of this month's work isn't linked to a client. Pick one when you start the timer, or edit a session in the Focus record.</p>` : "";
+    ? factRows([{ label: "Not linked to a client or project", value: durationText(data.loose),
+      note: "Pick one when you start the timer." }]) : "";
   const back = gone.length > 0 ? `<p class="hint">Archived:</p><div class="button-row">${gone.map((c) => `<button type="button" class="btn btn-small" data-client-back="${escapeHtml(c.id)}">${escapeHtml(c.name)} · bring back</button>`).join("")}</div>` : "";
   const add = data.clients.length < MAX_CLIENTS
-    ? `<div class="form-actions"><button type="button" class="btn btn-small" data-client-edit="new">Add a client</button></div>` : "";
+    ? `<div class="form-actions"><button type="button" class="btn btn-small" data-client-edit="new">Add a client or project</button></div>` : "";
   const total = data.totals.map((t) => escapeHtml(money(t.amount, t.currency))).join(" + ");
-  return panel("clients", "Clients", `${rows ? `<ul class="study-goal-list">${rows}</ul>`
-    : `<p class="hint">Add a client or project with an hourly rate, and timed work sessions add up to hours and money here.</p>`}
+  // Most people have no clients, so with none the panel stays folded.
+  if (data.clients.length === 0) {
+    return panel("clients", "Clients and projects", fold("clients", "Track hours by client or project",
+      `<p class="hint">Add one and its timed work sessions add up here, in hours, and in money if you set an hourly rate.</p>${add}`));
+  }
+  return panel("clients", "Clients and projects", `${rows ? `<ul class="study-goal-list">${rows}</ul>` : ""}
     ${loose}
     ${back}
     ${add}`, { stat: total ? `${total} this month` : "" });
@@ -386,10 +435,10 @@ export function renderClients(data) {
 
 // The form that replaces the Clients panel's list. client: a row from the dashboard, or null.
 export function renderClientForm(client, currency = "") {
-  return `<h2 id="module-clients-title">${client ? "Edit client" : "Add a client"}</h2>
+  return `<h2 id="module-clients-title">${client ? "Edit client or project" : "Add a client or project"}</h2>
     <form class="stack-form" id="client-form" data-panel-form data-id="${escapeHtml(client?.id)}" novalidate>
       <div class="field">
-        <label for="client-name">Client or project</label>
+        <label for="client-name">Name</label>
         <input id="client-name" type="text" maxlength="100" autocomplete="off" value="${escapeHtml(client?.name)}">
       </div>
       <div class="client-rate">
@@ -399,7 +448,7 @@ export function renderClientForm(client, currency = "") {
         </div>
         <div class="field">
           <label for="client-currency">Currency</label>
-          <input id="client-currency" type="text" maxlength="4" autocomplete="off" placeholder="UGX" value="${escapeHtml(client ? client.currency : currency)}">
+          <input id="client-currency" type="text" maxlength="4" autocomplete="off" placeholder="USD" value="${escapeHtml(client ? client.currency : currency)}">
         </div>
       </div>
       <p class="hint">Leave the rate blank to count hours only.</p>

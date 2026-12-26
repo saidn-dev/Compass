@@ -93,8 +93,8 @@ def test_totals_and_streaks_are_not_cut_at_twelve_weeks(api):
 def test_the_first_week_does_not_slide(api):
     for back, hours in [(120, 7), (3, 1)]:
         api("PATCH", f"/days/{key(back)}", {"study_hours": hours})
-    lines = get(api, "insights")["focus_report"]["lines"]
-    assert "6 h under your first week (7 h)." in lines
+    rows = get(api, "insights")["focus_report"]["rows"]
+    assert {"label": "Against your first week", "value": "6 h a week under", "note": "7 h"} in rows
 
 
 # --- a switched-off module ---
@@ -105,7 +105,7 @@ def test_a_switched_off_modules_sessions_leave_every_page(api):
     api("POST", "/onboarding", {"modules": ["sleep", "study"]})
     assert get(api, "dashboard")["focus"]["today"]["minutes"] == 25
     assert get(api, "focus")["summary"]["today"]["minutes"] == 25
-    assert "Focus sessions: 1 (25 min)." in get(api, "insights")["review"]["extras"]
+    assert {"label": "Focus sessions", "value": "1 · 25 min", "note": None} in get(api, "insights")["review"]["extras"]
 
 
 # --- one deadline, one bedtime ---
@@ -116,8 +116,13 @@ def test_home_says_what_the_study_page_plans(api):
     home = get(api, "dashboard")
     share = home["study_plan"]["items"][0]
     assert share["share"] == 150
-    assert any("2 h 30 min more today keeps it on track" in s for s in home["brief"]["sentences"])
+    assert home["next_deadline"] is None  # its share today is already in the plan
+    assert {"area_id": "study", "kind": "deadline", "name": "Exam", "date": "2026-12-27",
+            "days_left": 4} in home["brief"]["facts"]
     assert module(api, "study")["details"]["goals"][0]["plan"] == share
+    # On a rest day the goal has no share today, so Home gets it as the next deadline.
+    api("PATCH", f"/days/{TODAY}", {"rest": True})
+    assert get(api, "dashboard")["next_deadline"] == {"name": "Exam", "days_left": 4}
 
 
 def test_a_started_sleep_plan_moves_tonight_everywhere(api):
