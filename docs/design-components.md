@@ -1021,7 +1021,8 @@ one thing at a time.
 - **One way on:** Next is the only gold button. Another way on (`ahead`) is plain text beside it.
 - **The AI companies** are two columns beside the ring, one on a phone; there are too many for inside it. In Settings they are
   the same rows as Tone, and a company's terms, its yes and its key open under the list. Each has its white logo (Gemini's keeps its
-  colours), or its first letter where the logo isn't cleared: `web/icons/ai/README.md`.
+  colours): `web/icons/ai/README.md`. A company with a free and a paid way is one row; picking it opens the two right
+  under it (`.ai-plans`), in Settings and in the setup, where the card beside it keeps its place.
 - **One ring goes through all six screens** and is never redrawn: it moves and resizes in 520 ms, and arcs travel to their new places.
   `data-ring="in"` holds the question inside it (Focus, the AI offer, Your day, Last night, "one thing"). `data-ring="aside"` puts it
   left with its key, and the question on a dark sheet at the right (longer reading, Goals, the plan); on phones it docks beside the title.

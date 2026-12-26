@@ -2,7 +2,7 @@
 // key, and a few sentences that fill in the next screens. What was found shows on the ring before anything is saved.
 // Always optional. The key is sent once to Compass's own server and never kept on the page.
 
-import { canAddKey as onLaptop, GETS, keyPlace as place, markOf, PROVIDERS, providerOf, spentText, stepsOf, termsOf, termsTitle } from "../ai-providers.js";
+import { BRANDS, brandOf, canAddKey as onLaptop, fullName, GETS, hasPlans, keyPlace as place, markOf, PICK_PLAN, pickBrand, providerOf, spentText, stepsOf, termsOf, termsTitle } from "../ai-providers.js";
 import { deleteAiKey, getAi, postAiSetup, putAiCap, putAiKey } from "../api.js";
 import { icon } from "../icons.js";
 import { escapeHtml } from "../render.js";
@@ -13,7 +13,7 @@ const NAMES = { sleep: "Sleep", study: "Study", work: "Work" };
 let ai = null; // GET /api/ai: { connected, provider, monthly_cap, spent }, or null when it couldn't be read
 
 // It always opens at its beginning, also when they come back to it.
-const start = () => ({ stop: ai?.connected ? "describe" : "offer", company: null, agreed: false, text: "", read: "", preview: null, busy: "", found: null, lead: true, changing: false });
+const start = () => ({ stop: ai?.connected ? "describe" : "offer", brand: null, company: null, agreed: false, text: "", read: "", preview: null, busy: "", found: null, lead: true, changing: false });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const connected = () => providerOf(ai?.provider);
 const capital = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
@@ -35,11 +35,14 @@ function offerHtml() {
   });
 }
 
+// The free and paid ways, right under the company they belong to.
+const plansHtml = ({ brand, company }) => (hasPlans(brand) ? `<div class="ai-plans" role="radiogroup" aria-label="${brand}: free or paid">${picks("setup-plan", BRANDS.find((one) => one.name === brand).plans.map((one) => ({ value: one.id, label: one.plan, line: one.line })), company)}</div>` : "");
+
 const companyHtml = (state) => askHtml({
   stop: "company",
   title: "Which AI do you want to use?",
   why: connected() ? "Your current AI stays connected until the new key works." : "You connect it with a key from its own site.",
-  html: picks("setup-company", PROVIDERS.map((one) => ({ value: one.id, label: one.name, line: one.line, mark: markOf(one) })), state.company),
+  html: picks("setup-company", BRANDS.map((one) => ({ value: one.name, label: one.name, line: one.line, mark: markOf(one), after: state.brand === one.name ? plansHtml(state) : "" })), state.brand),
 });
 
 function termsHtml(state) {
@@ -60,10 +63,10 @@ function keyHtml(state) {
   const one = providerOf(state.company);
   return askHtml({
     stop: "key",
-    title: `Get your ${one.name} key`,
+    title: `Get your ${one.brand} key`,
     why: `Compass keeps it on ${place()} and sends it only to ${one.company}.`,
     html: `<ol class="day-steps">${stepsOf(one).map((step) => `<li><span>${step}</span></li>`).join("")}</ol>
-      <div class="field day-wide"><label for="setup-key">${icon("key")}${one.name} API key</label><input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="${one.looksLike}"></div>
+      <div class="field day-wide"><label for="setup-key">${icon("key")}${one.brand} API key</label><input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="${one.looksLike}"></div>
       ${otherAi()}`,
   });
 }
@@ -71,7 +74,7 @@ function keyHtml(state) {
 function accountHtml() {
   const one = connected();
   if (!onLaptop()) return "";
-  return `<details class="day-fold"><summary>Connected: ${one?.name ?? "your AI"}</summary>
+  return `<details class="day-fold"><summary>Connected: ${one ? fullName(one) : "your AI"}</summary>
     ${one?.free ? `<p>${one.cost}</p>` : `<div class="field"><label for="setup-cap">Most to spend a month, in US dollars</label>
       <div class="day-row"><input id="setup-cap" type="number" inputmode="decimal" min="0.5" max="100" step="0.5" value="${ai.monthly_cap}"><button type="button" class="day-chip" data-cap>Save limit</button></div></div>
       <p>Used this month, by Compass's own count: ${spentText(ai.spent)}. The bill is on ${one?.company}'s own site.</p>`}
@@ -113,7 +116,7 @@ function foundHtml(ctx, state) {
   return askHtml({
     stop: "found",
     title: lines.length ? "Filled in" : "Nothing to fill in",
-    why: lines.length ? "Nothing is saved yet. Check it on the next screens." : `${connected()?.name ?? "The AI"} found no times or goals in that. Go back to add some, or go on and fill it in yourself.`,
+    why: lines.length ? "Nothing is saved yet. Check it on the next screens." : `${connected()?.brand ?? "The AI"} found no times or goals in that. Go back to add some, or go on and fill it in yourself.`,
     html: `${lines.length ? signs(lines.map(([sign, words]) => [sign, capital(words)])) : ""}
       ${asks ? `<p class="day-small">${plural(asks, "thing", "things")} to check, shown where you answer it.</p>` : ""}
       ${unused.map((area) => `<p class="day-small">You mentioned ${NAMES[area].toLowerCase()}, but ${NAMES[area]} is off. Go back to the first screen to turn it on.</p>`).join("")}
@@ -138,7 +141,7 @@ const screen = asking({
   ring: ringOf,
   place: (ctx, state) => (state.stop === "offer" ? "in" : "aside"),
   check(ctx, state) {
-    if (state.stop === "company" && !state.company) return "Pick an AI first, or choose Not now.";
+    if (state.stop === "company" && !state.company) return state.brand ? PICK_PLAN : "Pick an AI first, or choose Not now.";
     if (state.stop === "terms" && !state.agreed) return "Tick the box to agree, or choose Not now.";
     return null;
   },
@@ -237,6 +240,7 @@ export const assistant = {
         if (state.busy) return;
         state.changing = Boolean(ai?.connected);
         state.company ??= ai?.provider ?? null;
+        state.brand = brandOf(state.company) ?? state.brand;
         show("company", { way: -1 });
       },
       connectAi: () => show("company"),
@@ -270,7 +274,13 @@ export const assistant = {
     });
     body.addEventListener("change", ({ target: box }) => {
       const state = now();
-      if (box.name === "setup-company") Object.assign(state, { company: box.value, agreed: false }); // another company, another yes
+      if (box.name === "setup-company") {
+        Object.assign(state, pickBrand(box.value));
+        find(".ai-plans")?.remove();
+        box.closest("label").insertAdjacentHTML("afterend", plansHtml(state));
+        find(".ai-plans")?.scrollIntoView({ block: "nearest" });
+      }
+      if (box.name === "setup-plan") Object.assign(state, { company: box.value, agreed: false }); // another plan, another yes
       if (box.id === "setup-agree") state.agreed = box.checked;
       if (box.id === "setup-lead") state.lead = box.checked;
     });
@@ -307,7 +317,7 @@ export const assistant = {
 
   async save(ctx) {
     const state = screen.stateOf(ctx);
-    if (state.busy === "Reading...") return `${connected()?.name ?? "The AI"} is still reading. Wait a moment, or go back.`;
+    if (state.busy === "Reading...") return `${connected()?.brand ?? "The AI"} is still reading. Wait a moment, or go back.`;
     const improve = state.found?.improve;
     if (improve && state.lead && !ctx.settings.improve_first) await ctx.save({ improve_first: improve });
   },

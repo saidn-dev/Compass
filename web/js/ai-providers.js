@@ -5,9 +5,10 @@
 const PAID = (company) => `${company} charges you for what you use, usually well under a cent each time. Compass stops at a monthly limit you set.`;
 const SENT = "I agree that what I type into an AI feature, with today's date, is sent to";
 
+// One entry for each plan. Entries with the same brand are one choice, which opens into its plans.
 export const PROVIDERS = [
   {
-    id: "gemini", logo: "gemini.png", name: "Gemini", company: "Google", line: "Free, up to a daily limit", free: true,
+    id: "gemini", logo: "gemini.png", brand: "Gemini", plan: "Free", company: "Google", line: "Up to a daily limit", free: true,
     keysPage: "https://aistudio.google.com/apikey", console: "Google AI Studio", looksLike: "AIza...",
     steps: ["with your Google account.", "Create an API key and copy it. Leave billing off."],
     cost: "Free, up to a daily limit Google sets. If you turn on billing for this key, Google charges you and Compass can't count or stop it.",
@@ -19,7 +20,19 @@ export const PROVIDERS = [
     reminder: "Google may use and read what you send. Keep it general: no names, places, health or anything private.",
   },
   {
-    id: "openrouter_free", logo: "openrouter.svg", name: "OpenRouter (free)", company: "OpenRouter", line: "Free, up to a daily limit", free: true,
+    id: "gemini_paid", logo: "gemini.png", brand: "Gemini", plan: "Paid", company: "Google", line: "Pay as you go",
+    keysPage: "https://aistudio.google.com/apikey", console: "Google AI Studio", looksLike: "AIza...",
+    steps: ["with your Google account.", "Create an API key, choose Set up billing for its project, then copy the key."],
+    cost: `${PAID("Google")} Google usually asks for at least $5 up front.`,
+    warning: ["Billing must be on for this key. Without it Google's free plan applies: Google may use what you send, and people there may read it.",
+      "With billing on, Google doesn't use what you send to improve its products. It keeps it for a limited time to catch misuse.",
+      "You must be 18 or over."],
+    keeps: "With billing on, Google keeps it for a limited time to catch misuse and doesn't use it to improve its products.",
+    agree: "I'm 18 or over, and I agree that what I type into an AI feature, with today's date, is sent to Google. Billing is on for my key.",
+    reminder: "Keep billing on for this key in Google AI Studio. Without it, Google may use and read what you send.",
+  },
+  {
+    id: "openrouter_free", logo: "openrouter.svg", brand: "OpenRouter", plan: "Free", company: "OpenRouter", line: "Up to a daily limit", free: true,
     keysPage: "https://openrouter.ai/settings/keys", console: "OpenRouter", looksLike: "sk-or-...",
     steps: ["and allow free models under Privacy in its settings.", "Create an API key and copy it."],
     cost: "Free, up to a daily limit OpenRouter sets. Compass asks only models that cost nothing.",
@@ -30,7 +43,7 @@ export const PROVIDERS = [
     reminder: "The company running the free model may keep what you send and train on it. Keep it general: no names, places, health or anything private.",
   },
   {
-    id: "openrouter", logo: "openrouter.svg", name: "OpenRouter", company: "OpenRouter", line: "Many AIs, pay as you go",
+    id: "openrouter", logo: "openrouter.svg", brand: "OpenRouter", plan: "Paid", company: "OpenRouter", line: "Pay as you go",
     keysPage: "https://openrouter.ai/settings/keys", console: "OpenRouter", looksLike: "sk-or-...",
     steps: ["and add a little credit.", "Create an API key and copy it."],
     cost: PAID("OpenRouter"),
@@ -38,7 +51,7 @@ export const PROVIDERS = [
     agree: `${SENT} OpenRouter and passed to a company running the model. Compass allows only ones OpenRouter lists as not collecting it.`,
   },
   {
-    id: "openai", logo: "openai.svg", name: "OpenAI", company: "OpenAI", line: "Pay as you go",
+    id: "openai", logo: "openai.svg", brand: "OpenAI", company: "OpenAI", line: "Pay as you go",
     keysPage: "https://platform.openai.com/api-keys", console: "the OpenAI platform", looksLike: "sk-...",
     steps: ["and add a little credit. A ChatGPT plan doesn't include this.", "Create a secret key and copy it."],
     cost: PAID("OpenAI"),
@@ -46,7 +59,7 @@ export const PROVIDERS = [
     agree: `${SENT} OpenAI. OpenAI keeps requests for up to 30 days.`,
   },
   {
-    id: "claude", name: "Claude", company: "Anthropic", line: "Pay as you go",
+    id: "claude", logo: "claude.svg", brand: "Claude", company: "Anthropic", line: "Pay as you go",
     keysPage: "https://platform.claude.com/settings/keys", console: "the Claude Console", looksLike: "sk-ant-...",
     steps: ["and add a little credit.", "Choose Create key and copy it."],
     cost: PAID("Anthropic"),
@@ -54,7 +67,7 @@ export const PROVIDERS = [
     agree: `${SENT} Anthropic. Anthropic keeps requests for 30 days.`,
   },
   {
-    id: "mistral", logo: "mistral.svg", name: "Mistral", company: "Mistral", line: "Pay as you go",
+    id: "mistral", logo: "mistral.svg", brand: "Mistral", company: "Mistral", line: "Pay as you go",
     keysPage: "https://console.mistral.ai/api-keys", console: "the Mistral console", looksLike: "32 letters and digits",
     steps: ["and choose a plan.", "Create a key and copy it."],
     cost: PAID("Mistral"),
@@ -62,7 +75,7 @@ export const PROVIDERS = [
     agree: `${SENT} Mistral, which may train its AI on it unless I opt out in its console.`,
   },
   {
-    id: "deepseek", name: "DeepSeek", company: "DeepSeek", line: "Pay as you go",
+    id: "deepseek", logo: "deepseek.svg", brand: "DeepSeek", company: "DeepSeek", line: "Pay as you go",
     keysPage: "https://platform.deepseek.com/api_keys", console: "the DeepSeek platform", looksLike: "sk-...",
     steps: ["and add a little credit.", "Create an API key and copy it."],
     cost: PAID("DeepSeek"),
@@ -73,7 +86,7 @@ export const PROVIDERS = [
     reminder: "DeepSeek may keep what you send and train on it. Keep it general: no names, places, health or anything private.",
   },
   {
-    id: "grok", name: "Grok", company: "xAI", line: "Pay as you go",
+    id: "grok", logo: "grok.svg", brand: "Grok", company: "xAI", line: "Pay as you go",
     keysPage: "https://console.x.ai", console: "the xAI console", looksLike: "xai-...",
     steps: ["and add a little credit.", "Create an API key and copy it."],
     cost: PAID("xAI"),
@@ -82,8 +95,20 @@ export const PROVIDERS = [
   },
 ];
 
-// The company's logo, or its first letter where that isn't cleared (icons/ai/README.md). The name is always beside it.
-export const markOf = (one) => `<span class="ai-mark" aria-hidden="true">${one.logo ? `<img src="icons/ai/${one.logo}" alt="" data-logo="${one.logo}">` : one.name[0]}</span>`;
+// What is picked first. plans: the entries behind it, more than one where there is a free and a paid way.
+export const BRANDS = [...new Set(PROVIDERS.map((one) => one.brand))].map((name) => {
+  const plans = PROVIDERS.filter((one) => one.brand === name);
+  return { name, logo: plans[0].logo, plans, line: plans.length > 1 ? "Free or pay as you go" : plans[0].line };
+});
+export const brandOf = (id) => BRANDS.find((brand) => brand.plans.some((one) => one.id === id))?.name ?? null;
+export const hasPlans = (name) => (BRANDS.find((brand) => brand.name === name)?.plans.length ?? 0) > 1;
+// Picking a brand: with one plan that is the answer, otherwise the plan is still open. Another company, another yes.
+export const pickBrand = (name) => ({ brand: name, company: hasPlans(name) ? null : BRANDS.find((brand) => brand.name === name).plans[0].id, agreed: false });
+export const PICK_PLAN = "Pick free or paid first.";
+export const fullName = (one) => (one.plan ? `${one.brand} (${one.plan.toLowerCase()})` : one.brand);
+
+// The company's logo (icons/ai/README.md). The name is always beside it.
+export const markOf = ({ logo }) => `<span class="ai-mark" aria-hidden="true"><img src="icons/ai/${logo}" alt="" data-logo="${logo}"></span>`;
 // A request can cost a small part of a cent, which $0.00 would hide.
 export const spentText = (spent) => (spent > 0 && spent < 0.01 ? "under $0.01" : `$${spent.toFixed(2)}`);
 export const providerOf = (id) => PROVIDERS.find((one) => one.id === id) ?? null;
@@ -93,7 +118,7 @@ const online = () => location.protocol === "https:";
 export const canAddKey = () => online() || ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 export const keyPlace = () => (online() ? "your own Compass server" : "this laptop");
 
-export const termsTitle = (one) => (one.warning ? `Before you use ${one.free && one.name === "Gemini" ? "Gemini's free plan" : one.name}` : `Before you connect ${one.name}`);
+export const termsTitle = (one) => (one.free ? `Before you use ${one.brand}'s free plan` : `Before you connect ${one.brand}`);
 // What is said in plain sight before the yes, as [icon, words].
 export const termsOf = (one) => [
   ...(one.warning ?? []).map((line, i) => [["eye", "message", "alert"][i], line]),

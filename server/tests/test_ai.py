@@ -81,7 +81,7 @@ def client(network, store) -> TestClient:
     return TestClient(create_app(":memory:", ai=store), base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5000))
 
 
-KEYS = {"claude": KEY, "openai": "sk-proj-0123456789", "gemini": "AIza0123456789", "openrouter": "sk-or-v1-0123456789",
+KEYS = {"claude": KEY, "openai": "sk-proj-0123456789", "gemini": "AIza0123456789", "gemini_paid": "AIza0123456789", "openrouter": "sk-or-v1-0123456789",
         "openrouter_free": "sk-or-v1-0123456789", "mistral": "Ab3" * 10 + "xy", "deepseek": "sk-" + "0a" * 16,
         "grok": "xai-0123456789"}
 CHAT = [p for p in PROVIDERS if p != "claude"]
@@ -508,6 +508,14 @@ def test_every_company_has_a_place_for_its_key():
 def models_asked(network) -> list:
     bodies = [json.loads(q.content) for q in network.requests if q.method == "POST"]
     return [b.get("models") or b["model"] for b in bodies]
+
+
+def test_paid_gemini_counts_thinking_and_says_nothing_of_a_free_plan():
+    gemini = PROVIDERS["gemini_paid"]
+    assert gemini.cost({"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 2000}) == pytest.approx(0.0028)
+    assert gemini.cost({"prompt_tokens": 1000, "completion_tokens": 200}) == pytest.approx(0.0008)
+    for said in (gemini._explain(429, "quota"), gemini._explain(400, "user location is not supported")):
+        assert "free" not in said.message
 
 
 def test_gemini_moves_to_its_other_free_model_at_a_limit(client, network):
