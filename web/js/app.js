@@ -11,6 +11,7 @@ import * as homesky from "./homesky.js";
 import * as onlyClock from "./onlyclock.js";
 import { appShown, endLogo } from "./opening.js";
 import { askForNotifications, notify } from "./notices.js";
+import { keepReminders, phoneApp } from "./phoneapp.js";
 import { energyLine, modulePanels, renderHomePlan } from "./panels.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
@@ -2451,6 +2452,10 @@ function onTick() {
     timer = state;
     store(TIMER_KEY, timer);
   }
+  if (phoneApp()) {
+    keepReminders({ settings, timer, tonight: readStored(TONIGHT_KEY), bedFired: windDownFired(),
+      stopFired: readStored(STOP_REMINDER_KEY) || [] }, now, showTimes);
+  }
   if (events.length > 0) {
     for (const event of events) {
       if (event.type === "session") saveSession(event.session);
@@ -3551,6 +3556,11 @@ $("settings-goals").addEventListener("click", (event) => {
 $("export-button").addEventListener("click", () => {
   safely(async () => {
     const backup = await api.exportData();
+    if (phoneApp()) {
+      const saved = phoneApp().saveFile(`compass-${today}.json`, JSON.stringify(backup, null, 2));
+      $("data-status").textContent = saved ? "Exported to Downloads." : "The export couldn't be saved.";
+      return;
+    }
     const file = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
