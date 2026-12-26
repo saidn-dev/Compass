@@ -1,0 +1,2254 @@
+/* The module pages in marble: Sleep, Study, Work and Insights (LOOK in js/motion.js).
+   Loaded after marble.css. Every page stands on the same marble as Focus; the module's own colour is in its veins,
+   its light, its data and the edges of its controls. Gold keeps its one meaning, so it is only on the menu, the one
+   solid button and tonight's bedtime. A module is three values, and everything else is mixed from them:
+     --hue       its data and icons          --hue-deep  the dark end of a bar or an arc
+     --hue-lit   the bright end, for "now", and the marble's veins */
+
+body[data-look="marble"][data-page="sleep"] { --hue: var(--sleep); --hue-deep: #4f8f76; --hue-lit: #b9e4d0; }
+body[data-look="marble"][data-page="study"] { --hue: var(--study); --hue-deep: #7d61b7; --hue-lit: #dccfff; }
+body[data-look="marble"][data-page="work"] { --hue: var(--work); --hue-deep: #3d69ad; --hue-lit: #b3cff7; }
+body[data-look="marble"][data-page="work"] { --seam-1: #b3cff7; --seam-2: #8db6ef; --seam-3: #6796d9; --seam-4: #3d69ad; --seam-5: #2a4877; }
+/* Insights is no module, so it takes the app's own gold, sheet and icons, as Focus and Settings do. */
+body[data-look="marble"][data-page="insights"] { --hue: var(--gold); --hue-deep: var(--room-hue); --hue-lit: var(--gold-hover); }
+
+body[data-look="marble"]:where([data-page="sleep"], [data-page="study"], [data-page="work"]) {
+  --room-hue: var(--hue);
+  --room-vein: color-mix(in oklab, var(--hue-lit) 42%, transparent);
+
+  /* Inside the page every lit edge is the module's; the menu outside it keeps gold. */
+  & #module-view {
+    --edge-gold: color-mix(in oklab, var(--hue) 46%, transparent);
+    --pick-edge: var(--edge-gold);
+    --pick-sheet: color-mix(in oklab, var(--hue-deep) 13%, #1b1916);
+    --pick-now: var(--hue-lit);
+    --pick-mark: var(--hue-lit);
+  }
+}
+
+body[data-look="marble"]:where([data-page="sleep"], [data-page="study"], [data-page="work"], [data-page="insights"]) {
+  --past: color-mix(in oklab, var(--hue) 44%, transparent);
+  --stage: rgb(11 12 11 / 0.74);
+  --stage-solid: #0d0e0d; /* the stage without its see-through, for fills and the shadow behind words */
+  /* The drawings' quiet lines, all one parchment: from an empty square to a dial's long tick. */
+  --draw-empty: rgb(233 221 198 / 0.07);
+  --draw-tick: rgb(233 221 198 / 0.24);
+  --draw-plain: rgb(233 221 198 / 0.34); /* the bar to compare with */
+  --draw-plan: rgb(233 221 198 / 0.4); /* dashes: planned, not happened */
+  --draw-mark: rgb(233 221 198 / 0.62);
+
+  &:not([data-page="insights"]) .title-icon {
+    color: var(--hue);
+  }
+
+  /* --- the page's one gold button --- */
+
+  & .module-log .btn-main {
+    min-width: 0;
+    border: 1px solid var(--gold);
+    background: var(--gold);
+    box-shadow: 0 0 1.75rem -0.25rem var(--gold-glow), inset 0 1px 0 rgb(255 246 224 / 0.45);
+    color: var(--on-gold);
+    font-weight: 600;
+  }
+
+  & .module-log .btn-main:hover {
+    background: var(--gold-hover);
+    filter: none;
+  }
+
+  & .module-log .btn-main:active:not(:disabled) {
+    background: var(--gold);
+  }
+
+  /* --- the stage: the week's figure, the module's own drawing, and what comes next --- */
+
+  & :is(.view-module, .view-insights) {
+    container: page / inline-size;
+  }
+
+  & .module-hero {
+    display: grid;
+    gap: var(--gap);
+    align-items: stretch;
+    padding: 0;
+    text-align: left;
+  }
+
+  & .stage {
+    display: grid;
+    grid-template: "now" "centre" "energy" "tonight" / minmax(0, 1fr);
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  & .stage-now {
+    grid-area: now;
+  }
+
+  & .stage-centre {
+    grid-area: centre;
+    display: grid;
+    justify-items: center;
+    min-width: 0;
+  }
+
+  & .hero-kicker {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  & .hero-number {
+    color: var(--text);
+    font-family: var(--serif);
+    font-size: 4.5rem;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+
+  /* Tabular figures would give the point in "7.8" a whole digit's width. */
+  & .hero-number {
+    font-variant-numeric: proportional-nums;
+  }
+
+  & .tonight-figure {
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .hero-value .unit {
+    margin-left: 0.25rem;
+    font: 300 2rem / 1 var(--serif);
+  }
+
+  & .module-hero .hero-headline {
+    margin: 0.75rem 0 0.375rem;
+    font-size: 1.5rem;
+    font-weight: 300;
+  }
+
+  & .module-hero .hero-status {
+    justify-content: flex-start;
+    margin: 0;
+  }
+
+  /* The panels that stand on the stage have no pane of their own. */
+  & .stage > .panel {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* --- the timer on the stage (Study and Work) --- */
+
+  & .stage #focus-timer {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 1rem;
+    justify-self: stretch;
+    min-width: 0;
+  }
+
+  & .stage .focus-card,
+  & .stage .focus-card-form {
+    gap: 1rem;
+  }
+
+  & .stage .focus-card-dial {
+    width: 15rem;
+  }
+
+  & .stage .focus-card-time {
+    font-size: 3rem;
+  }
+
+  & .stage :is(.focus-card-note, .task-estimate-slot) {
+    display: none;
+  }
+
+  & .stage .focus-card-ring .focus-ring-track {
+    stroke: var(--draw-empty);
+  }
+
+  & .stage .focus-card:not([data-paused], [data-phase="break"]) .focus-ring-fill[data-timer-ring] {
+    stroke: var(--hue-lit);
+  }
+
+  & .stage .focus-line {
+    margin: 0;
+    text-align: center;
+  }
+
+  /* --- Study: the topic in hand, where Tonight stands --- */
+
+  & .stage > .module-review {
+    grid-area: tonight;
+  }
+
+  & .topic-name {
+    display: -webkit-box;
+    margin: 0.875rem 0 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font: 300 var(--text-xl) / 1.3 var(--serif);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  & .topic-where {
+    margin: 0.25rem 0 0.875rem;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  & .review-rates {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  & .review-rates .tag-toggle {
+    justify-content: center;
+    min-height: 2.75rem;
+  }
+
+  & .topic-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  & .topic-actions .btn {
+    flex: 1;
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+  }
+
+  /* --- the stage's foot: the page's own drawing --- */
+
+  & .stage > .stage-drawing {
+    grid-area: energy;
+    min-width: 0;
+  }
+
+  & .stage-drawing > .panel-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  & .stage-drawing > .panel-head h2 {
+    flex: none;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  /* The picker gives way to the title, and a long goal name is cut before the arrow. */
+  & .stage-drawing select {
+    flex: 0 1 14rem;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  & .stage-drawing select button,
+  & .stage-drawing selectedcontent {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .stage-drawing select button {
+    flex: 1;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  /* --- the sky (js/sky.js): lines in an SVG, everything with a word or a tap in HTML over it --- */
+
+  & .sky {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+  }
+
+  & .sky[data-wide] {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+
+  & .sky-words {
+    position: relative;
+  }
+
+  & .sky-words span {
+    position: absolute;
+    left: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1;
+    white-space: nowrap;
+    translate: 0 -50%;
+  }
+
+  & .sky-plot {
+    position: relative;
+    margin-bottom: 34px; /* the goals' names */
+  }
+
+  & .sky-plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  & .sky-plot path {
+    fill: none;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  & .sky-line { stroke: var(--draw-empty); }
+  & .sky-line.is-horizon { stroke: var(--draw-tick); }
+  & .sky-link { stroke: color-mix(in oklab, var(--hue) 26%, transparent); }
+  & .sky-link.is-lit { stroke: color-mix(in oklab, var(--hue-lit) 70%, transparent); }
+  & .sky-drop { stroke: color-mix(in oklab, var(--hue) 46%, transparent); }
+
+  & .sky-goal {
+    position: absolute;
+    top: 100%;
+    margin: 0;
+    padding-top: 0.5rem;
+    overflow: hidden;
+    font-size: var(--text-sm);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .star {
+    position: absolute;
+    width: 24px;
+    min-width: 0;
+    height: 24px;
+    min-height: 0;
+    margin: -12px 0 0 -12px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  & .star::before,
+  & .star::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+
+  & .star::before {
+    top: 50%;
+    left: 50%;
+    transition: filter 160ms;
+    translate: -50% -50%;
+  }
+
+  & .star::after {
+    inset: 0;
+  }
+
+  & .sky-mark {
+    display: block;
+    border-radius: 50%;
+    box-sizing: border-box;
+  }
+
+  & .star[data-mark="new"]::before,
+  & .sky-mark[data-mark="new"] {
+    width: 5px;
+    height: 5px;
+    background: var(--draw-mark);
+  }
+
+  & .star[data-mark="weak"]::before,
+  & .sky-mark[data-mark="weak"] {
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--hue);
+    background: var(--stage-solid);
+  }
+
+  & .star[data-mark="ok"]::before,
+  & .sky-mark[data-mark="ok"] {
+    width: 10px;
+    height: 10px;
+    background: var(--hue);
+  }
+
+  & .star[data-mark="strong"]::before,
+  & .sky-mark[data-mark="strong"] {
+    width: 12px;
+    height: 12px;
+    background: var(--hue-lit);
+    box-shadow: 0 0 18px 3px color-mix(in oklab, var(--hue) 70%, transparent);
+  }
+
+  & .sky-mark[data-mark="due"] {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in oklab, var(--hue) 60%, transparent);
+  }
+
+  & .star[data-due]::after {
+    border: 1px solid color-mix(in oklab, var(--hue) 60%, transparent);
+  }
+
+  & .star[aria-pressed="true"]::after {
+    border: 1.5px solid var(--hue-lit);
+  }
+
+  & .star[data-next]::after {
+    border: 1px solid var(--gold);
+    box-shadow: 0 0 16px var(--gold-glow);
+  }
+
+  & .star:active::before {
+    scale: 0.94;
+  }
+
+  & .star:is([aria-pressed="true"], [data-next], :focus-visible) {
+    z-index: 1;
+  }
+
+  & .star-name {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    width: max-content;
+    max-width: min(14rem, 26cqi);
+    overflow: hidden;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    text-shadow: 0 0 6px var(--stage-solid), 0 0 6px var(--stage-solid);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  & .sky:not([data-wide]) .star-name {
+    max-width: min(12rem, 52cqi);
+  }
+
+  & .star-name[data-anchor="start"] { left: 50%; }
+  & .star-name[data-anchor="end"] { right: 50%; }
+  & .star-name[data-anchor="middle"] { left: 50%; translate: -50% 0; }
+
+  & .star:is([aria-pressed="true"], [data-next], :focus-visible) .star-name {
+    display: block;
+  }
+
+  & .star[data-next] .star-name {
+    color: var(--gold-hover);
+  }
+
+  @media (hover: hover) {
+    & .star:hover {
+      z-index: 2;
+    }
+
+    & .star:hover::before {
+      filter: brightness(1.25);
+    }
+
+    & .star:hover .star-name {
+      display: block;
+    }
+  }
+
+  & .sky-empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.75rem;
+    text-align: center;
+    text-shadow: 0 0 6px var(--stage-solid), 0 0 6px var(--stage-solid);
+  }
+
+  & .sky-empty p {
+    margin: 0;
+  }
+
+  & .sky-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    list-style: none;
+  }
+
+  & .sky-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  & .sky-without {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin: 0.75rem 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  /* A goal's name takes the room its row has, not two balanced lines. */
+  & .module-details :is(.plan-name, .study-goal-name) {
+    text-wrap: wrap;
+  }
+
+  /* With no room beside the name, today's share goes under it rather than squeezing it. */
+  & .module-details .plan-head {
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+  }
+
+  & .module-details .plan-name {
+    flex: 1 1 auto;
+  }
+
+  & .module-details .plan-side {
+    margin-left: auto;
+  }
+
+  /* --- Study: best hours and the grades' average --- */
+
+  & .module-hours .hour-bar {
+    background: var(--past);
+  }
+
+  & .module-hours .hour-bar.is-peak {
+    background: linear-gradient(var(--hue-lit), var(--hue-deep));
+  }
+
+  & .best-line {
+    margin: 0.75rem 0 0;
+  }
+
+  & .grade-average {
+    margin: 0;
+    font: 300 3rem / 1.1 var(--serif);
+  }
+
+  & .grade-average + .hint {
+    margin: 0 0 0.75rem;
+  }
+
+  /* --- Work: this week's outcomes, where Tonight stands --- */
+
+  & .stage > .module-outcomes {
+    grid-area: tonight;
+  }
+
+  & .module-outcomes > .panel-head {
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+  }
+
+  & .module-outcomes > .panel-head :is(h2, h2 + *) {
+    white-space: nowrap;
+  }
+
+  & .module-outcomes .task {
+    min-height: 2.75rem;
+  }
+
+  & .module-outcomes .task label {
+    overflow-wrap: anywhere;
+  }
+
+  /* --- the seam (js/seam.js): veins in an SVG, days and words in HTML around it --- */
+
+  & .week-turns {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  & .week-turn.focus-icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  & .week-turn:disabled {
+    opacity: 0.35;
+  }
+
+  & .week-range {
+    min-width: 6.5rem;
+    font-size: var(--text-sm);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  & .seam-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem 2rem;
+  }
+
+  & .seam-layout[data-wide]:not([data-alone]) {
+    grid-template-columns: minmax(0, 1fr) 14rem;
+  }
+
+  & .seam {
+    position: relative;
+  }
+
+  & .seam svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: visible;
+    pointer-events: none; /* only the veins take a tap; the days are under them */
+  }
+
+  & .seam svg path {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1px;
+  }
+
+  & .seam-line { fill: none; stroke: var(--draw-empty); }
+  & .seam-ground { fill: none; stroke: var(--draw-tick); }
+  & .seam-rim { fill: none; stroke: color-mix(in oklab, var(--hue-lit) 46%, transparent); }
+  & .seam-from { stop-color: var(--hue-lit); }
+  & .seam-to { stop-color: var(--hue-deep); }
+
+  & [data-tone="0"] { --tone: var(--seam-1); }
+  & [data-tone="1"] { --tone: var(--seam-2); }
+  & [data-tone="2"] { --tone: var(--seam-3); }
+  & [data-tone="3"] { --tone: var(--seam-4); }
+  & [data-tone="4"] { --tone: var(--seam-5); }
+  & [data-tone="none"] { --tone: rgb(233 221 198 / 0.07); }
+
+  & .seam-vein {
+    fill: color-mix(in oklab, var(--tone), var(--hue-lit) var(--vein-up, 0%));
+    pointer-events: auto;
+    cursor: pointer;
+    transition: fill 160ms, opacity 180ms;
+  }
+
+  & .seam-vein[data-lit] {
+    fill: url("#seam-lit");
+  }
+
+  & .seam-vein[data-tone="none"] + .seam-rim {
+    stroke: var(--draw-plain);
+  }
+
+  & .seam-vein + .seam-rim[data-lit] {
+    stroke: var(--text);
+    stroke-width: 1.5px;
+  }
+
+  & :is(.seam-vein, .seam-rim)[data-dim] {
+    opacity: 0.3;
+  }
+
+  & .seam-bar {
+    width: 4px;
+    height: 20px;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--tone), var(--hue-lit) var(--vein-up, 0%));
+  }
+
+  /* Hover on a vein or its row lifts both. */
+  @media (hover: hover) {
+    & .module-week:has([data-at="0"]:is(.seam-vein, .seam-row):hover) [data-at="0"] { --vein-up: 12%; }
+    & .module-week:has([data-at="1"]:is(.seam-vein, .seam-row):hover) [data-at="1"] { --vein-up: 12%; }
+    & .module-week:has([data-at="2"]:is(.seam-vein, .seam-row):hover) [data-at="2"] { --vein-up: 12%; }
+    & .module-week:has([data-at="3"]:is(.seam-vein, .seam-row):hover) [data-at="3"] { --vein-up: 12%; }
+    & .module-week:has([data-at="4"]:is(.seam-vein, .seam-row):hover) [data-at="4"] { --vein-up: 12%; }
+    & .module-week:has([data-at="5"]:is(.seam-vein, .seam-row):hover) [data-at="5"] { --vein-up: 12%; }
+
+    & .seam-day:hover {
+      background: color-mix(in oklab, var(--hue) 6%, transparent);
+    }
+  }
+
+  & .seam-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    height: 100%;
+  }
+
+  & .seam-day {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    min-width: 0;
+    padding: 0 0 2px;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  & .seam-day[aria-pressed="true"],
+  & .seam-day[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--hue) 10%, transparent);
+    color: var(--text);
+  }
+
+  & .seam-day[data-today] {
+    color: var(--hue-lit);
+  }
+
+  & .seam-scale,
+  & .seam-moon,
+  & .seam-empty {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  & .seam-scale {
+    left: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    translate: 0 -100%;
+  }
+
+  & .seam-moon {
+    color: var(--text-muted);
+    translate: -50% 0;
+  }
+
+  & .seam-moon svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+
+  & .seam-empty {
+    top: 45%;
+    right: 0;
+    left: 0;
+    margin: 0;
+    text-align: center;
+    text-shadow: 0 0 6px var(--stage-solid), 0 0 6px var(--stage-solid);
+  }
+
+  & .seam-list,
+  & .seam-more {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & .seam-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  & .seam-row:is([aria-pressed="true"], [aria-expanded="true"]) {
+    border-color: var(--edge-gold);
+    background: color-mix(in oklab, var(--hue) 10%, transparent);
+  }
+
+  & .seam-project,
+  & .seam-more li span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .seam-more li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.625rem;
+    padding: 0.25rem 0.5rem 0.25rem 1.625rem;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  & .drawing-said {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    min-height: 1.5rem;
+    margin: 0.75rem 0 0;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  /* --- Insights: the score in Home's gauge, the week's story and the tide --- */
+
+  & .stage-now .hero-meta {
+    display: grid;
+    justify-content: start;
+    justify-items: start;
+    gap: 0.25rem;
+    margin: 0.75rem 0 0;
+  }
+
+  & .stage .gauge-wrap {
+    width: min(17rem, 100%);
+  }
+
+  & .stage .gauge-track { stroke-width: 0.9; }
+  & .stage .gauge-fill { stroke-width: 1.8; }
+  & .stage .gauge-stop-from { stop-color: var(--hue-deep); }
+  & .stage .gauge-stop-to { stop-color: var(--hue-lit); }
+
+  & .stage .gauge-here {
+    display: block;
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--hue-lit) 70%, transparent));
+  }
+
+  & .stage .gauge-here circle:first-child {
+    fill: var(--stage-solid);
+    stroke: var(--hue-lit);
+    stroke-width: 0.7;
+  }
+
+  & .stage .gauge-here circle:last-child {
+    fill: var(--hue-lit);
+  }
+
+  & .stage .gauge-readout .hero-value {
+    margin: 0;
+  }
+
+  & .stage > .module-story {
+    grid-area: tonight;
+  }
+
+  & .story-kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+
+    & > .title-icon { margin: 0; }
+  }
+
+  & .module-story .story-headline {
+    display: -webkit-box;
+    margin: 0.75rem 0;
+    overflow: hidden;
+    font: 300 var(--text-xl) / 1.3 var(--serif);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+
+  & .story-beats {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & .story-beat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.25rem 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  & .story-beat svg {
+    color: var(--hue);
+  }
+
+  & .story-when {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .story-beat[aria-pressed="true"] > span {
+    color: var(--hue-lit);
+  }
+
+  & .ring-detail a {
+    margin-left: 0.5rem;
+    color: var(--hue-lit);
+  }
+
+  & .tide-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  & .tide-toggles .tag-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+  }
+
+  & .tide-week-before {
+    margin-left: 0.5rem;
+    border-left: 1px solid var(--rule);
+  }
+
+  & .stage-drawing.module-tide > .panel-head {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  & .tide-key {
+    width: 4px;
+    height: 20px;
+    border-radius: 2px;
+  }
+
+  & .tide-key.is-work { background: color-mix(in oklab, var(--work) 78%, var(--stage-solid)); }
+  & .tide-key.is-study { background: color-mix(in oklab, var(--study) 80%, var(--stage-solid)); }
+  & .tide-key.is-sleep { background: color-mix(in oklab, var(--sleep) 52%, var(--stage-solid)); }
+  & .tide-key.is-mood { background: var(--hue-lit); }
+
+  /* --- the tide (js/tide.js): shapes in an SVG, days and words in HTML around it --- */
+
+  & .tide {
+    position: relative;
+  }
+
+  & .tide svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none; /* the days under the water take the taps */
+  }
+
+  & .tide svg path {
+    fill: none;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    transition: opacity 200ms;
+  }
+
+  & .tide svg .tide-fill.is-work { fill: color-mix(in oklab, var(--work) 78%, var(--stage-solid)); }
+  & .tide svg .tide-fill.is-study { fill: color-mix(in oklab, var(--study) 80%, var(--stage-solid)); }
+  & .tide svg .tide-fill.is-sleep { fill: color-mix(in oklab, var(--sleep) 52%, var(--stage-solid)); }
+  & .tide-contour { stroke: color-mix(in oklab, var(--hue-lit) 34%, transparent); }
+  & .tide-horizon { stroke: var(--draw-tick); }
+  & .tide-target { stroke: var(--draw-plan); stroke-dasharray: 3 4; }
+  & .tide svg .tide-before { stroke: var(--draw-mark); stroke-width: 1.5px; }
+  & .tide-mood { stroke: var(--draw-tick); }
+
+  /* One module pressed: the others sink, and their contours with them. */
+  & .tide[data-only="sleep"] .tide-fill:not([data-of="sleep"]),
+  & .tide[data-only="study"] .tide-fill:not([data-of="study"]),
+  & .tide[data-only="work"] .tide-fill:not([data-of="work"]),
+  & .tide[data-only="mood"] .tide-fill,
+  & .tide[data-only]:not([data-only="mood"]) :is(.tide-mood, .tide-dot) {
+    opacity: 0.22;
+  }
+
+  & .tide[data-only="sleep"] .tide-contour[data-of="effort"],
+  & .tide[data-only="study"] .tide-contour[data-of="sleep"],
+  & .tide[data-only="work"] .tide-contour[data-of="sleep"],
+  & .tide[data-only="mood"] .tide-contour {
+    opacity: 0.6;
+  }
+
+  & .tide-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    height: 100%;
+  }
+
+  & .tide-day {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    min-width: 0;
+    padding: 0 0 4px;
+    border: 0;
+    border-radius: var(--radius-small);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  & .tide-day[data-today] {
+    color: var(--hue-lit);
+  }
+
+  @media (hover: hover) {
+    & .tide-day:hover {
+      background: color-mix(in oklab, var(--hue) 6%, transparent);
+    }
+  }
+
+  & .tide-day[aria-pressed="true"],
+  & .tide-day[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--hue) 10%, transparent);
+    color: var(--text);
+  }
+
+  & .tide-dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    border-radius: 50%;
+    background: var(--hue-lit);
+    pointer-events: none;
+  }
+
+  & .tide-word,
+  & .tide-planned,
+  & .tide-beat,
+  & .tide-empty {
+    position: absolute;
+    margin: 0;
+    line-height: 1.3;
+    text-shadow: 0 0 6px var(--stage-solid), 0 0 6px var(--stage-solid);
+    white-space: nowrap;
+  }
+
+  & .tide-word,
+  & .tide-planned {
+    font-size: var(--text-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    background: rgb(13 14 13 / 0.62); /* the bands are bright, so their words bring their own dark */
+    pointer-events: none;
+  }
+
+  & .tide-word {
+    left: 8px;
+    translate: 0 3px;
+  }
+
+  & .tide-word[data-over] {
+    translate: 0 calc(-100% - 3px);
+  }
+
+  & .tide-planned {
+    right: 4px;
+    color: var(--marble-soft);
+    translate: 0 calc(-100% - 3px);
+  }
+
+  & .tide-beat {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+    translate: -50% 0;
+    cursor: pointer;
+  }
+
+  & .tide-beat[data-edge="start"] {
+    left: 4px !important;
+    translate: none;
+  }
+
+  & .tide-beat[data-edge="end"] {
+    right: 4px;
+    left: auto !important;
+    translate: none;
+  }
+
+  & .tide-beat[aria-pressed="true"] {
+    color: var(--hue-lit);
+  }
+
+  & .tide-empty {
+    right: 0;
+    left: 0;
+    top: 38%;
+    padding-inline: 1rem;
+    text-align: center;
+    white-space: normal;
+  }
+
+  & .tide-empty a {
+    color: var(--hue-lit);
+  }
+
+  /* --- tonight --- */
+
+  & .stage > .module-tonight {
+    grid-area: tonight;
+  }
+
+  & .tonight-figure {
+    display: grid;
+    margin-top: 0.875rem;
+    font: 300 3rem / 1.1 var(--serif);
+  }
+
+  & .tonight-lead {
+    font: 400 var(--text-sm) / 1.5 var(--font);
+    letter-spacing: normal;
+  }
+
+  & .module-tonight .fact-list {
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  & .module-tonight .fact {
+    padding-block: 0.625rem;
+  }
+
+  & .tonight-plan,
+  & .tonight-progress {
+    margin-top: 0;
+    padding-top: 0.875rem;
+  }
+
+  & .plan-nights {
+    justify-content: space-between;
+    gap: 0.25rem;
+    margin-block: 0.75rem;
+  }
+
+  & .plan-nights [data-state="kept"] .plan-night {
+    background: color-mix(in oklab, var(--hue) 28%, transparent);
+  }
+
+  & .plan-nights [data-state="tonight"] .plan-night {
+    border-color: var(--gold);
+  }
+
+  /* --- today's energy: the words for the lines on the dial --- */
+
+  & .stage > .module-energy {
+    grid-area: energy;
+  }
+
+  & .energy-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem 1.25rem;
+    margin: 0.75rem 0 0.625rem;
+  }
+
+  & .energy-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.625rem;
+    padding: 0;
+    border: 0;
+    font-size: var(--text-sm);
+  }
+
+  & .energy-list li[data-now] {
+    font-weight: 500;
+  }
+
+  & .energy-time {
+    grid-column: 2;
+  }
+
+  & .energy-mark {
+    width: 1.125rem;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--energy, var(--text));
+    box-shadow: none;
+  }
+
+  & .module-energy .hint {
+    margin: 0;
+  }
+
+  & [data-window="peak"] { --energy: rgb(241 232 215 / 0.88); }
+  & [data-window="second"] { --energy: rgb(241 232 215 / 0.56); }
+  & [data-window="dip"] { --energy: rgb(241 232 215 / 0.28); }
+  & [data-window="wind-down"] { --energy: color-mix(in oklab, var(--gold) 62%, transparent); }
+
+  /* --- the dial (js/dial.js) --- */
+
+  & .dial {
+    position: relative;
+    width: min(100%, 26rem);
+    aspect-ratio: 1;
+    container-type: inline-size;
+  }
+
+  & .dial > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  & .dial path,
+  & .dial circle {
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  & .dial-ring {
+    stroke: var(--draw-empty);
+    stroke-width: 28;
+  }
+
+  & .dial-tick {
+    stroke: var(--draw-tick);
+  }
+
+  & .dial-tick.is-long {
+    stroke: var(--draw-mark);
+  }
+
+  & .dial text {
+    fill: var(--text-muted);
+    font: 400 12px var(--font);
+    dominant-baseline: central;
+  }
+
+  & .dial .dial-hour {
+    font-family: var(--mono);
+    text-anchor: middle;
+  }
+
+  & .dial .dial-energy {
+    stroke: var(--energy);
+    stroke-width: 5;
+  }
+
+  & .dial .dial-energy[data-window="wind-down"] {
+    stroke-width: 3;
+  }
+
+  & .dial .dial-plan {
+    stroke: var(--draw-plan);
+    stroke-width: 1.5;
+    stroke-dasharray: 0.1 6;
+  }
+
+  & .dial .dial-point-ring {
+    fill: var(--stone);
+    stroke: var(--gold);
+    filter: drop-shadow(0 0 6px var(--gold));
+  }
+
+  & .dial .dial-point {
+    fill: var(--gold-hover);
+  }
+
+  & .dial .dial-word-tonight {
+    fill: var(--gold-hover);
+  }
+
+  & .dial .dial-word-now {
+    fill: var(--text);
+  }
+
+  & .dial .dial-now {
+    stroke: var(--white);
+    stroke-width: 2;
+  }
+
+  & .dial-from { stop-color: var(--hue-deep); }
+  & .dial-to { stop-color: var(--hue); }
+
+  & .dial .dial-night {
+    stroke: url("#dial-night");
+    stroke-width: 28;
+    filter: drop-shadow(0 0 10px color-mix(in oklab, var(--hue) 40%, transparent));
+  }
+
+  /* Another night than the last one: quieter, and nothing on it moves. */
+  & .dial[data-other] .dial-night {
+    opacity: 0.6;
+    filter: none;
+  }
+
+  & .dial[data-other] .dial-handle {
+    visibility: hidden;
+  }
+
+  & .dial-handle {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: -1.375rem;
+    border-radius: 50%;
+    isolation: isolate;
+    color: var(--text);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  & .dial-handle::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0.1875rem;
+    border: 1.5px solid var(--hue);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--hue-deep) 22%, #0d100e);
+    transition: background-color 140ms, border-color 140ms, scale 140ms var(--ease-out);
+  }
+
+  & .dial-handle svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  & .dial-handle:is([data-held], :focus-visible) {
+    z-index: 1;
+  }
+
+  & .dial-handle[data-held] {
+    cursor: grabbing;
+  }
+
+  & .dial-handle[data-held]::before {
+    border-color: var(--hue-lit);
+    background: color-mix(in oklab, var(--hue-deep) 62%, #0d100e);
+    scale: 1.1;
+  }
+
+  /* Not logged: the moon and the sun wait at the usual times. */
+  & .dial-handle[data-unset] {
+    color: var(--text-muted);
+  }
+
+  & .dial-handle[data-unset]::before {
+    border: 1.5px dashed var(--field-edge);
+    background: var(--stone);
+  }
+
+  @media (hover: hover) {
+    & .dial-handle:not([data-held]):hover::before {
+      border-color: var(--hue-lit);
+      background: color-mix(in oklab, var(--hue-deep) 42%, #0d100e);
+    }
+  }
+
+  & .dial-read {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    pointer-events: none;
+  }
+
+  & .dial-read p {
+    margin: 0;
+  }
+
+  & .dial-label,
+  & .dial-note {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .dial-figure {
+    color: var(--text);
+    font: 300 clamp(1.625rem, 8.4cqi, 2.1875rem) / 1.35 var(--serif);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+  }
+
+  /* One row under the dial, always the same height: how to use it, or what to do with a change. */
+  & .dial-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    margin-top: -1rem;
+  }
+
+  & .dial-actions .hint {
+    margin: 0;
+  }
+
+  /* --- the contributors as figures --- */
+
+  & .figures {
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--panel);
+    overflow: clip;
+  }
+
+  & .figures ul {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 0 0 -1px;
+    padding: 0;
+    list-style: none;
+  }
+
+  & .figures li {
+    grid-column: span 2;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* On a phone three over two; a row of one or two shares out the whole width. */
+  & .figures li:nth-child(n + 4),
+  & .figures li:nth-last-child(2):first-child,
+  & .figures li:nth-child(2):last-child {
+    grid-column: span 3;
+  }
+
+  & .figures li:nth-child(4):last-child,
+  & .figures li:only-child {
+    grid-column: 1 / -1;
+  }
+
+  /* The figures in the pane's corners are round there, and so is their focus ring. Which ones those are
+     depends on the grid, below. While a line is open under the row, the bottom corners belong to it. */
+  & .figures {
+    --corner: calc(var(--radius) - 1px);
+    --corner-low: var(--corner);
+  }
+
+  & .figures:has([aria-expanded="true"]) {
+    --corner-low: 0px;
+  }
+
+  & .figures li:not(:nth-child(1), :nth-child(4)) {
+    border-left: 1px solid var(--rule);
+  }
+
+  & .figure {
+    position: relative;
+    display: grid;
+    align-content: start;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 0.125rem 0.5rem;
+    width: 100%;
+    min-height: 100%;
+    padding: 0.875rem 1rem;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: 400 var(--text-sm) / 1.5 var(--font);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms;
+  }
+
+  & .figure-name {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  & .figure-name svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: var(--hue);
+  }
+
+  & .figures [data-name="Sleep"] svg { color: var(--sleep); }
+  & .figures [data-name="Study"] svg { color: var(--study); }
+  & .figures [data-name="Work"] svg { color: var(--work); }
+
+  & .figure-score {
+    color: var(--text);
+    font: 300 1.625rem / 1.25 var(--serif);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .figure:active,
+  & .figure[aria-expanded="true"] {
+    background: var(--lift);
+  }
+
+  @media (hover: hover) {
+    & .figure:hover {
+      background: var(--panel);
+    }
+  }
+
+  & .figure[data-weakest]::after {
+    content: "";
+    position: absolute;
+    right: 1rem;
+    bottom: 0.5rem;
+    left: 1rem;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--hue) var(--share), var(--lift-hover) 0);
+  }
+
+  & .figure[data-weakest] {
+    padding-bottom: 1.125rem;
+  }
+
+  & .figures .ring-details {
+    justify-content: flex-start;
+  }
+
+  & .figures .ring-detail {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  /* --- the columns under it --- */
+
+  & :is(.module-layout, .module-side, .module-main, .module-end) {
+    gap: var(--gap);
+  }
+
+  & .panel-quiet {
+    padding: var(--space-6);
+    background: var(--panel);
+  }
+
+  & .panel-quiet > h2 {
+    margin-bottom: 0.75rem;
+    color: var(--text);
+    font: 400 var(--text-xl) / 1.3 var(--serif);
+  }
+
+  /* Every title row is as tall as one with tabs in it, so titles side by side stand on one line. The panel's
+     own padding gives back what the row adds. */
+  & #module-body :is(.module-side, .module-main, .module-end) > .panel {
+    padding-top: 0.875rem;
+
+    & > .panel-head {
+      align-items: center;
+      margin-bottom: 0.375rem;
+    }
+
+    & > h2,
+    & > .panel-head > h2 {
+      display: flex;
+      align-items: center;
+      min-height: 2.875rem;
+      margin-bottom: 0.375rem;
+    }
+
+    & > .panel-head > h2 {
+      margin-bottom: 0;
+    }
+  }
+
+  /* --- the log --- */
+
+  /* Today's sessions share the log's narrow pane: the task takes a line of its own under the times. */
+  & .module-log .session {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+  }
+
+  & .module-log .session-task {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  & .module-log .session .btn {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  & .sleep-log-times {
+    flex-flow: row wrap;
+    gap: 1rem;
+  }
+
+  & .time-block {
+    flex: 1 1 9rem;
+    align-content: start;
+  }
+
+  & .sleep-log-times .pick-field {
+    max-width: none;
+  }
+
+  & .sleep-log-times .field input {
+    max-width: none;
+  }
+
+  & .btn.nudge {
+    min-height: 2.75rem;
+    padding-inline: 0.875rem;
+    border-color: var(--rule);
+    background: var(--well);
+  }
+
+  /* "Tap again to undo" keeps its warning colour under the mouse that just clicked it. */
+  & .sleep-stamps .stamp[data-armed]:hover {
+    background: color-mix(in oklab, var(--danger) 20%, transparent);
+    color: var(--danger);
+  }
+
+  /* Under a time box: the usual time on its own row, then a step back and a step on. */
+  & .time-nudge {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  & .time-block:not([data-open]) .time-nudge {
+    display: none;
+  }
+
+  & .time-nudge .btn.nudge {
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
+
+  & .nudge-usual {
+    grid-column: 1 / -1;
+  }
+
+  @media (hover: hover) {
+    & .btn.nudge:hover {
+      background: var(--lift);
+      color: var(--text);
+    }
+  }
+
+  & .btn.nudge:active {
+    background: var(--lift);
+    color: var(--text);
+  }
+
+  /* --- charts --- */
+
+  & .week-bar-fill {
+    border-radius: 0.5rem 0.5rem 0.25rem 0.25rem;
+    background: var(--past);
+    opacity: 1;
+  }
+
+  & .week-bar[data-today] .week-bar-fill {
+    background: linear-gradient(var(--hue-lit), var(--hue-deep));
+  }
+
+  & .nights-chart {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  & :is(.nights-axis, .nights-lines) {
+    position: relative;
+    height: 15rem;
+  }
+
+  & .nights-axis {
+    display: block;
+    margin: 0;
+  }
+
+  & .nights-axis > span {
+    position: absolute;
+    left: 0;
+    color: var(--text-muted);
+    font: 400 var(--text-2xs) / 1 var(--mono);
+    transform: translateY(-50%);
+  }
+
+  & .nights-field {
+    position: relative;
+  }
+
+  & .nights-lines {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  & .night-line {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--draw-empty);
+  }
+
+  & .night-plan {
+    position: absolute;
+    right: 0;
+    left: 0;
+    border-block: 1px dashed var(--draw-plan);
+    border-radius: 0;
+    background: color-mix(in oklab, var(--hue) 7%, transparent);
+  }
+
+  & .plan-swatch {
+    display: inline-block;
+    width: 1rem;
+    height: 0.75rem;
+    margin-right: 0.5rem;
+    vertical-align: -0.0625rem;
+    border-block: 1px dashed var(--draw-plan);
+    border-radius: 0;
+    background: color-mix(in oklab, var(--hue) 14%, transparent);
+  }
+
+  & .nights {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--nights), minmax(0, 1fr));
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & .night {
+    display: block;
+    min-width: 0;
+    text-align: center;
+  }
+
+  & .night-pick {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0.625rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  & .night-track {
+    position: relative;
+    display: block;
+    height: 15rem;
+  }
+
+  & :is(.night-band, .night-next) {
+    position: absolute;
+    left: 50%;
+    width: min(1.75rem, 62%);
+    border-radius: 0.625rem;
+    translate: -50% 0;
+  }
+
+  & .night-band {
+    background: var(--past);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+    transition: background-color 140ms;
+  }
+
+  & .night-pick[data-last] .night-band {
+    background: linear-gradient(var(--hue-lit), var(--hue-deep));
+  }
+
+  & .night-pick[aria-pressed="true"] .night-band {
+    background: var(--hue);
+    box-shadow: 0 0 0 2px var(--stone), 0 0 0 3px var(--hue-lit);
+  }
+
+  & .night-pick:active .night-band {
+    background: var(--hue);
+  }
+
+  @media (hover: hover) {
+    & .night-pick:not([data-last], [aria-pressed="true"]):hover .night-band {
+      background: color-mix(in oklab, var(--hue) 64%, transparent);
+    }
+  }
+
+  & .night-next {
+    border: 1px dashed var(--gold);
+  }
+
+  & .night.is-gap .night-track::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.75rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--gap-mark);
+    translate: -50% 0;
+  }
+
+  & .night-day {
+    display: block;
+    padding-top: 0.5rem;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  & .night-date {
+    display: block;
+  }
+
+  & .night-pick:is([data-last], [aria-pressed="true"]) .night-day {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  & .is-tonight .night-day {
+    color: var(--gold-hover);
+  }
+
+  & .is-tonight svg {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin: 0 auto;
+  }
+
+  & .chart-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  & .next-swatch {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.875rem;
+    margin-right: 0.5rem;
+    border: 1px dashed var(--gold);
+    border-radius: 0.25rem;
+    vertical-align: -0.125rem;
+  }
+
+  & :is(.nights-none, .night-said) {
+    margin-top: 0.75rem;
+  }
+
+  & .module-chart .hero-usual {
+    margin: 0 0 1.25rem;
+  }
+
+  /* What the chart shows, apart from how to read it. */
+  & .nights-found {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+    color: var(--text);
+    font-size: var(--text-sm);
+
+    & p {
+      margin: 0;
+    }
+  }
+
+  & .nights-chart:has([aria-pressed="true"]) ~ .night-said {
+    color: var(--text);
+  }
+
+  /* --- with against without --- */
+
+  & .compare + .compare {
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  & .compare-list {
+    gap: 1rem;
+  }
+
+  & .compare-row .level-bar {
+    height: 8px;
+    border-radius: 4px;
+  }
+
+  & .compare-row .level-bar span {
+    border-radius: inherit;
+    background: var(--draw-plain);
+  }
+
+  & .compare-title + .compare-row .level-bar span {
+    background: linear-gradient(90deg, var(--hue-deep), var(--hue));
+  }
+
+  /* --- a year of nights --- */
+
+  /* The cells share out the pane's width, so a whole year shows without scrolling. */
+  @container (min-width: 500px) {
+    & .module-year .focus-year {
+      --cell: round(down, calc((100cqi - 156px) / 53), 0.5px);
+    }
+  }
+
+  & .module-year .fold summary {
+    color: var(--text-muted);
+  }
+
+  & .module-year .year-box {
+    margin-bottom: 0.75rem;
+  }
+
+  & .module-year .year-cell { background: var(--draw-empty); }
+  & .module-year .year-cell.is-blank { background: none; }
+  & .module-year .year-cell[data-level="1"] { background: color-mix(in oklab, var(--hue) 16%, transparent); }
+  & .module-year .year-cell[data-level="2"] { background: color-mix(in oklab, var(--hue) 30%, transparent); }
+  & .module-year .year-cell[data-level="3"] { background: color-mix(in oklab, var(--hue) 46%, transparent); }
+  & .module-year .year-cell[data-level="4"] { background: color-mix(in oklab, var(--hue) 64%, transparent); }
+}
+
+/* --- narrow panes: seven nights instead of fourteen --- */
+
+@container page (max-width: 57.99rem) {
+  body[data-look="marble"] {
+    & .night:not(.is-tonight):nth-last-child(n + 9) {
+      display: none;
+    }
+
+    & .nights:has(.is-tonight) {
+      --nights: 8 !important;
+    }
+
+    & .night-date {
+      display: none;
+    }
+  }
+}
+
+/* --- phones: one column, straight on the marble. The dial comes first, then what it needs, then the log --- */
+
+@container page (max-width: 39.99rem) {
+  body[data-look="marble"] {
+    & #module-body {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    & :is(.module-hero, .stage, .module-layout, .module-side, .module-main, .module-end) {
+      display: contents;
+    }
+
+    & #module-body :is(.stage-now, .stage-centre, .stage > .module-energy) { order: 0; }
+    & #module-body .module-log { order: 1; }
+    & #module-body .stage > .module-tonight { order: 2; }
+    & #module-body .figures { order: 3; }
+    & #module-body .module-chart { order: 4; }
+    & #module-body .module-details { order: 5; }
+    & #module-body .module-patterns { order: 6; }
+    & #module-body .module-year { order: 7; }
+
+    /* What has no pane lines up with the page's title. */
+    @media (max-width: 799px) {
+      & :is(.stage-now, .stage > .panel) {
+        padding-inline: 0.5rem;
+      }
+    }
+
+    /* The figure on the left; the headline over the level on the right. */
+    & .stage-now:has(.hero-value) {
+      display: grid;
+      grid-template: "label label" "figure headline" "figure level" / auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 1.25rem;
+    }
+
+    & .stage-now .hero-kicker { grid-area: label; }
+    & .stage-now .hero-value { grid-area: figure; }
+    & .stage-now .hero-headline { grid-area: headline; align-self: end; margin: 0; }
+    & .stage-now .hero-status { grid-area: level; }
+
+    & .panel-head {
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+    }
+
+    & .module-chart .segmented {
+      width: 100%;
+      margin-block: 0.5rem 0;
+    }
+
+    & .module-chart .segment {
+      flex: 1;
+      padding-inline: 0.5rem;
+      white-space: nowrap;
+    }
+
+    & .panel-quiet {
+      padding: 1.0625rem;
+    }
+
+    & #module-body :is(.module-side, .module-main, .module-end) > .panel {
+      padding-top: 0.4375rem;
+    }
+
+    & .figures li:first-child .figure { border-top-left-radius: var(--corner); }
+    & .figures li:is(:nth-child(3), :nth-child(2):last-child) .figure { border-top-right-radius: var(--corner); }
+    & .figures li:is(:nth-child(4), :nth-last-child(-n + 3):first-child) .figure { border-bottom-left-radius: var(--corner-low); }
+    & .figures li:last-child .figure { border-bottom-right-radius: var(--corner-low); }
+
+    & .fall-asleep-row {
+      flex-wrap: nowrap;
+      gap: 0.375rem;
+    }
+
+    & .fall-asleep-row input {
+      width: 3.75rem;
+    }
+
+    & .fall-asleep-row .btn.nudge {
+      flex: 1;
+      min-width: 0;
+      padding-inline: 0;
+    }
+  }
+}
+
+/* --- Study on phones: the sky comes right after the timer, then the topic's card --- */
+
+@container page (max-width: 39.99rem) {
+  body[data-look="marble"][data-page="study"] {
+    & #module-body .stage > .module-review { order: 1; }
+    & #module-body .module-log { order: 2; }
+    & #module-body .figures { order: 3; }
+    & #module-body .module-chart { order: 4; }
+    & #module-body .module-details { order: 5; }
+    & #module-body .module-hours { order: 6; }
+    & #module-body .module-grades { order: 7; }
+
+    & #module-body .stage > .module-sticks {
+      padding-inline: 0;
+    }
+
+    /* The goal picker takes a row of its own under the title. */
+    & .stage-drawing > .panel-head {
+      flex-wrap: wrap;
+    }
+
+    & .stage-drawing select {
+      flex-basis: 100%;
+      max-width: none;
+    }
+  }
+}
+
+/* --- Work on phones: outcomes follow the timer, then the seam --- */
+
+@container page (max-width: 39.99rem) {
+  body[data-look="marble"][data-page="work"] {
+    & #module-body .stage > .module-outcomes { order: 1; }
+    & #module-body .stage > .module-week { order: 2; }
+    & #module-body .module-log { order: 3; }
+    & #module-body .figures { order: 4; }
+    & #module-body .module-chart { order: 5; }
+    & #module-body .module-clients { order: 6; }
+    & #module-body .module-balance { order: 7; }
+    & #module-body .module-details { order: 8; }
+
+    & #module-body .stage > .module-week {
+      padding-inline: 0;
+    }
+  }
+}
+
+/* --- Insights on phones: the story comes before the drawing, as it says what to look for --- */
+
+@container page (max-width: 39.99rem) {
+  body[data-look="marble"][data-page="insights"] {
+    & #insights-body {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    & :is(.module-hero, .stage, .module-layout, .module-side, .module-main) {
+      display: contents;
+    }
+
+    & #insights-body .stage > .module-story { order: 1; }
+    & #insights-body .stage > .module-tide { order: 2; }
+    & #insights-body .figures { order: 3; }
+    & #insights-body .module-also { order: 4; }
+    & #insights-body .module-patterns { order: 5; }
+    & #insights-body .module-streaks { order: 6; }
+    & #insights-body .module-progress { order: 7; }
+
+    & #insights-body .stage > .module-tide {
+      padding-inline: 0;
+    }
+
+    & .tide-toggles {
+      justify-content: flex-start;
+      width: 100%;
+    }
+
+    & .tide-week-before {
+      margin-left: 0;
+    }
+  }
+}
+
+/* --- with room --- */
+
+@media (min-width: 800px) {
+  body[data-look="marble"]:where([data-page="sleep"], [data-page="study"], [data-page="work"], [data-page="insights"]) {
+    &:not([data-page="insights"]) .shell {
+      background: linear-gradient(150deg, color-mix(in oklab, var(--hue) 13%, transparent), transparent 34rem) var(--sheet-glass);
+    }
+
+    & .stage {
+      padding: 1.5rem 2rem;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      background: radial-gradient(28rem 24rem at 50% 42%, color-mix(in oklab, var(--hue) 24%, transparent), transparent) var(--stage);
+    }
+  }
+}
+
+@container page (min-width: 40rem) {
+  body[data-look="marble"] {
+    & .stage {
+      grid-template: "centre centre" "now tonight" "energy energy" / minmax(0, 1fr) minmax(0, 1fr);
+      gap: 1.25rem 2.5rem;
+    }
+
+    & .stage > .stage-drawing {
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--rule);
+      border-radius: 0;
+    }
+
+    & .figures ul {
+      grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-template-columns: none;
+    }
+
+    /* Twice, to outweigh the phone's rules for a short row. */
+    & .figures li:nth-child(n):nth-child(n) {
+      grid-column: auto;
+    }
+
+    & .figures li:nth-child(4) {
+      border-left: 1px solid var(--rule);
+    }
+
+    & .figures li:first-child .figure { border-radius: var(--corner) 0 0 var(--corner-low); }
+    & .figures li:last-child .figure { border-radius: 0 var(--corner) var(--corner-low) 0; }
+  }
+}
+
+@container page (min-width: 58rem) {
+  body[data-look="marble"] {
+    & .stage {
+      grid-template: "now centre tonight" 1fr "energy energy energy" / minmax(0, 1fr) 26rem minmax(0, 1fr);
+      align-items: center;
+    }
+
+    & .stage > .module-energy {
+      display: grid;
+      grid-template-columns: 13rem minmax(0, 1fr);
+      align-items: center;
+      gap: 0 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--rule);
+      border-radius: 0;
+    }
+
+    & .module-energy .panel-head {
+      display: grid;
+      gap: 0.125rem;
+      margin: 0;
+    }
+
+    & .module-energy .energy-list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin: 0;
+    }
+
+    & .module-energy .hint {
+      grid-column: 1 / -1;
+      margin-top: 0.75rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-look="marble"] :is(.dial-handle::before, .figure, .night-band) {
+    transition: none;
+  }
+
+  body[data-look="marble"] .sky {
+    animation: sky-fade 150ms;
+  }
+}
+
+@keyframes sky-fade {
+  from {
+    opacity: 0;
+  }
+}

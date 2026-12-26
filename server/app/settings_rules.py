@@ -13,6 +13,11 @@ EMPLOYED_DEFAULT_HOURS = 40
 AREAS_BY_ID = {a.id: a for a in AREAS}
 
 
+def bar_choice(picked: list[str], modules: list[str]) -> list[str]:
+    """The phone bar's picked modules: no doubles, and only switched-on ones."""
+    return [i for i in dict.fromkeys(picked) if i in modules]
+
+
 def select_modules(ids: list[str]) -> list[str]:
     """Clean a module choice: no duplicates, order kept, 1-3 known ids."""
     chosen = list(dict.fromkeys(ids))
@@ -42,7 +47,8 @@ def check_settings(s: Settings) -> Settings:
         if t.area_id not in AREAS_BY_ID:
             raise ValueError(f"Unknown module: {t.area_id}.")
         check_cap(t.area_id, t.target)
-    return sync_work_target(sync_sleep_target(s.model_copy(update={"modules": modules})))
+    s = s.model_copy(update={"modules": modules, "nav_bar": bar_choice(s.nav_bar, modules)})
+    return sync_work_target(sync_sleep_target(s))
 
 
 def check_cap(area_id: str, target: float) -> None:
@@ -103,9 +109,8 @@ def apply_onboarding(s: Settings, ids: list[str]) -> Settings:
         )
         for i in modules
     ]
-    return sync_work_target(
-        sync_sleep_target(s.model_copy(update={"modules": modules, "targets": targets}))
-    )
+    s = s.model_copy(update={"modules": modules, "targets": targets, "nav_bar": bar_choice(s.nav_bar, modules)})
+    return sync_work_target(sync_sleep_target(s))
 
 
 def set_target(s: Settings, area_id: str, target: float, mode: str) -> Settings:

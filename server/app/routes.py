@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError, field
 from app.areas import AREAS, last_n_dates
 from app.clients import timesheet, timesheet_name
 from app.dashboard import build_dashboard
+from app.day_plan import day_plan
 from app.focus import YEAR_DAYS, add_session, edit_session, focus_page, remove_session, with_focus_hours
 from app.insights import HISTORY_WEEKS, build_insights
+from app.nav import build_nav
 from app.db import Repository
 from app.models import (
     MAX_CLIENT_ID, MAX_SESSION_NOTE, MAX_TASK_TEXT, SESSION_AREAS, SESSION_MINUTES, Settings, check_date_key,
@@ -268,6 +270,28 @@ def dashboard(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] =
     return build_dashboard(with_focus_hours(_every_day(repo, today, HISTORY_WEEKS * 7)), repo.get_settings(), today)
 
 
+# --- the menu ---
+
+@router.get("/nav")
+def nav(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = None) -> dict:
+    today = check_date_key(date_key) if date_key else date.today().isoformat()
+    return build_nav(repo.get_day(today), repo.get_settings(), today)
+
+
+# --- day plan ---
+
+@router.get("/plan")
+def plan(repo: Repo, date_key: Annotated[str | None, Query(alias="date")] = None,
+         now: Annotated[str | None, Query()] = None) -> dict:
+    """Today's study minutes placed in the free gaps of the day."""
+    # date.today() is the computer's local date, never UTC.
+    today = check_date_key(date_key) if date_key else date.today().isoformat()
+    if now is not None and parse_time(now) is None:
+        raise ValueError("Times must look like HH:MM, e.g. 14:05.")
+    days = _every_day(repo, today, HISTORY_WEEKS * 7)
+    return {"plan": day_plan(repo.get_settings(), days, today, parse_time(now))}
+
+
 # --- insights ---
 
 @router.get("/insights")
@@ -332,8 +356,9 @@ async def import_backup(request: Request, repo: Repo) -> dict:
 
 
 @router.delete("/data")
-def delete_everything(repo: Repo, x_confirm: Annotated[str | None, Header()] = None) -> dict:
+def delete_everything(repo: Repo, request: Request, x_confirm: Annotated[str | None, Header()] = None) -> dict:
     if x_confirm != CONFIRM_DELETE:
         raise ApiError(400, "confirm_required", f"Send the header X-Confirm: {CONFIRM_DELETE} to delete everything.")
     repo.delete_all()
+    request.app.state.ai.forget_all()
     return {"status": "ok"}

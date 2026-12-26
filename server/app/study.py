@@ -4,7 +4,6 @@
 """
 from datetime import date
 
-from app.focus import duration_text
 from app.models import StudyGoal
 
 PASSED_GRACE_DAYS = 7
@@ -50,24 +49,13 @@ def card_goal(goals: list[StudyGoal], today: str) -> dict | None:
     return None
 
 
-def study_line(goals: list[StudyGoal], today: str, plan: dict | None = None) -> tuple[str, dict, bool] | None:
-    """The brief's sentence about the nearest goal, its fact, and whether it is still to come.
-
-    plan: today's exam plan (app/exam_plan.py). The goal's share for today goes in the sentence, so
-    Home can't call a deadline fine while the Study page says it is slipping.
-    """
+def deadline_fact(goals: list[StudyGoal], today: str) -> dict | None:
+    """The nearest goal's deadline as a fact, or None without a dated goal."""
     goal = nearest_goal(goals, today)
     if goal is None:
         return None
-    d = days_left(goal.date, today)
-    upcoming = d >= 0
-    text = f"{goal.name} is {when_text(d)}." if upcoming else f"The date for {goal.name} has passed."
-    share = next((p for p in (plan or {}).get("items", []) if p["name"] == goal.name and p["share"]), None)
-    if upcoming and share:
-        text = (f"{goal.name} is {when_text(d)}: {duration_text(share['left'])} more today keeps it on track."
-                if share["left"] else f"{goal.name} is {when_text(d)}, and today's share is done.")
-    fact = {"area_id": "study", "kind": "deadline", "name": goal.name, "date": goal.date, "days_left": d}
-    return text, fact, upcoming
+    return {"area_id": "study", "kind": "deadline", "name": goal.name, "date": goal.date,
+            "days_left": days_left(goal.date, today)}
 
 
 def renamed_goal(old: list[StudyGoal], new: list[StudyGoal]) -> tuple[str, str] | None:

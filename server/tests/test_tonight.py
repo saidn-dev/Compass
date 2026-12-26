@@ -1,13 +1,14 @@
 from datetime import date, timedelta
 
+import pytest
+
 from app.brief import build_brief
 from app.energy import energy_forecast
 from app.insights import build_review
 from app.models import Settings, SleepPlan, SleepSchedule, Target, WorkProfile, WorkSchedule, normalize_day
-from app.pages import module_details
 from app.sleep import suggest
 from app.sleep_depth import regularity, year_of_nights
-from app.tonight import plan_offer, plan_progress, sleep_tip, tonight_bedtime
+from app.tonight import plan_offer, plan_progress, sleep_tip, tonight_bedtime, tonight_card
 from app.work import work_tip
 
 TODAY = "2026-12-23"  # a Wednesday
@@ -41,10 +42,29 @@ def test_every_page_names_the_same_bedtime_tonight():
     s, week = sleeper(), SHORT[-7:]
     assert tonight_bedtime(s, week)[0] == "22:00"
     assert sleep_tip(s, week, "") == "Be in bed by 22:00 tonight."
-    assert "be in bed by 22:00 tonight" in build_brief(week, s, TODAY)["sentences"][2]
-    assert build_review(SHORT, s, TODAY)["change"] == "One thing to change: be in bed by 22:00 tonight."
-    # The coffee line protects 22:00 too, not the usual 23:00.
-    assert module_details("sleep", s, week, TODAY)["lines"][1] == "Last coffee by 14:00 to protect a 22:00 bedtime."
+    assert build_brief(week, s, TODAY)["action"] == "Be in bed by 22:00 tonight."
+    assert "change" not in build_review(SHORT, s, TODAY)
+
+
+def test_tonight_card_says_the_time_and_how_far_it_moved():
+    # The last coffee protects 22:00 too, not the usual 23:00.
+    assert tonight_card(sleeper(), SHORT[-7:]) == {
+        "bedtime": "22:00", "planned": "23:00", "earlier": 60, "last_coffee": "14:00"}
+
+
+def test_tonight_card_needs_a_schedule():
+    assert tonight_card(Settings(modules=["sleep"]), SHORT[-7:]) is None
+
+
+def test_tonight_card_follows_a_running_plan():
+    s = sleeper(sleep_plan=SleepPlan(start=TODAY, bedtime="22:30", nights=3, debt=90))
+    assert tonight_card(s, SHORT[-7:]) == {
+        "bedtime": "22:30", "planned": "23:00", "earlier": 30, "last_coffee": "14:30"}
+
+
+def test_a_plan_from_before_a_schedule_change_never_counts_as_minus_minutes():
+    s = sleeper(sleep_plan=SleepPlan(start=TODAY, bedtime="23:30", nights=3, debt=90))
+    assert tonight_card(s, SHORT[-7:])["earlier"] == 0
 
 
 def test_without_a_schedule_the_sleep_tip_stays_general():
@@ -67,8 +87,7 @@ def test_the_stop_tip_uses_set_hours():
 def test_offer_uses_the_gentlest_step_that_clears_it_in_a_week():
     good = nights({b: ("23:00", "07:00") for b in range(5)})
     offer = plan_offer(sleeper(), good[-7:], {"minutes": 200, "nights": 14})
-    assert offer == {"start": TODAY, "bedtime": "22:30", "nights": 7, "debt": 200,
-                     "text": "Bed by 22:30 for 7 nights clears it, still up at 07:00."}
+    assert offer == {"start": TODAY, "bedtime": "22:30", "nights": 7, "debt": 200, "clears": True, "paid": 210}
 
 
 def test_offer_matches_tonight_when_short_nights_already_moved_it():
@@ -79,7 +98,7 @@ def test_offer_matches_tonight_when_short_nights_already_moved_it():
 def test_offer_never_asks_for_more_than_an_hour_or_two_weeks():
     offer = plan_offer(sleeper(), nights({})[-7:], {"minutes": 1200, "nights": 14})
     assert (offer["bedtime"], offer["nights"]) == ("22:00", 14)
-    assert "pays back 14 h of it" in offer["text"]
+    assert (offer["clears"], offer["paid"]) == (False, 14 * 60)
 
 
 def test_no_offer_for_little_debt_without_a_schedule_or_with_a_plan_running():
@@ -97,7 +116,8 @@ def test_a_running_plan_sets_tonight_and_tracks_each_night():
     got = plan_progress(s, by_date(days), TODAY, {"minutes": 100, "nights": 3})
     assert [n["state"] for n in got["nights"]] == ["kept", "late", "open", "ahead", "ahead"]
     assert got["night"] == 4 and got["finished"] is False
-    assert got["text"] == "Night 4 of 5: in bed by 22:30 tonight."
+    assert (got["debt_before"], got["debt_now"]) == (150, 100)
+    assert "text" not in got
     assert tonight_bedtime(s, days[-7:])[0] == "22:30"
 
 
@@ -106,7 +126,8 @@ def test_a_finished_plan_says_how_it_went_and_lets_go_of_tonight():
     days = nights({2: ("22:00", "07:00"), 0: ("23:00", "07:00")})
     got = plan_progress(s, by_date(days), TODAY, {"minutes": 45, "nights": 2})
     assert got["finished"] is True and [n["state"] for n in got["nights"]] == ["kept", "gap"]
-    assert got["text"] == "Plan finished: 1 of 2 nights kept. Sleep debt was 2 h, now 45 min."
+    assert (got["kept"], got["debt_before"], got["debt_now"]) == (1, 120, 45)
+    assert plan_progress(s, by_date(days), TODAY, None)["debt_now"] is None
     assert tonight_bedtime(s, days[-7:])[0] == "23:00"
 
 
@@ -130,11 +151,10 @@ def test_energy_falls_back_to_the_usual_then_the_planned_wake_up():
     assert energy_forecast(Settings(modules=["study"]), {}, TODAY) is None
 
 
-def test_debt_changes_the_words_not_the_times():
-    plain = energy_forecast(sleeper(), {}, TODAY)
-    tired = energy_forecast(sleeper(), {}, TODAY, {"minutes": 150, "nights": 5})
-    assert tired["windows"] == plain["windows"]
-    assert tired["text"].endswith("You're 2 h 30 min behind on sleep, so the dip may feel deeper.")
+def test_energy_leaves_the_debt_to_the_tonight_panel():
+    assert "behind" not in energy_forecast(sleeper(), by_date(SHORT), TODAY)["text"]
+    with pytest.raises(TypeError):
+        energy_forecast(sleeper(), {}, TODAY, {"minutes": 150, "nights": 5})
 
 
 def test_a_late_wake_up_drops_what_bedtime_leaves_no_room_for():

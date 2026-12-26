@@ -2,6 +2,9 @@
 // A CSS outline can't be a gradient, so one ring element follows the focused control instead.
 // It shows only for keyboard focus (:focus-visible).
 
+// The window with the phone's bar: BAR in nav.js. Not imported, because the sign-in page loads this file alone.
+const BAR = "(max-width: 799px), (max-height: 479px)";
+
 const GAP = 3; // px between the control and the ring
 // Text boxes keep their own fill; tabindex="-1" is a heading the app focuses for screen readers, not a Tab stop.
 const SKIP = '[tabindex="-1"], input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"], [type="button"], [type="submit"]), textarea, select';
@@ -14,16 +17,27 @@ document.body.append(ring);
 
 let target = null;
 
+// A choice drawn as a circle or a chip keeps its real radio invisible, so the ring goes round what is seen.
+const seen = (el) => (el.matches("input") && getComputedStyle(el).opacity === "0" && el.nextElementSibling) || el;
+
 function place() {
   if (!target || !target.isConnected) return hide();
-  const box = target.getBoundingClientRect();
+  const face = seen(target);
+  const box = face.getBoundingClientRect();
   if (!box.width && !box.height) return hide();
-  const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
-  ring.style.left = `${box.left - GAP}px`;
-  ring.style.top = `${box.top - GAP}px`;
-  ring.style.width = `${box.width + GAP * 2}px`;
-  ring.style.height = `${box.height + GAP * 2}px`;
-  ring.style.borderRadius = `${radius ? radius + GAP : 6}px`;
+  const style = getComputedStyle(face);
+  // In the phone's bar the ring stays inside the link, or the window's edge would cut it.
+  const gap = face.closest(".side-nav") && matchMedia(BAR).matches ? -2 : GAP;
+  // Each corner follows the control's own: a button at the end of a row is round on one side only.
+  const corner = (name) => {
+    const radius = parseFloat(style[`border${name}Radius`]) || 0;
+    return `${radius ? radius + gap : 6}px`;
+  };
+  ring.style.left = `${box.left - gap}px`;
+  ring.style.top = `${box.top - gap}px`;
+  ring.style.width = `${box.width + gap * 2}px`;
+  ring.style.height = `${box.height + gap * 2}px`;
+  ring.style.borderRadius = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"].map(corner).join(" ");
   ring.hidden = false;
 }
 

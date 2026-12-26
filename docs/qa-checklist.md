@@ -47,6 +47,11 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Work page Edit: all six answers save; employed + Mon-Fri 09:00-17:00 gives "Limit 40 h"; a day with no times shows the message; "It varies" with 25 gives "Hours vary · 25 h a week"; a role with HTML shows as text (checked by Claude in the browser, 2026-11-12)
 - [x] Saving the log while an Edit form is open closes the form unsaved; Enter in a text field saves the Edit form (checked by Claude in the browser, 2026-11-12)
 - [x] Settings shows only Modules, Habits, Goals and Your data (checked by Claude in the browser, 2026-11-12)
+- [x] Settings: Remove on a habit or goal leaves "X removed" with Undo in its place; Undo puts it back where it was, a habit with its ticks; a double tap never removes two; Undo with 3 goals already there says there is no room; leaving Settings clears it (checked by Claude in the browser, 2026-12-24)
+- [x] Home on phones (320, 360 and 390 px): all seven habit days fit, today included, with no sideways scrolling (checked by Claude in the browser, 2026-12-24)
+- [x] Opening: plays on every load that lands on Home, refresh included, and on no other page or Back; a tap, key or scroll skips it and presses nothing unseen; slow data holds the line; a failed load shows the error at once; none under reduced motion or before Compass is set up (browser test, 2026-12-24)
+- [x] Opening's line reads at 5:1 or better at eight window sizes, 360 to 1920 px wide (browser test, 2026-12-24)
+- [ ] Opening on a real phone: smooth, and the pace still feels right
 - [x] 360 px: the menu is a bottom bar with every link in one row; no sideways scrolling on Home, Sleep, Work, Settings or the Work Edit form; the bar never covers the last panel or the Save and Cancel buttons (checked by Claude in the browser, 2026-11-12)
 - [x] Menu and module pages: console shows only the favicon 404; every request goes to 127.0.0.1 (checked by Claude in the browser, 2026-11-12)
 - [x] "Skip to content" on a module page moves focus to the content and stays on that page (checked by Claude in the browser, 2026-11-12)
@@ -162,6 +167,9 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Layout at 1280 px: no gaps in the grid (screenshot)
 - [x] Layout at 360 px: one column, no sideways scrolling (browser script)
 - [x] Every control works with the keyboard only (Tab, Shift+Tab, Space, Enter, Esc closes the delete dialog) (by hand)
+- [x] Sleep dial: drag by mouse and touch, arrow keys, typed times, Undo and Save agree; one time only, hours only, 5 min, 19 h, no schedule and an empty database all read right (browser script, 2026-12-25)
+- [x] Lists, calendars and time pickers open, move by keyboard and close at 390 and 1440 px, on Sleep, Focus, Insights, Study, Work and onboarding (browser script, 2026-12-25)
+- [ ] Sleep dial and pickers on a real phone, with a thumb
 
 ## 5. Launcher and importer
 

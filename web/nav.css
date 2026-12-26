@@ -1,0 +1,660 @@
+/* The menu, in two forms: a column on the left where the window is at least 800 px wide and 480 px high, and a bar
+   along the bottom everywhere else. Loaded last. */
+
+body[data-look="marble"] {
+  --nav-room: 84px;
+
+  & :is(.side-nav, .nav-sheet) {
+    --draw-mark: rgb(233 221 198 / 0.62);
+    --stage-solid: #0d0e0d;
+  }
+
+  & .side-nav:not([hidden]) + .shell-main .site-header .brand {
+    display: none;
+  }
+
+  & :is(.nav-modules, .nav-picks, .nav-modules li, .nav-picks li) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & :is(.side-nav, .nav-sheet) .nav-link:active {
+    transform: scale(0.98);
+  }
+
+  & .nav-face {
+    display: contents;
+  }
+
+  & .nav-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* --- today's marks --- */
+
+  & .nav-marks {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  & .nav-mark {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  & .nav-mark.is-open::before {
+    content: "";
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--draw-mark);
+    border-radius: 50%;
+  }
+
+  & .nav-ring {
+    position: absolute;
+    inset: calc(50% - 4px);
+    box-sizing: border-box;
+    border: 1.5px solid var(--draw-mark);
+    border-radius: 50%;
+  }
+
+  & .nav-mark.is-rest::before {
+    content: "";
+    width: 8px;
+    height: 1.5px;
+    background: var(--draw-mark);
+  }
+
+  & .nav-check {
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--text);
+    stroke-width: 2;
+  }
+
+  /* --- the timer --- */
+
+  & .nav-dial {
+    position: relative;
+    display: none;
+    flex: none;
+    place-items: center;
+  }
+
+  & .nav-dial > svg:first-child {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+  }
+
+  & .nav-track {
+    stroke: var(--ring-track);
+    stroke-width: 3;
+  }
+
+  & .nav-arc {
+    stroke: var(--text);
+    stroke-width: 3;
+  }
+
+  & .nav-point {
+    fill: var(--text);
+  }
+
+  & [data-state="break"] .nav-arc {
+    stroke: var(--draw-mark);
+  }
+
+  & [data-state="paused"] :is(.nav-arc, .nav-time, .nav-end) {
+    opacity: 0.6;
+  }
+
+  & :is(.nav-time, .nav-end) {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- the More sheet --- */
+
+  & .nav-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    max-height: 70dvh;
+    margin: 0 auto;
+    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: #1b1916;
+    color: var(--text);
+  }
+
+  & .nav-sheet::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  /* The sheet rises in 320 ms and leaves in 200. */
+  & .nav-sheet,
+  & .nav-sheet::backdrop {
+    transition: translate 200ms ease-in, opacity 200ms ease-in, display 200ms allow-discrete, overlay 200ms allow-discrete;
+  }
+
+  & .nav-sheet:not([open]) {
+    translate: 0 100%;
+  }
+
+  & .nav-sheet:not([open])::backdrop {
+    opacity: 0;
+  }
+
+  & .nav-sheet[open],
+  & .nav-sheet[open]::backdrop {
+    transition-duration: 320ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  @starting-style {
+    & .nav-sheet[open] {
+      translate: 0 100%;
+    }
+
+    & .nav-sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .nav-sheet,
+    & .nav-sheet::backdrop,
+    & .nav-sheet[open],
+    & .nav-sheet[open]::backdrop {
+      transition-duration: 150ms;
+      transition-timing-function: ease;
+    }
+
+    & .nav-sheet:not([open]) {
+      translate: none;
+      opacity: 0;
+    }
+
+    @starting-style {
+      & .nav-sheet[open] {
+        translate: none;
+        opacity: 0;
+      }
+    }
+  }
+
+  & .nav-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    & h2 {
+      margin: 0;
+      padding-left: 0.75rem;
+      font-size: var(--text-lg);
+    }
+
+    & .btn {
+      min-height: 2.75rem;
+    }
+  }
+
+  & .nav-sheet :is(.nav-link, .nav-pick) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 0.75rem;
+  }
+
+  & .nav-sheet .nav-label {
+    margin: 0.5rem 0.75rem 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--rule);
+    font: 400 var(--text-xs) / 1.1875rem var(--mono);
+    letter-spacing: 0.06em;
+  }
+
+  & .nav-sheet .nav-pick {
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  & .nav-sheet .nav-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  & .nav-sheet .nav-link[aria-current="page"] {
+    background: var(--lift);
+    box-shadow: inset 0 0 0 1px var(--edge-gold);
+
+    & .nav-icon {
+      color: var(--gold-hover);
+    }
+  }
+
+  & .nav-sheet .nav-choose {
+    border-top: 1px solid var(--rule);
+    border-radius: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  & .nav-sheet [data-nav-done] {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+}
+
+/* --- the column --- */
+
+@media (min-width: 800px) and (min-height: 480px) {
+  body[data-look="marble"] {
+    & .side-nav {
+      position: sticky;
+      top: 1rem; /* the sheet's own margin, so the menu never moves as the page scrolls */
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      box-sizing: border-box;
+      width: 13rem;
+      height: calc(100dvh - 2rem);
+      margin: 0;
+      padding: 1.5rem 1rem 1rem;
+      container: nav / size; /* measures inside the padding: 2.5rem less than the column */
+    }
+
+    /* The column's surface reaches both ends of the window; the sheet cuts it at its own round corners. */
+    & .side-nav::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -1rem 0;
+      border-right: 1px solid var(--rule);
+      background: url("img/marble/orbits.svg") 0 100% / var(--orbits, 100%) no-repeat;
+      pointer-events: none;
+    }
+
+    & .shell {
+      overflow: clip;
+    }
+
+    & .side-nav .brand {
+      height: 1.5rem;
+      margin: 0 0 1.5rem;
+      padding: 0 0.75rem;
+    }
+
+    & .nav-links {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-height: 0;
+    }
+
+    & .nav-strip,
+    & .side-nav .nav-more {
+      display: none;
+    }
+
+    & .side-nav .nav-link {
+      flex-shrink: 0;
+      gap: 0.75rem;
+      box-sizing: border-box;
+      height: 2.75rem;
+      min-height: 2.75rem;
+      padding: 0 0.75rem;
+      border-radius: 0.75rem;
+    }
+
+    & .side-nav .nav-icon {
+      width: 1.125rem;
+      height: 1.125rem;
+      color: var(--text-muted);
+      transition: color 140ms;
+    }
+
+    & .side-nav .nav-link[aria-current="page"] {
+      background: var(--lift);
+      box-shadow: inset 0 0 0 1px var(--edge-gold);
+    }
+
+    & .side-nav .nav-link[aria-current="page"] .nav-icon {
+      color: var(--gold-hover);
+      filter: drop-shadow(0 0 0.375rem var(--gold-glow));
+    }
+
+    /* The modules stand between two hairlines, so the app's own pages can't be taken for one. */
+    & .side-nav .nav-label {
+      margin: 0.75rem 0.75rem 0;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--rule);
+      font: 400 var(--text-xs) / 1.1875rem var(--mono);
+      letter-spacing: 0.06em;
+    }
+
+    & .nav-modules {
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+      mask-image: linear-gradient(transparent, #000 var(--cut-top, 0px), #000 calc(100% - var(--cut-bottom, 0px)), transparent);
+
+      &[data-cut-top] {
+        --cut-top: 1.5rem;
+      }
+
+      &[data-cut-bottom] {
+        --cut-bottom: 1.5rem;
+      }
+
+      & li {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+      }
+    }
+
+    & .nav-focus .nav-end {
+      order: 1;
+      font-size: var(--text-xs);
+    }
+
+    @container nav (max-height: 31.49rem) {
+      & .side-nav .brand {
+        display: none;
+      }
+
+      & .side-nav .nav-label {
+        height: 0;
+        margin-block: 0.25rem;
+        padding: 0;
+        overflow: hidden;
+      }
+    }
+
+    /* The travelling mark is the current link's own fill and edge. */
+    & .nav-links > .mark {
+      border-radius: 0.75rem;
+      background: var(--lift);
+    }
+
+    & .side-nav .nav-links[data-marked] .nav-link[aria-current="page"] {
+      background: none;
+      box-shadow: none;
+    }
+  }
+
+  body[data-look="marble"]:where(:not([data-page="home"])) .side-nav::before {
+    background: url("img/marble/orbits.svg") 0 100% / var(--orbits, 100%) no-repeat, rgb(24 21 18 / 0.6);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  /* The column waits for Rome, as part of the sheet that arrives. */
+  html:is([data-opening="wait"], [data-opening="rome"]) body .side-nav {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Nothing stands on the orbits: they draw back where the column is short. */
+@media (max-height: 760px) {
+  body[data-look="marble"] {
+    --orbits: 58%;
+  }
+}
+
+@media (max-height: 610px) {
+  body[data-look="marble"] {
+    --orbits: 0;
+  }
+}
+
+/* --- the bar --- */
+
+@media (max-width: 799px), (max-height: 479px) {
+  body[data-look="marble"] {
+    & .side-nav {
+      position: fixed;
+      z-index: 5;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      padding: 0 0.25rem env(safe-area-inset-bottom);
+      border-top: 1px solid var(--rule);
+      background: var(--bar-glass);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+    }
+
+    & .side-nav :is(.brand, .nav-label, .nav-end),
+    & .side-nav .nav-link[data-bar="no"] {
+      display: none;
+    }
+
+    & .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    & :is(.nav-modules, .nav-modules li) {
+      display: contents;
+    }
+
+    & .side-nav .nav-link {
+      flex: 1 1 0;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 3.75rem;
+      padding: 0 2px;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      font-family: inherit;
+      font-size: var(--text-xs);
+      line-height: 1.125rem;
+    }
+
+    & .side-nav .nav-more {
+      cursor: pointer;
+    }
+
+    /* A short hairline before the first module and after the last. */
+    & .nav-modules li:nth-child(1 of :has(> .nav-link:not([data-bar]))) .nav-link::after,
+    & .nav-modules ~ .nav-more::after,
+    & .nav-modules ~ .nav-insights:not([data-bar])::after {
+      content: "";
+      position: absolute;
+      inset: 0.875rem auto 0.875rem 0;
+      width: 1px;
+      background: var(--rule);
+    }
+
+    & .side-nav .nav-name {
+      flex: none;
+      max-width: 100%;
+    }
+
+    & .side-nav .nav-face {
+      position: relative;
+      display: flex;
+    }
+
+    & .side-nav .nav-icon {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+
+    & .side-nav .nav-marks {
+      position: absolute;
+      top: calc(50% - 8px);
+      left: calc(50% + 12px);
+      translate: -50% -50%;
+    }
+
+    & .side-nav .nav-mark.is-logged {
+      border-radius: 50%;
+      background: var(--stage-solid);
+      box-shadow: 0 0 0 2px var(--stage-solid);
+    }
+
+    & .side-nav :is(.nav-mark.is-open, .nav-mark.is-rest)::before {
+      box-shadow: 0 0 0 2px var(--stage-solid);
+    }
+
+    & .side-nav .nav-link[aria-current="page"]::before {
+      content: "";
+      position: absolute;
+      inset: -1px 0.625rem auto;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--gold);
+      box-shadow: 0 0 0.75rem 1px var(--gold-glow);
+    }
+
+    & .nav-links > .mark {
+      height: 2px;
+      margin: -1px 0.625rem 0;
+      border-radius: 2px;
+      background: var(--gold);
+      box-shadow: 0 0 0.75rem 1px var(--gold-glow);
+    }
+
+    & .side-nav .nav-links[data-marked] .nav-link[aria-current="page"]::before {
+      content: none;
+    }
+
+    & .nav-strip {
+      display: flex;
+      flex: 0 0 100%;
+      align-items: center;
+      gap: 0.75rem;
+      box-sizing: border-box;
+      height: 2.75rem;
+      padding: 0 0.75rem;
+      border-bottom: 1px solid var(--rule);
+      color: var(--text);
+      font-size: var(--text-sm);
+      text-decoration: none;
+    }
+
+    & .nav-strip .nav-dial {
+      display: grid;
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+
+    & .nav-strip :is(.nav-track, .nav-arc) {
+      stroke-width: 2;
+    }
+
+    & .nav-words {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .side-nav:not([hidden]) + .shell-main main {
+      padding-bottom: calc(var(--nav-room) + env(safe-area-inset-bottom));
+    }
+  }
+
+  body[data-look="marble"]:has(.nav-strip:not([hidden])) {
+    --nav-room: 128px;
+  }
+
+  /* On a phone the menu stays on top while the parts of Focus and Focus stats change shape. */
+  body:is([data-page="focus"], [data-page="focus-stats"]) .side-nav {
+    view-transition-name: menu;
+  }
+
+  /* The bar doesn't wait for Rome: it comes up over the opening and can be used at once. */
+  html:is([data-opening], [data-skipped]) body .side-nav {
+    z-index: 6;
+  }
+
+  html[data-opening] body .side-nav {
+    animation: nav-before-rome 400ms 1.2s backwards;
+  }
+}
+
+@keyframes nav-before-rome {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* --- a phone on its side: the bar is one low row, with the timer first in it --- */
+
+@media (max-height: 479px) and (orientation: landscape) {
+  body[data-look="marble"],
+  body[data-look="marble"]:has(.nav-strip:not([hidden])) {
+    --nav-room: 68px;
+  }
+
+  body[data-look="marble"] {
+    & .nav-links {
+      flex-wrap: nowrap;
+    }
+
+    & .side-nav .nav-link {
+      flex-direction: row;
+      gap: 0.5rem;
+      min-height: 2.75rem;
+    }
+
+    & .side-nav .nav-name {
+      flex: 0 1 auto;
+    }
+
+    & .nav-strip {
+      flex: 0 0 11rem;
+      border-right: 1px solid var(--rule);
+      border-bottom: 0;
+    }
+
+    & .nav-strip :is(.nav-words, .icon-arrow) {
+      display: none;
+    }
+
+    & .nav-sheet {
+      width: 26rem;
+    }
+  }
+}

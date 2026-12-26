@@ -1,7 +1,7 @@
 """Tonight's bedtime, and the plan that pays back sleep debt.
 
 Every page that names a bedtime for tonight reads it from here (the brief, the Sleep page,
-Insights, the coffee line, the wind-down reminder), so they can't disagree. The plan the user
+Insights, the last coffee, the wind-down reminder), so they can't disagree. The plan the user
 started comes first, then a bedtime moved earlier after short nights, then the schedule.
 Sleep is logged on the day you wake up, so tonight is saved on tomorrow's date.
 """
@@ -10,8 +10,7 @@ from datetime import date, timedelta
 
 from app.models import Settings, SleepPlan
 from app.settings_rules import target_for
-from app.sleep import minutes_late, time_minus_hours
-from app.sleep_depth import hm
+from app.sleep import last_coffee, minutes_late, time_minus_hours
 
 GUIDANCE_NIGHTS = 3
 GUIDANCE_MIN_MINUTES = 30
@@ -22,10 +21,6 @@ PLAN_STEPS = (15, 30, 45, 60)  # how much earlier to go to bed; never more than 
 PLAN_GOOD_NIGHTS = 7          # the gentlest step that clears the debt within a week is used
 PLAN_MAX_NIGHTS = 14
 PLAN_GRACE_MINUTES = 15       # in bed up to this long after the plan's bedtime still counts
-
-
-def _nights(n: int) -> str:
-    return f"{n} night{'' if n == 1 else 's'}"
 
 
 def plan_night(plan: SleepPlan | None, today: str) -> int | None:
@@ -58,16 +53,18 @@ def tonight_bedtime(settings: Settings, window: list[dict]) -> tuple[str, int, i
     return schedule.bedtime, 0, len(nights)
 
 
-def bedtime_guidance(settings: Settings, window: list[dict]) -> str | None:
-    """"Tonight: aim to be in bed by 22:15." and, when it moved, why (tonight_bedtime)."""
+def tonight_card(settings: Settings, window: list[dict]) -> dict | None:
+    """The Tonight panel: {"bedtime", "planned", "earlier", "last_coffee"}, or None without a schedule.
+
+    earlier: the minutes tonight's bedtime sits before the planned one, 0 when it didn't move.
+    The last coffee protects tonight's bedtime, not the usual one.
+    """
     tonight = tonight_bedtime(settings, window)
     if tonight is None:
         return None
-    bedtime, short, nights = tonight
-    if short:
-        return (f"Tonight: aim to be in bed by {bedtime}. "
-                f"You're about {short} minutes a night short over your last {_nights(nights)}.")
-    return f"Tonight: aim to be in bed by {bedtime}."
+    bedtime, planned = tonight[0], settings.sleep_schedule.bedtime
+    return {"bedtime": bedtime, "planned": planned, "earlier": max(0, -minutes_late(bedtime, planned)),
+            "last_coffee": last_coffee(bedtime)}
 
 
 def sleep_tip(settings: Settings, window: list[dict], fallback: str) -> str:
@@ -79,8 +76,9 @@ def sleep_tip(settings: Settings, window: list[dict], fallback: str) -> str:
 def plan_offer(settings: Settings, window: list[dict], debt: dict | None) -> dict | None:
     """The plan that would clear the sleep debt, or None (no schedule, little debt, one running).
 
-    {"start", "bedtime", "nights", "debt"} are the fields to save when it is started. The
-    bedtime matches tonight's when short nights already moved it.
+    {"start", "bedtime", "nights", "debt"} are the fields to save when it is started. "paid" is
+    the minutes it pays back and "clears" whether that is all of them. The bedtime matches
+    tonight's when short nights already moved it.
     """
     schedule = settings.sleep_schedule
     if schedule is None or settings.sleep_plan is not None or not debt or debt["minutes"] < PLAN_MIN_DEBT:
@@ -94,16 +92,16 @@ def plan_offer(settings: Settings, window: list[dict], debt: dict | None) -> dic
         bedtime = time_minus_hours(schedule.bedtime, earlier / 60)
     nights = min(PLAN_MAX_NIGHTS, math.ceil(behind / earlier))
     paid = nights * earlier
-    ending = "clears it" if paid >= behind else f"pays back {hm(paid)} of it"
     return {"start": max(d["date"] for d in window), "bedtime": bedtime, "nights": nights, "debt": behind,
-            "text": f"Bed by {bedtime} for {_nights(nights)} {ending}, still up at {schedule.wake_time}."}
+            "clears": paid >= behind, "paid": paid}
 
 
 def plan_progress(settings: Settings, by_date: dict[str, dict], today: str, debt: dict | None) -> dict | None:
     """The running or finished plan, night by night, or None without one.
 
     A night is "kept" (in bed by the plan's bedtime, give or take 15 minutes), "late", a "gap"
-    (no bedtime logged), "open" (last night, not logged yet) or "ahead".
+    (no bedtime logged), "open" (last night, not logged yet) or "ahead". debt_before is the
+    minutes behind when it started, debt_now the minutes behind today (None with no nights logged).
     """
     plan = settings.sleep_plan
     if plan is None or settings.sleep_schedule is None:
@@ -123,12 +121,5 @@ def plan_progress(settings: Settings, by_date: dict[str, dict], today: str, debt
 
     kept = sum(n["state"] == "kept" for n in nights)
     night = plan_night(plan, today)
-    now = debt["minutes"] if debt else None
-    if night:
-        text = f"Night {night} of {plan.nights}: in bed by {plan.bedtime} tonight."
-    else:
-        text = f"Plan finished: {kept} of {_nights(plan.nights)} kept."
-        if now is not None:
-            text += f" Sleep debt was {hm(plan.debt)}, now {hm(now)}."
     return {"bedtime": plan.bedtime, "nights": nights, "kept": kept, "night": night,
-            "finished": night is None, "text": text}
+            "finished": night is None, "debt_before": plan.debt, "debt_now": debt["minutes"] if debt else None}

@@ -9,22 +9,148 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <title>Compass</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
+  <link rel="icon" href="icons/tab.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="controls.css">
+  <link rel="stylesheet" href="marble.css">
+  <link rel="stylesheet" href="modules.css">
+  <link rel="stylesheet" href="nav.css">
+  <link rel="stylesheet" href="onlyclock.css">
+  <link rel="stylesheet" href="duel.css">
+  <link rel="stylesheet" href="onboarding.css">
+  <link rel="stylesheet" href="onboarding-day.css">
+  <link rel="stylesheet" href="onboarding-screens.css">
 </head>
 <body>
+  <script>
+    // Before the first paint: the logo's opening (js/opening.js), the page's look, and on Home, the first
+    // time or when Settings asks for it, Rome after the logo (js/motion.js).
+    (() => {
+      const root = document.documentElement;
+      const off = new URLSearchParams(location.search).get("opening") === "off";
+      if (!off) {
+        root.dataset.duel = "wait";
+        window.duelTimeout = setTimeout(() => delete root.dataset.duel, 8000); // if the scripts never load
+      }
+      const page = { "": "home", settings: "settings", focus: "focus", "focus/stats": "focus-stats", sleep: "sleep", study: "study", work: "work", insights: "insights" }[location.hash.replace(/^#\/?/, "")];
+      if (!page) return;
+      document.body.dataset.page = page;
+      document.body.dataset.look = "marble";
+      let rome = false;
+      try { rome = localStorage.getItem("compass.rome") !== "seen"; } catch {}
+      if (off || !rome || page !== "home" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      root.dataset.opening = "wait";
+      history.scrollRestoration = "manual";
+      window.openingTimeout = setTimeout(() => delete root.dataset.opening, 8000); // if the scripts never load
+    })();
+  </script>
+  <div class="duel" id="duel">
+    <canvas aria-hidden="true"></canvas>
+    <button type="button" class="duel-skip" hidden>Skip</button>
+  </div>
   <a class="skip-link" href="#app">Skip to content</a>
 
   <div class="shell">
+  <div class="opening" aria-hidden="true">
+    <picture class="sky-now">
+      <source media="(max-width: 799px)" type="image/webp">
+      <img alt="" decoding="async">
+    </picture>
+    <picture class="sky-next">
+      <source media="(max-width: 799px)" type="image/webp">
+      <img alt="" decoding="async">
+    </picture>
+    <p class="tagline"><span>Rome wasn’t</span> <span>built in a day</span></p>
+  </div>
   <div class="home-backdrop" aria-hidden="true">
-    <picture>
-      <source media="(max-width: 799px)" srcset="img/rome-phone.webp" type="image/webp">
-      <img src="img/rome-web.webp" alt="" decoding="async" fetchpriority="high">
+    <picture class="sky-now">
+      <source media="(max-width: 799px)" type="image/webp">
+      <img alt="" decoding="async" fetchpriority="high">
+    </picture>
+    <picture class="sky-next">
+      <source media="(max-width: 799px)" type="image/webp">
+      <img alt="" decoding="async">
     </picture>
     <span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span>
     <span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span><span class="blur-step"></span>
+    <div class="rome-soft">
+      <picture class="sky-now">
+        <source media="(max-width: 799px)" type="image/webp">
+        <img alt="" decoding="async">
+      </picture>
+      <picture class="sky-next">
+        <source media="(max-width: 799px)" type="image/webp">
+        <img alt="" decoding="async">
+      </picture>
+    </div>
   </div>
+  <script>
+    // Before the first paint: Home's sky by the clock, or ?sky=HH:MM. The table and dims match js/homesky.js.
+    (() => {
+      if (document.body.dataset.page !== "home") return;
+      const table = [[0, "midnight"], [240, "dawn"], [360, "sunrise"], [480, "morning"], [600, "forenoon"], [720, "noon"], [780, "afternoon"], [1050, "dusk"], [1140, "twilight"], [1200, "evening"], [1320, "night"]];
+      const dims = { midnight: [0.72, 0.36], dawn: [0.74, 0.38], sunrise: [0.82, 0.46], morning: [0.86, 0.52], forenoon: [0.86, 0.52], noon: [0.84, 0.5], afternoon: [0.82, 0.46], dusk: [0.78, 0.42], twilight: [0.78, 0.42], evening: [0.74, 0.38], night: [0.72, 0.36] };
+      const day = 1440;
+      const wrap = (m) => ((m % day) + day) % day;
+      const offset = (m, from) => {
+        let d = m - from;
+        if (d < -day / 2) d += day;
+        else if (d >= day / 2) d -= day;
+        return d;
+      };
+      const match = /^(\d{1,2}):([0-5]\d)$/.exec(new URLSearchParams(location.search).get("sky") || "");
+      const asked = match && Number(match[1]) < 24 ? Number(match[1]) * 60 + Number(match[2]) : null;
+      const date = new Date();
+      const minutes = wrap(asked ?? date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60);
+      let current = 0;
+      let frame = null;
+      for (let i = 0; i < table.length; i++) {
+        const [from, name] = table[i];
+        const d = offset(minutes, from);
+        if (d >= -15 && d < 15) {
+          frame = { now: table[(i + table.length - 1) % table.length][1], next: name, mix: (d + 15) / 30 };
+          break;
+        }
+        if (from <= minutes) current = i;
+      }
+      if (!frame) frame = { now: table[current][1], next: null, mix: 0 };
+      let preload = null;
+      for (const [from, name] of table) {
+        const d = offset(minutes, from);
+        if (d >= -20 && d < -15) preload = name;
+      }
+      const over = frame.next || preload;
+      const dim = (name, wide) => {
+        const alpha = (dims[name] || dims.midnight)[wide ? 1 : 0];
+        return `rgb(${wide ? "10 8 6" : "14 11 8"} / ${alpha.toFixed(3)})`;
+      };
+      const style = document.body.style;
+      style.setProperty("--sky-mix", frame.next ? frame.mix.toFixed(4) : "0");
+      style.setProperty("--sky-blur", `url("img/sky/${frame.now}-blur.webp")`);
+      style.setProperty("--sky-dim-phone", dim(frame.now, false));
+      style.setProperty("--sky-dim-wide", dim(frame.now, true));
+      const other = over || frame.now;
+      style.setProperty("--sky-blur-next", `url("img/sky/${other}-blur.webp")`);
+      style.setProperty("--sky-dim-next-phone", dim(other, false));
+      style.setProperty("--sky-dim-next-wide", dim(other, true));
+      const source = (name, soft, device) => `img/sky/${name}-${device}${soft ? "-soft" : ""}.webp`;
+      const fill = (pic, name, soft) => {
+        if (!pic) return;
+        pic.querySelector("source").srcset = source(name, soft, "phone");
+        pic.querySelector("img").src = source(name, soft, "web");
+        pic.dataset.sky = name;
+        pic.dataset.variant = `${name}${soft ? "-soft" : ""}`;
+      };
+      for (const [root, soft] of [[document.querySelector(".opening"), false], [document.querySelector(".home-backdrop"), false], [document.querySelector(".rome-soft"), true]]) {
+        if (!root) continue;
+        fill(root.querySelector(":scope > .sky-now"), frame.now, soft);
+        const next = root.querySelector(":scope > .sky-next");
+        if (over) fill(next, over, soft);
+      }
+    })();
+  </script>
   <nav class="side-nav" id="side-nav" aria-label="Main" hidden>
     <p class="brand"><span class="brand-mark" aria-hidden="true"></span>Compass</p>
     <div class="nav-links" id="nav-links"></div>
@@ -123,7 +249,10 @@
             </fieldset>
             <div class="field field-narrow">
               <label for="onb-sleep-earliest">Earliest weekday wake time</label>
-              <input id="onb-sleep-earliest" name="wake_time" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="--:--" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" data-time>
+              <span class="pick-field">
+                <input id="onb-sleep-earliest" name="wake_time" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="--:--" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" data-time>
+                <button type="button" class="pick-open" data-pick="time" data-title-icon="clock" aria-haspopup="dialog" aria-label="Pick a time, earliest weekday wake time"></button>
+              </span>
             </div>
             <div class="form-actions">
               <button type="button" class="btn" id="onboarding-sleep-suggest">Show my suggestion</button>
@@ -212,7 +341,7 @@
             <div class="goal-row">
               <div class="field">
                 <label for="onb-goal-name-0">Goal 1</label>
-                <input id="onb-goal-name-0" name="name" type="text" maxlength="80" placeholder="e.g. Finish my degree" autocomplete="off">
+                <input id="onb-goal-name-0" name="name" type="text" maxlength="80" placeholder="e.g. Learn a language" autocomplete="off">
               </div>
               <div class="field">
                 <label for="onb-goal-detail-0">One line of context</label>
@@ -268,8 +397,6 @@
     <div class="view view-dashboard" id="dashboard-view" hidden>
       <h1 class="visually-hidden" tabindex="-1">Your dashboard</h1>
 
-      <nav class="score-chips" id="score-chips" aria-label="Your modules"></nav>
-
       <div id="today-hero"></div>
 
       <section class="panel panel-brief" aria-labelledby="brief-title">
@@ -277,12 +404,14 @@
         <div id="brief"></div>
       </section>
 
+      <nav class="score-chips" id="score-chips" aria-label="Your modules"></nav>
+
       <!-- Wide: side column (focus, capture), main column (check-in, goals, habits).
            Phones follow data-order. -->
       <div class="page-layout">
         <div class="page-side">
           <section data-order="3" class="panel panel-focus" aria-labelledby="focus-title">
-            <h2 id="focus-title">Today's focus</h2>
+            <h2 id="focus-title" data-title-icon="list">Today's focus</h2>
             <div id="today-plan"></div>
             <div id="tasks"></div>
             <div id="task-search"></div>
@@ -291,7 +420,7 @@
           </section>
           <section data-order="5" class="panel panel-capture" aria-labelledby="capture-title">
             <div class="panel-head">
-              <h2 id="capture-title">Quick capture</h2>
+              <h2 id="capture-title" data-title-icon="note">Quick capture</h2>
               <p class="save-status" id="note-status" role="status" aria-live="polite"></p>
             </div>
             <label for="note" class="visually-hidden">Notes for today</label>
@@ -300,16 +429,16 @@
         </div>
         <div class="page-main">
           <section data-order="2" class="panel panel-checkin" aria-labelledby="checkin-title">
-            <h2 id="checkin-title">Check-in</h2>
+            <h2 id="checkin-title" data-title-icon="mood">Check-in</h2>
             <div class="check-in" id="check-in"></div>
           </section>
           <section data-order="4" class="panel panel-goals" aria-labelledby="goals-title">
-            <h2 id="goals-title">Goals</h2>
+            <h2 id="goals-title" data-title-icon="target"><span>Goals</span></h2>
             <div id="goals"></div>
           </section>
           <section data-order="6" class="panel panel-habits" aria-labelledby="habits-title">
             <div class="panel-head">
-              <h2 id="habits-title">Habits</h2>
+              <h2 id="habits-title" data-title-icon="repeat">Habits</h2>
               <p class="stat" id="habit-completion"></p>
             </div>
             <div class="habit-scroll" id="habit-grid"></div>
@@ -346,7 +475,7 @@
 
       <div class="settings-grid">
         <section class="panel" aria-labelledby="set-modules-title">
-          <h2 id="set-modules-title">Modules</h2>
+          <h2 id="set-modules-title" data-title-icon="modules">Modules</h2>
           <form id="modules-form" novalidate>
             <div id="settings-modules"></div>
             <p class="hint">Each module has its own page in the menu, where you can change its goal.</p>
@@ -358,17 +487,21 @@
         </section>
 
         <section class="panel" aria-labelledby="set-tone-title">
-          <h2 id="set-tone-title">Tone</h2>
+          <h2 id="set-tone-title" data-title-icon="palette">Tone</h2>
           <fieldset class="tone-choice" id="tone-choice">
             <legend>How the brief talks to you</legend>
             <label class="check-option"><input type="radio" name="tone" value="supportive"> Supportive: offers the next step and says how much is enough</label>
             <label class="check-option"><input type="radio" name="tone" value="direct"> Direct: the numbers and the next step, nothing more</label>
           </fieldset>
           <p class="save-status" id="tone-status" role="status" aria-live="polite"></p>
+          <fieldset class="tone-choice" id="rome-choice">
+            <legend>When Compass opens</legend>
+            <label class="check-option"><input type="checkbox" name="rome"> Play Rome after the logo every time, on this device</label>
+          </fieldset>
         </section>
 
         <section class="panel settings-focus" id="settings-focus" aria-labelledby="set-focus-title">
-          <h2 id="set-focus-title">Focus</h2>
+          <h2 id="set-focus-title" data-title-icon="focus">Focus</h2>
           <form id="focus-prefs-form" class="stack-form" novalidate>
             <div class="field field-narrow">
               <label for="focus-goal">Daily focus goal</label>
@@ -414,7 +547,7 @@
         </section>
 
         <section class="panel" aria-labelledby="set-habits-title">
-          <h2 id="set-habits-title">Habits</h2>
+          <h2 id="set-habits-title" data-title-icon="repeat">Habits</h2>
           <div id="settings-habits"></div>
           <form id="habit-form" class="inline-form" novalidate>
             <label for="habit-name" class="visually-hidden">New habit</label>
@@ -425,7 +558,7 @@
         </section>
 
         <section class="panel" aria-labelledby="set-goals-title">
-          <h2 id="set-goals-title">Goals</h2>
+          <h2 id="set-goals-title" data-title-icon="target">Goals</h2>
           <p class="hint">Up to 3 active goals.</p>
           <div id="settings-goals"></div>
           <form id="goal-form" class="stack-form" novalidate>
@@ -452,7 +585,7 @@
         </section>
 
         <section class="panel" aria-labelledby="set-data-title">
-          <h2 id="set-data-title">Your data</h2>
+          <h2 id="set-data-title" data-title-icon="data">Your data</h2>
           <p class="hint">Everything is stored on this computer. Export makes one JSON file you can import later.</p>
           <div class="button-row">
             <button type="button" class="btn" id="export-button">Export</button>
@@ -485,6 +618,16 @@
     </form>
   </dialog>
 
+  <dialog class="nav-sheet" id="nav-sheet" aria-labelledby="nav-sheet-title"></dialog>
+  <!-- Only the clock (js/onlyclock.js): what a session fills the window with. -->
+  <dialog class="only-clock" id="only-clock" tabindex="-1" aria-label="Focus" aria-describedby="only-clock-keys">
+    <div class="oc-stone" aria-hidden="true"></div>
+    <div class="oc-light" aria-hidden="true"></div>
+    <div class="oc-clock"></div>
+    <div class="oc-controls"></div>
+    <p class="visually-hidden" id="only-clock-keys">Press Tab or tap for the buttons. Escape shows the page; the timer keeps running.</p>
+    <p class="visually-hidden oc-said" role="status" aria-live="polite"></p>
+  </dialog>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

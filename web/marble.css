@@ -1,0 +1,2204 @@
+/* Waypoint's look (Antique Parian). A page wears it when <body> has data-look="marble" (LOOK in js/motion.js); the
+   others keep styles.css as it is, so every rule here sits under that. Values come from Waypoint's tokens.css.
+   What only the module pages have is in modules.css; lists, calendars and time pickers are in controls.css.
+   Home keeps its Rome photo; the others stand on Waypoint's marble. Gold only means "you are here" or "your next step". */
+
+@font-face {
+  font-family: "Jost";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/jost-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Jost";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/jost-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Figtree";
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("fonts/figtree-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Figtree";
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("fonts/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cinzel";
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("fonts/cinzel-latin-wght-normal.woff2") format("woff2");
+}
+
+.gauge-here {
+  display: none;
+}
+
+body[data-look="marble"] {
+  /* Waypoint's own names, for what styles.css has no token for. */
+  --stone: #1b1917;
+  --sheet: #262019;
+  --sheet-glass: rgb(24 21 18 / 0.78);
+  --bar-glass: rgb(24 21 18 / 0.9);
+  --well: rgb(9 8 7 / 0.5);
+  --panel: rgb(233 221 198 / 0.045);
+  --frost: linear-gradient(160deg, rgb(244 236 222 / 0.13), rgb(244 236 222 / 0.07) 60%);
+  --frost-edge: rgb(244 236 222 / 0.15);
+  --frost-light: inset 0 1px 0 rgb(255 248 234 / 0.1), 0 0.75rem 2rem rgb(0 0 0 / 0.18);
+  --frost-blur: blur(28px) saturate(1.3);
+  --lift: rgb(233 221 198 / 0.1);
+  --lift-hover: rgb(233 221 198 / 0.16);
+  --marble-soft: #d6cab5;
+  --rule: rgb(233 221 198 / 0.12);
+  --edge-gold: rgb(201 168 108 / 0.42);
+  --ahead: #7d7263;
+  --field-edge: #8d857a;
+  --gold: #c9a86c;
+  --gold-hover: #ddc08a;
+  --on-gold: #1b1510;
+  --gold-glow: rgb(201 168 108 / 0.3);
+  --apart-title: 0.05em;
+
+  /* styles.css's tokens in Waypoint's colours. */
+  --bg: var(--stone);
+  --surface: var(--sheet);
+  --surface-2: var(--lift);
+  --surface-3: var(--lift-hover);
+  --glass: var(--panel);
+  --glass-strong: var(--sheet);
+  --text: #f1e8d7;
+  --text-muted: #b8ac99;
+  --text-hover: var(--marble-soft);
+  --border: var(--rule);
+  --border-hover: rgb(233 221 198 / 0.3);
+  --field: rgb(233 221 198 / 0.07);
+  --field-hover: var(--lift);
+  --mono-pill: var(--lift);
+  --mono-pill-hover: var(--lift-hover);
+  --track: rgb(233 221 198 / 0.08);
+  --meter-track: rgb(233 221 198 / 0.3);
+  --pill-track: rgb(233 221 198 / 0.34);
+  --bracket: rgb(233 221 198 / 0.45);
+  --gap-mark: rgb(233 221 198 / 0.18);
+  --edge: transparent;
+  --edge-strong: var(--rule);
+  --btn-hover: var(--lift);
+  --white: #fff6e0;
+  --scrim: rgb(8 6 4 / 0.7);
+  --accent: var(--text);
+  --accent-text: var(--on-gold);
+  --accent-soft: var(--lift-hover);
+  --good: #8fc9ae;
+  --warn: #f3936b;
+  --danger: #ff8796;
+  --danger-soft: rgb(120 28 44 / 0.28);
+  --danger-text: #ff8796;
+  --level-optimal: #8fc9ae;
+  --level-good: #b3cfae;
+  --level-fair: #d6cab5;
+  --level-attention: #f3936b;
+  --hue: var(--gold);
+  /* The one place each module's colour is set. A colour always means its module. */
+  --sleep: #8fc9ae;
+  --study: #bda3fa;
+  --work: #74a5e8;
+  --focus-study: var(--study);
+  --focus-work: var(--work);
+  --ring-from: var(--gold);
+  --ring-to: var(--gold);
+  --ring-track: rgb(233 221 198 / 0.22);
+  --ring-fill: var(--text);
+  --radius: 1.25rem;
+  --radius-small: 0.75rem;
+  --radius-xs: 0.5rem;
+  --gap: 1.25rem;
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --shadow-edge: none;
+  --shadow-float: 0 2rem 5rem rgb(0 0 0 / 0.5);
+  --disabled-bg: transparent;
+  --disabled-text: var(--text-muted);
+  --font: "Figtree", system-ui, sans-serif;
+  --serif: "Jost", "Futura", "Century Gothic", sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+
+  -webkit-font-smoothing: antialiased;
+
+  & :is(h1, h2, h3) {
+    font-family: var(--serif);
+    font-weight: 400;
+    letter-spacing: var(--apart-title);
+    text-wrap: balance;
+  }
+
+  & h2 {
+    font-size: var(--text-xl);
+  }
+
+  & h3 {
+    font-size: var(--text-lg);
+  }
+
+  & :is(button, a) {
+    touch-action: manipulation;
+  }
+
+  /* --- the room and the sheet of glass --- */
+
+  & .shell {
+    position: relative;
+    isolation: isolate;
+    background: none;
+  }
+
+  & .side-nav {
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  & .nav-link {
+    position: relative;
+    font-weight: 500;
+    transition: color 140ms, background-color 140ms;
+  }
+
+  & .nav-link:hover {
+    color: var(--marble-soft);
+  }
+
+  & .nav-link:active {
+    color: var(--text);
+  }
+
+  & .nav-link[aria-current="page"] {
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  & .brand {
+    gap: 0.75rem;
+    color: var(--gold-hover);
+    font: 400 1.1875rem / 1.2 var(--serif);
+    letter-spacing: 0.14em;
+  }
+
+  & .brand-mark {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  & .site-header {
+    border: 0;
+  }
+
+  & .today {
+    color: var(--text-muted);
+    font: 400 0.75rem / 1.4 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  & .wind-down {
+    border-color: var(--edge-gold);
+    background: var(--panel);
+    color: var(--good);
+  }
+
+  & .view > h1:not(.visually-hidden),
+  & .focus-page-title {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 1.625rem;
+    font-weight: 300;
+    line-height: 1.3;
+    letter-spacing: 0.12em;
+  }
+
+  /* --- panels, rows, buttons and fields --- */
+
+  & .panel {
+    border: 1px solid var(--rule);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Frosted glass: what lies behind a card shows through it only as soft light. */
+  & :is(.panel:not(.panel-brief, .stage > *, .focus-rail *), .score-chips, .figures, .focus-stat-grid, .stats-totals, .stats-period-tiles) {
+    border: 1px solid var(--frost-edge);
+    background: var(--frost);
+    box-shadow: var(--frost-light);
+    -webkit-backdrop-filter: var(--frost-blur);
+    backdrop-filter: var(--frost-blur);
+  }
+
+  /* A blurred card is a layer of its own, so the one with an open list has to stand over the next. */
+  & :is(.panel, .stage):has(.pop:not([hidden]), .focus-more-menu:not([hidden])) {
+    position: relative;
+    z-index: 3;
+  }
+
+  & .btn {
+    min-height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-color: var(--edge-gold);
+    background: var(--panel);
+    color: var(--text);
+    font-weight: 550;
+    letter-spacing: 0.01em;
+    transition: background-color 140ms, border-color 140ms, color 140ms, box-shadow 140ms, transform 140ms var(--ease-out);
+  }
+
+  & .btn:hover {
+    background: var(--lift);
+  }
+
+  & .btn:active:not(:disabled) {
+    background: var(--lift-hover);
+  }
+
+  & .btn:disabled {
+    border-color: var(--rule);
+    background: none;
+    color: var(--text-muted);
+  }
+
+  & .btn-primary {
+    background: var(--lift);
+  }
+
+  & .btn-primary:hover {
+    background: var(--lift-hover);
+  }
+
+  & .btn-ghost {
+    border-color: transparent;
+    background: none;
+  }
+
+  & .btn-small {
+    min-height: 2.25rem;
+    padding-inline: 0.875rem;
+  }
+
+  /* Quieter than the choices it stands beside, and still a full tap. */
+  & :is([data-clear-choice], [data-clear-mood]) {
+    min-height: 2.75rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  & .btn-danger {
+    border-color: var(--danger);
+    background: none;
+    color: var(--danger);
+  }
+
+  & .btn-danger:is(:hover, :active:not(:disabled)) {
+    background: var(--danger-soft);
+  }
+
+  /* The one solid gold button on a page. */
+  & .focus-card .focus-card-actions .btn-main,
+  & .record-actions .btn-main,
+  & .own-pop .own-pop-done {
+    border: 1px solid var(--gold);
+    background: var(--gold);
+    box-shadow: 0 0 1.75rem -0.25rem var(--gold-glow), inset 0 1px 0 rgb(255 246 224 / 0.45);
+    color: var(--on-gold);
+    font-weight: 600;
+  }
+
+  & .focus-card .focus-card-actions .btn-main:hover,
+  & .record-actions .btn-main:hover,
+  & .own-pop .own-pop-done:hover {
+    background: var(--gold-hover);
+    filter: none;
+  }
+
+  & .focus-card .focus-card-actions .btn-main:active,
+  & .record-actions .btn-main:active,
+  & .own-pop .own-pop-done:active {
+    background: var(--gold);
+  }
+
+  & :is(input:is([type="text"], [type="number"], [type="time"], [type="date"]), select, textarea) {
+    min-height: 3rem;
+    border-color: var(--field-edge);
+    background-color: var(--well);
+    transition: border-color 140ms;
+  }
+
+  & :is(input:is([type="text"], [type="number"], [type="time"], [type="date"]), select, textarea):hover {
+    border-color: var(--text-muted);
+    background-color: var(--well);
+  }
+
+  & :is(input:is([type="text"], [type="number"], [type="time"], [type="date"]), select, textarea):focus-visible {
+    border-color: var(--gold);
+    outline: 1px solid var(--gold);
+    background-color: var(--well);
+    box-shadow: 0 0 0 4px rgb(201 168 108 / 0.16);
+  }
+
+  & .panel textarea {
+    min-height: 6rem;
+  }
+
+  & :is(input, textarea)::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  & :is(.field > label, .tone-choice legend, .mood legend, .field-label) {
+    color: var(--text);
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+
+  & .hint {
+    font-size: var(--text-sm);
+  }
+
+  /* Ticked boxes are marble white. */
+  & :is(.module-option, .check-option, .task) input[type="checkbox"] {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin: 0;
+    border: 1px solid var(--field-edge);
+    border-radius: 6px;
+    background: var(--well);
+    appearance: none;
+    cursor: pointer;
+    transition: background-color 140ms, border-color 140ms;
+  }
+
+  & :is(.module-option, .check-option, .task) input[type="checkbox"]:hover {
+    border-color: var(--text-muted);
+  }
+
+  & :is(.module-option, .check-option, .task) input[type="checkbox"]:checked {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  & .check-option input[type="radio"] {
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin: 0;
+    border: 1px solid var(--field-edge);
+    border-radius: 50%;
+    background: var(--well);
+    appearance: none;
+    cursor: pointer;
+  }
+
+  & .check-option input[type="radio"]:checked {
+    border-color: var(--gold);
+    background: radial-gradient(circle, var(--gold-hover) 0 32%, transparent 38%) var(--well);
+    box-shadow: 0 0 0.75rem var(--gold-glow);
+  }
+
+  /* Rows on the glass instead of boxes in boxes. */
+  & .check-option {
+    min-height: 2.75rem;
+    padding: 0.5rem 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  & .check-option + .check-option {
+    border-top: 1px solid var(--rule);
+  }
+
+  & .module-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  & .module-option,
+  & .module-option:has(input:checked) {
+    padding: 0.75rem 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  & .module-option + .module-option {
+    border-top: 1px solid var(--rule);
+  }
+
+  /* A choice that is on: lit glass with a gold edge, never a white fill. */
+  & .mood-option > span,
+  & .tag-toggle {
+    border-color: var(--rule);
+    background: var(--well);
+    color: var(--text-muted);
+    transition: background-color 140ms, color 140ms, box-shadow 140ms;
+  }
+
+  & .mood-option:hover > span,
+  & .tag-toggle:hover {
+    color: var(--marble-soft);
+  }
+
+  & .mood-option input:checked + span,
+  & :is(.focus-area-picker, .word-choice) .mood-option input:checked + span,
+  & .tag-toggle[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--lift-hover);
+    box-shadow: inset 0 0 0 1px var(--edge-gold);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  & .tag-toggle {
+    min-height: 2.5rem;
+  }
+
+  & .segmented {
+    border: 1px solid var(--rule);
+    background: var(--well);
+  }
+
+  & .segment {
+    font-weight: 500;
+    font-size: var(--text-base);
+  }
+
+  & .segment-pill {
+    background: var(--lift-hover);
+    box-shadow: inset 0 0 0 1px var(--edge-gold);
+  }
+
+  & :is(.progress, .level-bar) {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--lift-hover);
+  }
+
+  & .pop,
+  & .focus-more-menu {
+    border: 1px solid var(--edge-gold);
+    border-radius: var(--radius);
+    background: radial-gradient(120% 16rem at 0 0, rgb(150 106 48 / 0.3), transparent) var(--sheet);
+    box-shadow: var(--shadow-float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  & .dialog {
+    border: 1px solid var(--edge-gold);
+    border-radius: 1.75rem;
+    background: radial-gradient(120% 16rem at 0 0, rgb(150 106 48 / 0.3), transparent) var(--sheet);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  & .dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* --- Home --- */
+
+body[data-page="home"] {
+  --bg: #000;
+  --dim: var(--sky-dim-phone, rgb(14 11 8 / 0.8));
+  --dim-next: var(--sky-dim-next-phone, transparent);
+  --panel: rgb(233 221 198 / 0.07);
+
+  /* A soft blur of the same sky, held still behind the page. Rome itself melts into it instead of into black. */
+  &::before {
+    content: "";
+    position: fixed;
+    z-index: -3;
+    inset: 0 0 auto;
+    height: 100lvh;
+    background: linear-gradient(var(--dim), var(--dim)), var(--sky-blur, url("img/rome-blur.webp")) 50% 60% / cover;
+  }
+
+  /* The next sky's blur and dim, crossfaded over the first through --sky-mix. */
+  &::after {
+    content: "";
+    position: fixed;
+    z-index: -3;
+    inset: 0 0 auto;
+    height: 100lvh;
+    opacity: var(--sky-mix, 0);
+    pointer-events: none;
+    background: linear-gradient(var(--dim-next), var(--dim-next)), var(--sky-blur-next, none) 50% 60% / cover;
+  }
+
+  /* A hidden/slept sky change fades this ground over the old one for a second. */
+  & > .sky-ground-fade {
+    position: fixed;
+    z-index: -2;
+    inset: 0 0 auto;
+    height: 100lvh;
+    pointer-events: none;
+
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(var(--sky-dim-phone), var(--sky-dim-phone)), var(--sky-blur) 50% 60% / cover;
+    }
+
+    &::after {
+      opacity: var(--sky-mix, 0);
+      background: linear-gradient(var(--sky-dim-next-phone), var(--sky-dim-next-phone)), var(--sky-blur-next) 50% 60% / cover;
+    }
+  }
+
+  & .home-backdrop {
+    mask-image: linear-gradient(#000 46%, transparent 84%);
+
+    & > picture { position: absolute; inset: 0; z-index: 0; }
+    & > .sky-next { z-index: 1; }
+    & > .blur-step { z-index: 3; }
+    &::after { z-index: 4; }
+
+    & > .sky-fade { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    & > .sky-fade > picture { position: absolute; inset: 0; z-index: 0; }
+    & > .sky-fade > .sky-next { z-index: 1; }
+    & .sky-fade img { animation: none; }
+  }
+
+  /* Setup keeps its sunrise over the arriving Home, then fades it away. */
+  & .shell > .setup-rome.sky-setup {
+    display: block;
+  }
+
+  & :is(.page-layout .panel, .score-chips) {
+    border-color: rgb(233 221 198 / 0.16);
+  }
+
+  & .today {
+    color: var(--text);
+    font: 300 1.25rem / 1.3 var(--serif);
+    letter-spacing: 0.09em;
+    text-transform: none;
+  }
+
+  & .today:not(:empty)::before {
+    content: "Today, ";
+  }
+
+  /* The score stands in front of Rome: a thin line, with a point of light where it is now. */
+  & .hero {
+    padding: 0;
+  }
+
+  & .gauge-track {
+    stroke-width: 0.9;
+  }
+
+  & .gauge-fill {
+    stroke: var(--text);
+    stroke-width: 1.8;
+  }
+
+  & .gauge-here {
+    display: block;
+    filter: drop-shadow(0 0 5px rgb(201 168 108 / 0.7));
+  }
+
+  & .gauge-here circle:first-child {
+    fill: var(--stone);
+    stroke: var(--gold);
+    stroke-width: 0.7;
+  }
+
+  & .gauge-here circle:last-child {
+    fill: var(--gold-hover);
+  }
+
+  & .hero-kicker {
+    color: var(--marble-soft);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  & .hero-number {
+    font-family: var(--serif);
+    font-size: 4rem;
+    font-weight: 300;
+    letter-spacing: 0;
+  }
+
+  & .hero-headline {
+    margin: 0.5rem 0 0.25rem;
+    font-size: 1.625rem;
+    font-weight: 300;
+    letter-spacing: var(--apart-title);
+  }
+
+  & .hero-status {
+    margin: 0;
+    color: var(--marble-soft);
+  }
+
+  & .status {
+    padding: 0;
+    background: none;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+
+  /* The brief is the next step, so it is the one solid gold thing on the page. Words are cut into it in dark. */
+  & .panel-brief {
+    --text: #1b1510;
+    --marble-soft: #2f2415;
+    --text-muted: #33260f;
+    --text-hover: #1b1510;
+    --edge-gold: rgb(27 21 16 / 0.45);
+    --bust: 6rem;
+
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.75rem;
+    margin-top: 2rem;
+    padding: 1.25rem 1rem 1rem;
+    border: 0;
+    background: url("img/marble/gold.webp") 30% 50% / cover #d3b378;
+    box-shadow: 0 1.25rem 3.5rem -1rem rgb(201 168 108 / 0.35), inset 0 1px 0 rgb(255 248 230 / 0.7);
+    color: var(--text);
+    text-align: left;
+  }
+
+  /* A Roman general in front of a round window, his head breaking out over the top edge and into Rome. */
+  & .panel-brief::before,
+  & .panel-brief::after {
+    content: "";
+    grid-area: 1 / 2;
+    align-self: end;
+    justify-self: center;
+  }
+
+  & .panel-brief::before {
+    width: calc(var(--bust) * 0.9);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: url("img/marble/ground.webp") 12% 30% / 900% var(--stone);
+    box-shadow: 0 0 0 1px rgb(255 246 224 / 0.6), 0 0 0 6px rgb(27 21 16 / 0.1);
+  }
+
+  & .panel-brief::after {
+    width: var(--bust);
+    aspect-ratio: 482 / 640;
+    margin-top: calc(var(--bust) * -0.62);
+    background: url("img/marble/statue.webp") 50% 100% / contain no-repeat;
+  }
+
+  & .panel-brief h2 {
+    grid-area: 1 / 1;
+    align-self: center;
+    margin: 0;
+    color: var(--text);
+    font-size: 1.75rem;
+    letter-spacing: 0.015em;
+  }
+
+  & #brief {
+    grid-column: 1 / -1;
+    margin-top: 0.75rem;
+  }
+
+  & .brief-do {
+    max-width: 38rem;
+    margin: 0 0 0.75rem;
+    color: var(--text);
+    font-size: var(--text-lg);
+    font-weight: 500;
+  }
+
+  & .brief-limit {
+    max-width: 38rem;
+    margin: 0 0 0.375rem;
+    color: var(--text-muted);
+    font-size: var(--text-base);
+  }
+
+  & .brief-warning {
+    max-width: 38rem;
+    margin: 0.5rem 0 0;
+    padding-left: 0.625rem;
+    border-left: 2px solid var(--edge-gold);
+    color: var(--text);
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+
+  & .fold {
+    margin-top: 0.25rem;
+  }
+
+  & .fold summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    text-decoration: underline;
+    text-decoration-color: var(--edge-gold);
+    text-underline-offset: 4px;
+  }
+
+  & .fold-body {
+    padding-top: 0.25rem;
+  }
+
+  & .fact + .fact {
+    border-top-color: var(--edge-gold);
+  }
+
+  & .fact dt,
+  & .fact-note {
+    color: var(--text-muted);
+  }
+
+  & .fact dd {
+    color: var(--text);
+  }
+
+  & .brief-action {
+    min-height: 3rem;
+    margin-top: 0.5rem;
+    padding-inline: 2rem;
+    border-color: transparent;
+    background: #1b1510;
+    color: #f4e6c8;
+    font-size: var(--text-base);
+  }
+
+  & .brief-action:is(:hover, :active:not(:disabled)) {
+    background: #35291a;
+  }
+
+  /* The scores, set like Waypoint's amounts: a small name over a light, wide figure. */
+  & .score-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+
+  & .score-chips:empty {
+    display: none;
+  }
+
+  & .score-chip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 0.5rem;
+  }
+
+  & .score-chip-ring {
+    display: contents;
+  }
+
+  & .score-chip-label {
+    grid-area: 1 / 1;
+    transition: color 140ms;
+  }
+
+  & .score-chip-number {
+    grid-area: 2 / 1;
+    font: 300 1.75rem / 1.25 var(--serif);
+  }
+
+  & .score-ring,
+  & .score-chip-icon {
+    position: static;
+    grid-area: 1 / 2 / span 2;
+    place-self: center;
+  }
+
+  & .score-ring {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  & .score-chip-icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  & .ring-fill {
+    stroke-width: 3;
+  }
+
+  & .task-area {
+    padding: 0.125rem 0.625rem;
+    color: var(--marble-soft);
+  }
+
+  & .task label {
+    align-items: center;
+  }
+
+  & .task .task-text {
+    font-weight: 500;
+  }
+
+  & .goal-name,
+  & .plan-name,
+  & .habit-grid tbody th {
+    font-weight: 550;
+  }
+
+  & .goal-percent,
+  & .plan-side,
+  & .panel-habits .stat {
+    font-size: var(--text-sm);
+  }
+
+  & .habit-cell {
+    width: 2.375rem;
+    height: 2.375rem;
+    vertical-align: middle;
+    border-color: var(--field-edge);
+    background: var(--well);
+  }
+
+  & .habit-cell[aria-pressed="true"] {
+    background: var(--text);
+  }
+
+  & .check-in .check-option {
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+  }
+}
+
+/* --- the marble room, for every page but Home --- */
+
+body[data-look="marble"]:where(:not([data-page="home"])) {
+  --stone: #181716;
+  --sheet-glass: rgb(16 15 14 / 0.3);
+  --room-hue: #96702f;
+  --room-vein: rgb(201 168 108 / 0.36);
+  --slab: 50%;
+  /* Clearer glass than Home's: the veins behind a card go soft but can still be followed. */
+  --frost: linear-gradient(160deg, rgb(244 236 222 / 0.085), rgb(244 236 222 / 0.04) 60%);
+  --frost-edge: rgb(244 236 222 / 0.12);
+  --frost-blur: blur(5px) saturate(1.2);
+
+  &::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 100lvh;
+    background:
+      radial-gradient(90% 80% at 0 0, color-mix(in oklab, var(--room-hue) 20%, transparent), transparent 70%),
+      url("img/marble/ground.webp") var(--slab) 0 / cover var(--stone);
+  }
+
+  /* The veins are a layer of their own, cut from the same picture, so a page can colour them and leave the stone dark. */
+  &::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 100lvh;
+    background: var(--room-vein);
+    mask: url("img/marble/veins.webp") var(--slab) 0 / cover;
+    pointer-events: none;
+  }
+}
+
+/* On a tall window, the slice of the slab whose veins pass above and below the clock. */
+@media (max-aspect-ratio: 1/1) {
+  body[data-look="marble"]:where(:not([data-page="home"])) {
+    --slab: 20%;
+  }
+}
+
+/* --- Settings --- */
+
+body[data-page="settings"] {
+  & .settings-grid {
+    display: block;
+    columns: 21rem 3;
+    column-gap: 1.25rem;
+  }
+
+  & .settings-grid > .panel {
+    break-inside: avoid;
+    margin-bottom: 1.25rem;
+  }
+
+  & .settings-focus .field-narrow {
+    max-width: none;
+  }
+
+  & .settings-focus .field-narrow .input-unit {
+    max-width: 10rem;
+  }
+
+  & .edit-list li:last-child {
+    border-bottom: 0;
+  }
+
+  & .edit-list li > span {
+    font-weight: 500;
+  }
+
+  & .danger-zone h3 {
+    font-size: var(--text-lg);
+  }
+}
+
+/* --- Focus and Focus stats --- */
+
+body:is([data-page="focus"], [data-page="focus-stats"]) {
+  & .focus-icon-btn {
+    border-radius: 50%;
+  }
+
+  & :is(.focus-stat-value, .focus-donut figcaption strong) {
+    font-family: var(--serif);
+    font-weight: 300;
+  }
+
+  & .focus-stat-value {
+    font-size: 1.75rem;
+    line-height: 1.3;
+  }
+
+  & :is(.focus-stat, .focus-log-day) h3 {
+    font-family: var(--font);
+    font-size: var(--text-sm);
+    letter-spacing: 0;
+  }
+
+  & :is(.focus-rail .panel, .stats-card) h2,
+  & .stats-card :is(.focus-chart-block, .stats-period-split) h3,
+  & .stats-card.focus-chart-block h3 {
+    margin: 0 0 0.75rem;
+    color: var(--text);
+    font-family: var(--serif);
+    font-size: var(--text-xl);
+    font-weight: 400;
+    letter-spacing: var(--apart-title);
+  }
+
+  & .stats-card {
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+  }
+
+  /* The figures share one pane, split by hairlines, like the amounts on Waypoint's Today. */
+  & :is(.focus-stat-grid, .stats-totals, .stats-period-tiles) {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+
+  & .focus-stat {
+    border-radius: 0;
+    background: none;
+    box-shadow: 1px 1px 0 var(--rule);
+  }
+
+  & .focus-rail .panel {
+    border: 0;
+  }
+
+  & .focus-note-prompt {
+    border: 1px solid var(--rule);
+  }
+
+  & .focus-log-head {
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+
+  & .focus-record-add {
+    min-height: 2.25rem;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--edge-gold);
+    background: var(--panel);
+    font-weight: 550;
+  }
+
+  & .focus-record-add:hover {
+    background: var(--lift);
+  }
+
+  & .focus-record-task {
+    font-weight: 500;
+  }
+
+  & .focus-record-item + .focus-record-item::after {
+    background: var(--ahead);
+  }
+
+  & .focus-area-picker .mood-option > span {
+    min-height: 2.5rem;
+    padding-inline: 1.25rem;
+    font-size: var(--text-base);
+  }
+
+  & .focus-energy {
+    color: var(--text-muted);
+  }
+
+  & .record-pop input:is([type="text"], [type="date"]) {
+    border: 1px solid var(--field-edge);
+    border-radius: var(--radius-small);
+  }
+
+  & .record-pop input:is([type="text"], [type="date"]):focus-visible {
+    border-color: var(--gold);
+  }
+
+  & .pop input[type="search"] {
+    font-family: var(--font);
+  }
+
+  & .record-pop-title {
+    font: 400 var(--text-xl) / 1.3 var(--serif);
+    letter-spacing: var(--apart-title);
+  }
+
+  & .hour-bar {
+    background: rgb(233 221 198 / 0.3);
+  }
+
+  & .hour-bar:hover {
+    background: rgb(233 221 198 / 0.45);
+  }
+
+  & .hour-bar.is-peak {
+    background: var(--gold);
+  }
+
+  & .task-rank-bar span {
+    background: var(--marble-soft);
+  }
+
+  & .year-cell[data-level="1"] { background: rgb(233 221 198 / 0.24); }
+  & .year-cell[data-level="2"] { background: rgb(233 221 198 / 0.42); }
+  & .year-cell[data-level="3"] { background: rgb(233 221 198 / 0.66); }
+  & .year-cell[data-level="4"] { background: rgb(233 221 198 / 0.94); }
+}
+
+/* The timer's card: on Focus, and on the module pages that have it on their stage. */
+body:is([data-page="focus"], [data-page="focus-stats"], [data-page="study"], [data-page="work"]) {
+  & .focus-card-time {
+    font-family: var(--serif);
+    letter-spacing: 0.01em;
+  }
+
+  & .focus-card .focus-card-actions .btn:not(.btn-main) {
+    border: 1px solid var(--edge-gold);
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  & .focus-card .focus-card-actions .btn:not(.btn-main):hover {
+    background: var(--lift);
+  }
+
+  & .focus-card .focus-card-actions .btn:not(.btn-main):active {
+    background: var(--lift-hover);
+  }
+
+  /* The dial: thin rings with points of light, and a gold point where the round starts. */
+  & .focus-card-ring .focus-ring-track {
+    stroke-width: 0.35;
+  }
+
+  & .focus-card-ring .focus-ring-fill {
+    stroke-width: 1;
+  }
+
+  & .focus-card-dial::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: calc(3% - 9px);
+    left: calc(50% - 9px);
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--gold-hover) 0 32%, transparent 38%), var(--stone);
+    box-shadow: 0 0 1rem var(--gold-glow);
+    pointer-events: none;
+  }
+
+  & .focus-card-dial::after {
+    content: "";
+    position: absolute;
+    inset: 9%;
+    border: 1px solid rgb(201 168 108 / 0.2);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, #fff1d2 0 1.8px, rgb(255 241 210 / 0.14) 2.2px 6px, transparent 6.5px) calc(14.6% - 1.5px) calc(14.6% - 1.5px) / 14px 14px no-repeat;
+    background-origin: border-box;
+    pointer-events: none;
+  }
+
+  & .focus-wheel .wheel-option > span {
+    font-family: var(--serif);
+  }
+
+  & .focus-wheel .wheel-option:has(input:checked) > span {
+    font-weight: 300;
+  }
+}
+
+body[data-page="focus"] .focus-message {
+  margin-top: 1rem;
+}
+
+/* --- phones --- */
+
+@media (max-width: 799px) {
+  body[data-look="marble"] {
+    & .site-header-inner {
+      padding: calc(1.25rem + env(safe-area-inset-top)) 1.25rem 0.5rem;
+    }
+
+    & :is(.view > h1:not(.visually-hidden), .focus-page-head) {
+      padding-inline: 0.5rem;
+    }
+
+    & .panel {
+      padding: 1rem;
+    }
+
+    & .focus-stat-value {
+      font-size: 1.5rem;
+    }
+
+    & main {
+      padding: 0.75rem;
+    }
+  }
+
+  body[data-page="home"] {
+    /* The old scrim, plus a dusk band behind the status line, which crosses the brightest sky. */
+    & .shell-main::before {
+      background:
+        linear-gradient(transparent 8rem, rgb(8 6 4 / 0.44) 16rem 18.5rem, transparent 26rem),
+        radial-gradient(closest-side at 50% 34%, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.28) 50%, transparent 100%);
+    }
+
+    & .hero-status {
+      max-width: 19rem;
+      margin-inline: auto;
+      color: var(--text);
+    }
+
+    /* Room for the dome to stand between the score and the brief. */
+    & .panel-brief {
+      margin-top: 7rem;
+    }
+  }
+}
+
+@media (min-width: 800px) {
+  body[data-page="home"] > .sky-ground-fade {
+    &::before {
+      background: linear-gradient(var(--sky-dim-wide), var(--sky-dim-wide)), var(--sky-blur) 50% 60% / cover;
+    }
+
+    &::after {
+      background: linear-gradient(var(--sky-dim-next-wide), var(--sky-dim-next-wide)), var(--sky-blur-next) 50% 60% / cover;
+    }
+  }
+}
+
+/* --- with room: the whole app is one sheet of dark glass --- */
+
+@media (min-width: 800px) {
+  body[data-look="marble"] {
+    --dim: transparent;
+    --pad: clamp(1.25rem, 2.8vw, 2.5rem);
+
+    & .shell {
+      min-height: calc(100dvh - 2rem);
+      margin: 1rem;
+      border-radius: 1.75rem;
+      background: linear-gradient(150deg, rgb(120 84 38 / 0.24), transparent 34rem) var(--sheet-glass);
+      box-shadow: 0 2rem 6rem rgb(0 0 0 / 0.45);
+    }
+
+    /* The hairline round the sheet, brightest in the lit corner. */
+    & .shell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1px;
+      border-radius: inherit;
+      background: linear-gradient(135deg, rgb(226 196 138 / 0.75), rgb(201 168 108 / 0.16) 22rem, rgb(233 221 198 / 0.1));
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      pointer-events: none;
+    }
+
+    & .shell-main {
+      min-height: 0;
+    }
+
+    & :is(main, .site-header-inner) {
+      max-width: 80rem;
+      margin: 0 auto;
+      padding-inline: var(--pad);
+    }
+
+    & main {
+      padding-bottom: 4rem;
+    }
+
+    & .side-nav:not([hidden]) + .shell-main .site-header-inner {
+      min-height: 4.375rem;
+      padding: 2.25rem var(--pad) 0;
+    }
+
+    & .banner {
+      width: auto;
+      max-width: none;
+      margin-inline: max(var(--pad), (100% - 80rem) / 2 + var(--pad));
+    }
+  }
+
+  /* The date sits at the far end of the title's own row. */
+  body[data-look="marble"]:where(:not([data-page="home"])) {
+    & .site-header {
+      position: relative;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    & .site-header-inner {
+      flex-direction: row-reverse;
+      justify-content: flex-start;
+    }
+
+    & .site-header-inner > * {
+      pointer-events: auto;
+    }
+
+    & .wind-down {
+      margin-left: 0;
+    }
+
+    & main {
+      margin-top: -2.125rem;
+      padding-top: 0;
+    }
+
+    & .view > h1:not(.visually-hidden) {
+      margin-bottom: 0.5rem;
+    }
+  }
+
+  body[data-page="home"] {
+    --dim: var(--sky-dim-wide, rgb(10 8 6 / 0.44));
+    --dim-next: var(--sky-dim-next-wide, transparent);
+
+    /* Bright skies: the menu carries its own shade, so its words stay readable at noon. */
+    & .side-nav {
+      background: linear-gradient(rgb(10 8 6 / 0.56) 45%, rgb(10 8 6 / 0) 75%);
+      border-radius: 1.5rem 0 0 0;
+    }
+
+    & :is(.nav-link:not([aria-current="page"], :hover), .nav-label) {
+      color: #d9cfbd;
+    }
+
+    & .today {
+      font-size: 1.625rem;
+      letter-spacing: 0.12em;
+    }
+
+    /* Rome stays the size and place it had, behind the glass. The glass is clear over the photo and thickens below it, still thin enough for the blur to glow through. */
+    & .shell {
+      background: none;
+    }
+
+    & .shell::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        linear-gradient(150deg, rgb(120 84 38 / 0.2), transparent 34rem),
+        linear-gradient(rgb(52 41 30 / 0.06) 16rem, rgb(28 22 17 / 0.7) 40rem);
+    }
+
+    & .home-backdrop {
+      z-index: -2;
+      inset: -1rem -1rem auto;
+    }
+
+    & .view-dashboard {
+      display: grid;
+      grid-template: "hero" "brief" "scores" "rest" / minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+
+    & #today-hero {
+      grid-area: hero;
+    }
+
+    & .page-layout {
+      grid-area: rest;
+      min-width: 0;
+    }
+
+    & .panel-brief {
+      --bust: clamp(9rem, 15.5vw, 14rem);
+      grid-area: brief;
+      grid-template-rows: auto 1fr;
+      column-gap: 1.5rem;
+      margin: 3rem 0 0;
+      padding: 2rem;
+      border-radius: 1.75rem;
+    }
+
+    & .panel-brief::before,
+    & .panel-brief::after {
+      grid-area: 1 / 2 / span 2;
+      margin-bottom: 1.5rem;
+    }
+
+    & .panel-brief::after {
+      margin-top: calc(var(--bust) * -0.42);
+    }
+
+    & .panel-brief h2 {
+      font-size: clamp(1.75rem, 1.3rem + 1.9vw, 2.75rem);
+      line-height: 1.12;
+    }
+
+    & #brief {
+      grid-column: 1;
+      margin-top: 1rem;
+    }
+
+    & .score-chips {
+      grid-area: scores;
+      column-gap: 2.5rem;
+      padding: 1.25rem 2rem;
+      border-radius: 1.75rem;
+    }
+
+    & .score-chip-number {
+      font-size: 2rem;
+    }
+
+    & .score-ring {
+      width: 3rem;
+      height: 3rem;
+    }
+  }
+}
+
+@media (min-width: 800px) and (max-width: 1099px) {
+  body[data-page="focus"] .focus-page-head {
+    margin-bottom: 1.25rem;
+  }
+}
+
+@media (min-width: 1100px) {
+  body[data-page="home"] {
+    & .view-dashboard {
+      grid-template: "hero hero" "brief scores" "rest rest" / minmax(0, 1fr) clamp(12rem, 18vw, 15rem);
+    }
+
+    & .score-chips {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: space-evenly;
+      margin-top: 3rem;
+      padding: 1.5rem 1.25rem;
+    }
+  }
+
+  body[data-page="focus"] {
+    & main {
+      padding-bottom: 1.5rem;
+    }
+
+    & .focus-page {
+      height: calc(100dvh - 5.75rem);
+    }
+
+    & .focus-rail {
+      padding-top: 2.5rem;
+      border-color: var(--rule);
+    }
+  }
+}
+
+/* --- motion (js/motion.js): controls answer at once, 140ms and 220ms; the rest glides once and settles --- */
+
+@property --tick { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --reach { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --room-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --room-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+body[data-look="marble"] {
+  --glide: cubic-bezier(0.5, 0, 0.2, 1);
+
+  -webkit-tap-highlight-color: transparent; /* the phone's own blue square; every control shows its press itself */
+
+  /* Every tap shows. Hover is one step brighter, a press one step past that. */
+  & :is(.focus-icon-btn, .task-pop-trigger, .focus-own-open, .focus-record-add, .task-pop-row, .focus-more-menu button, .task-area, .plan-link, .habit-cell, .panel-brief .fold summary) {
+    transition: background-color 140ms, border-color 140ms, color 140ms, text-decoration-color 140ms, transform 140ms var(--ease-out);
+  }
+
+  & :is(.focus-icon-btn, .task-pop-trigger, .focus-own-open, .task-pop-row, .focus-more-menu button, .task-area, .focus-record-add):active:not(:disabled) {
+    background: var(--lift-hover);
+    color: var(--text);
+  }
+
+  & .segment:active:not([aria-selected="true"], [aria-pressed="true"]),
+  & .plan-link:active,
+  & .score-chip:active .score-chip-label {
+    color: var(--text);
+  }
+
+  & .tag-toggle:active,
+  & .mood-option:active > span {
+    background: var(--lift);
+    color: var(--text);
+  }
+
+  & .tag-toggle[aria-pressed="true"]:active {
+    background: rgb(233 221 198 / 0.24);
+  }
+
+  & .btn-primary:active:not(:disabled) {
+    background: rgb(233 221 198 / 0.24);
+  }
+
+  & .btn-danger:active:not(:disabled) {
+    background: rgb(120 28 44 / 0.44);
+  }
+
+  & :is(.module-option, .check-option, .task label):active input:not(:checked) {
+    border-color: var(--text);
+    background-color: var(--lift-hover);
+  }
+
+  & :is(.module-option, .check-option, .task label):active input[type="checkbox"]:checked {
+    background: var(--marble-soft);
+  }
+
+  & .habit-cell {
+    touch-action: manipulation;
+  }
+
+  & .habit-cell:active {
+    background: var(--lift-hover);
+  }
+
+  & .habit-cell[aria-pressed="true"]:active {
+    background: var(--marble-soft);
+  }
+
+  & .panel-brief .fold summary:active {
+    text-decoration-color: currentColor;
+    color: var(--text);
+  }
+
+  /* A finger leaves no hover behind. */
+  @media (hover: none) {
+    & .btn:hover:not(:active, .btn-primary, .btn-main, .btn-ghost, .btn-danger, :disabled),
+    & .focus-record-add:hover:not(:active) {
+      background: var(--panel);
+    }
+
+    & .btn-primary:hover:not(:active) {
+      background: var(--lift);
+    }
+
+    & :is(.btn-ghost, .btn-danger, .focus-icon-btn, .task-pop-trigger, .focus-own-open):hover:not(:active, [aria-expanded="true"]) {
+      background: none;
+    }
+
+    & .focus-card .focus-card-actions .btn-main:hover {
+      background: var(--gold);
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    & .habit-cell:hover {
+      border-color: var(--text-muted);
+    }
+
+    & .panel-brief .fold summary:hover {
+      text-decoration-color: currentColor;
+    }
+
+    & .task-area:hover {
+      color: var(--text);
+    }
+  }
+
+  /* Ticks draw themselves: the short stroke, then the long one. */
+  & :is(.module-option, .check-option, .task) input[type="checkbox"]::before {
+    content: "";
+    width: 0.375rem;
+    height: 0.75rem;
+    margin-top: -2px;
+    border: solid var(--on-gold);
+    border-width: 0 2.5px 2.5px 0;
+    clip-path: inset(calc(100% - max(2.6px, (var(--tick) - 0.35) / 0.65 * 100%)) calc(100% - min(var(--tick) / 0.35, 1) * 100%) 0 0);
+    transform: rotate(45deg);
+  }
+
+  & :is(.module-option, .check-option, .task) input[type="checkbox"]:checked::before {
+    --tick: 1;
+  }
+
+  & .check-option input[type="radio"] {
+    background: radial-gradient(circle, var(--gold-hover) 0 calc(var(--tick) * 32%), transparent calc(var(--tick) * 38%)) var(--well);
+  }
+
+  & .check-option input[type="radio"]:checked {
+    --tick: 1;
+    background: radial-gradient(circle, var(--gold-hover) 0 calc(var(--tick) * 32%), transparent calc(var(--tick) * 38%)) var(--well);
+  }
+
+  & .habit-cell::before {
+    content: "\2713";
+    display: block;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  & .habit-cell[aria-pressed="true"]::before {
+    clip-path: inset(0);
+  }
+
+  & .task-text {
+    text-decoration: line-through transparent;
+  }
+
+  & .task.is-done .task-text {
+    text-decoration-color: currentColor;
+  }
+
+  /* Figures that roll. */
+  & .roll {
+    display: inline-flex;
+
+    & > span {
+      position: relative;
+      display: inline-block;
+      white-space: pre;
+    }
+
+    & > span > span {
+      display: inline-block;
+    }
+
+    & .was {
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  & .gauge-here {
+    transform-box: view-box;
+    transform-origin: 100px 104px;
+  }
+
+  /* The mark that travels: the edge in front goes first and the far one follows. */
+  & :is(.nav-links, .mood-options) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  & .mark {
+    --ahead-edge: 160ms var(--ease-out);
+    --far-edge: 280ms var(--glide);
+
+    position: absolute;
+    z-index: -1;
+    background: var(--lift-hover);
+    border-radius: 99px;
+    box-shadow: inset 0 0 0 1px var(--edge-gold);
+    pointer-events: none;
+    transition: opacity 140ms, left var(--far-edge), top var(--far-edge), right var(--ahead-edge), bottom var(--ahead-edge);
+  }
+
+  & .mark[data-way="back"] {
+    transition: opacity 140ms, left var(--ahead-edge), top var(--ahead-edge), right var(--far-edge), bottom var(--far-edge);
+  }
+
+  & .mark[data-still] {
+    transition: opacity 140ms;
+  }
+
+  & .mark[data-none] {
+    opacity: 0;
+  }
+
+  & .mood-options[data-marked] .mood-option input:checked + span {
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Save answers on its own button, which keeps its size. */
+  & .say {
+    position: relative;
+    display: inline-block;
+
+    & > span {
+      display: block;
+      transition: opacity 160ms, transform 200ms var(--ease-out);
+    }
+
+    & > :last-child {
+      position: absolute;
+      inset: 0 -1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      opacity: 0;
+      transform: translateY(0.6em);
+    }
+
+    & svg {
+      width: 1.125rem;
+      height: 1.125rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+
+    &[data-done] > :first-child {
+      opacity: 0;
+      transform: translateY(-0.6em);
+    }
+
+    &[data-done] > :last-child {
+      opacity: 1;
+      transform: none;
+    }
+
+    &[data-done] svg {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & :is(.module-option, .check-option, .task) input[type="checkbox"]:checked::before {
+      transition: --tick 200ms var(--ease-out) 40ms;
+    }
+
+    & .check-option input[type="radio"] {
+      transition: --tick 200ms var(--ease-out), border-color 140ms, box-shadow 140ms, background-color 140ms;
+    }
+
+    & .habit-cell[aria-pressed="true"]::before {
+      transition: clip-path 180ms var(--ease-out) 40ms;
+    }
+
+    & .habit-cell:active {
+      transform: scale(0.94);
+    }
+
+    & .task-text {
+      transition: color 200ms, text-decoration-color 200ms;
+    }
+
+    & .score-chip {
+      transition: transform 140ms var(--ease-out);
+    }
+
+    & .score-chip:active {
+      transform: scale(0.98);
+    }
+
+    & .say[data-done] svg {
+      transition: stroke-dashoffset 220ms var(--ease-out) 80ms;
+    }
+
+    & .panel-brief .fold {
+      interpolate-size: allow-keywords;
+    }
+
+    & .panel-brief .fold::details-content {
+      height: 0;
+      overflow: clip;
+      transition: height 220ms var(--ease-out), content-visibility 220ms allow-discrete;
+    }
+
+    & .panel-brief .fold[open]::details-content {
+      height: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .say > span {
+      transform: none;
+    }
+
+    & .mark,
+    & .mark[data-way="back"] {
+      transition: opacity 140ms;
+    }
+  }
+}
+
+/* The dial's gold point rides the end of the arc and is back at the top when the session is done. */
+@supports (offset-path: circle(47% at 50% 50%)) {
+  body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card-dial::before {
+    top: 0;
+    left: 0;
+    offset-path: circle(47% at 50% 50%);
+    offset-rotate: 0deg;
+    offset-anchor: center;
+    offset-distance: calc(var(--at, 0) * 1% - 25%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card:is([data-phase="focus"], [data-phase="break"]) .focus-card-dial::before {
+      transition: offset-distance 1s linear;
+    }
+
+    body:is([data-page="focus"], [data-page="study"], [data-page="work"]) .focus-card[data-enter="start"][data-phase="focus"] .focus-card-dial::before {
+      animation: point-lap 900ms cubic-bezier(0.65, 0, 0.25, 1) backwards;
+    }
+  }
+}
+
+@keyframes point-lap {
+  from {
+    offset-distance: -25%;
+  }
+}
+
+/* The room: dim around the dial while a session runs, then its light runs out through the marble's veins. */
+.room {
+  display: none;
+}
+
+body[data-page="focus"] {
+  & .room {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  & .room-dim {
+    background:
+      radial-gradient(circle at var(--room-x) var(--room-y), rgb(214 170 100 / 0.15), transparent 15rem),
+      radial-gradient(circle at var(--room-x) var(--room-y), transparent 8rem, rgb(6 5 4 / 0.74) 27rem);
+    transition: opacity 400ms ease;
+  }
+
+  & .room-dim[data-on] {
+    opacity: 1;
+  }
+
+  /* The light stays faint behind the timer's words and the record. */
+  & .room-light {
+    --faint: rgb(0 0 0 / 0.14);
+    --words: linear-gradient(#000 calc(var(--rail) - 5rem), rgb(0 0 0 / 0.08) var(--rail));
+
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    background: color-mix(in oklab, var(--room-vein), #fff1d2 60%);
+    mask:
+      url("img/marble/veins.webp") var(--slab) 0 / cover,
+      radial-gradient(circle farthest-corner at var(--room-x) var(--room-y), transparent calc(var(--reach) - 62%), #000 calc(var(--reach) - 12%), transparent var(--reach)),
+      var(--words),
+      radial-gradient(circle at var(--room-x) var(--room-y), var(--faint) calc(var(--dial) * 0.72), #000 var(--dial)),
+      var(--holes, linear-gradient(#000 0 0));
+    mask-composite: intersect;
+  }
+
+  & .room-light[data-beside] {
+    --words: linear-gradient(90deg, #000 calc(var(--rail) - 5rem), rgb(0 0 0 / 0.08) var(--rail));
+  }
+
+  & .leaving-ring {
+    position: absolute;
+    inset: 3%;
+    border: 1px solid #fff1d2;
+    border-radius: 50%;
+    box-shadow: 0 0 1.5rem rgb(221 192 138 / 0.5), inset 0 0 1.5rem rgb(221 192 138 / 0.3);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & .room-dim {
+      transition: opacity 400ms ease, --room-x 420ms var(--glide), --room-y 420ms var(--glide);
+    }
+
+    & .focus-goal-bar span {
+      transition: width 700ms var(--glide);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .room-dim {
+      transition-duration: 200ms !important;
+    }
+  }
+}
+
+@media (min-width: 800px) {
+  body[data-page="focus"] .room-dim {
+    inset: -1rem;
+  }
+}
+
+
+html:root::view-transition-group(menu),
+html:root::view-transition-new(menu) {
+  animation: none;
+}
+
+html:root::view-transition-old(menu) {
+  display: none;
+}
+
+/* Focus stats, week to week: the bars stretch, the ring turns. */
+@media (prefers-reduced-motion: no-preference) {
+  body[data-page="focus-stats"] {
+    & .stats-period-bars :is(.week-bar-stack, .week-bar-fill) {
+      transition: height 260ms var(--ease-out);
+    }
+
+    & .focus-donut .donut-arc {
+      transition: stroke-dasharray 260ms var(--ease-out), stroke-dashoffset 260ms var(--ease-out);
+    }
+
+    & .task-rank-bar span {
+      transition: width 260ms var(--ease-out);
+    }
+  }
+}
+
+/* A badge turns over once, from its dashed outline to its lit side. */
+body[data-page="focus-stats"] {
+  & .badge[data-turning] {
+    perspective: 300px;
+  }
+
+  & :is(.badge-spot, .badge-coin) {
+    position: relative;
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+
+  & .badge-coin {
+    transform-style: preserve-3d;
+  }
+
+  & .badge-coin > .badge-mark {
+    position: absolute;
+    inset: 0;
+    border: 1px dashed var(--border-hover);
+    background: none;
+    backface-visibility: hidden;
+  }
+
+  & .badge-coin > .badge-mark.is-back {
+    border: 0;
+    background: var(--text);
+    color: var(--bg);
+    transform: rotateY(180deg);
+  }
+
+  & .badge-halo {
+    position: absolute;
+    inset: -2px;
+    border: 1px solid #fff1d2;
+    border-radius: 50%;
+    box-shadow: 0 0 0.75rem rgb(221 192 138 / 0.6);
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* A task on its way from Home to the timer. */
+.flying-task {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* --- the opening: all of Rome and its line, then Home --- */
+
+.sky-next {
+  opacity: var(--sky-mix, 0);
+}
+
+.opening {
+  display: none;
+}
+
+/* Rome lies over Home at the same size and place as Home's own, but sharp, so one dissolves into the other. */
+html:is([data-opening], [data-skipped]) .opening {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  background: #0b0907;
+  pointer-events: none;
+
+  & > picture {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  & > .sky-next {
+    z-index: 1;
+  }
+
+  & img {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: max(120vh, 900px);
+    object-fit: cover;
+    object-position: center 40%;
+    transform-origin: 50% 36%;
+  }
+
+  /* Dusk in the sky, where the line stands. */
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    background: linear-gradient(rgb(10 8 6 / 0.68), rgb(10 8 6 / 0.58) 24%, rgb(10 8 6 / 0.14) 48%, rgb(10 8 6 / 0.08) 72%, rgb(10 8 6 / 0.4));
+  }
+}
+
+.tagline {
+  position: absolute;
+  z-index: 3;
+  inset: 12.5vh 1rem auto;
+  margin: 0;
+  color: #f4ead6;
+  font: 400 clamp(1.5rem, 0.6rem + 3vw, 3.5rem) / 1.45 "Cinzel", serif;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-indent: 0.16em;
+  text-shadow: 0 0 1.5rem rgb(10 8 6 / 0.55);
+  text-transform: uppercase;
+
+  & > span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  & i {
+    font-style: normal;
+  }
+}
+
+@media (max-width: 799px) {
+  html:is([data-opening], [data-skipped]) .opening img {
+    height: max(110vh, 760px);
+  }
+
+  .tagline {
+    top: 14vh;
+
+    & > span {
+      display: block;
+    }
+  }
+}
+
+html:is([data-opening="wait"], [data-skipped="wait"]) .opening > * {
+  opacity: 0;
+}
+
+html:is([data-opening="rome"], [data-opening="home"], [data-skipped="rome"], [data-skipped="home"]) .opening {
+  & img {
+    animation: rome-appears 2000ms cubic-bezier(0.3, 0, 0.3, 1) backwards, rome-nears 6200ms cubic-bezier(0.22, 0.5, 0.2, 1) backwards;
+  }
+
+  & .tagline {
+    animation: line-nears 5000ms cubic-bezier(0.3, 0.4, 0.3, 1) both;
+  }
+
+  /* Light finds the letters one by one. */
+  & i {
+    animation: letter-lit 1300ms cubic-bezier(0.35, 0, 0.25, 1) calc(800ms + var(--n) * 45ms) backwards;
+  }
+}
+
+/* Behind the cut marble Rome is already standing. */
+html[data-rome-cut] .opening img {
+  animation-name: none, rome-nears !important;
+}
+
+@keyframes rome-appears {
+  from { opacity: 0; }
+}
+
+@keyframes rome-nears {
+  from { transform: scale(1.1); }
+}
+
+@keyframes line-nears {
+  from { transform: scale(0.965); }
+}
+
+@keyframes letter-lit {
+  from {
+    filter: blur(6px);
+    opacity: 0;
+  }
+}
+
+/* The line goes out first, then Rome softens into Home. */
+html:is([data-opening="home"], [data-skipped="home"]) .opening {
+  opacity: 0;
+  transition: opacity 2100ms cubic-bezier(0.45, 0, 0.25, 1) 250ms;
+
+  & .tagline > span {
+    opacity: 0;
+    transition: opacity 1000ms cubic-bezier(0.4, 0, 0.4, 1);
+  }
+}
+
+/* Home is there from the start for keyboards and screen readers; only the eye waits. Errors never do. */
+html:is([data-opening="wait"], [data-opening="rome"]) body {
+  & :is(.site-header, main) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  & .shell {
+    box-shadow: none;
+  }
+
+  & .shell::before,
+  & .shell::after,
+  & .shell-main::before {
+    opacity: 0;
+  }
+}
+
+/* Home's eight live blurs are too heavy to draw while things move: a still of them stands in
+   and hands over to them once everything is at rest. */
+.rome-soft {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 600ms, visibility 600ms;
+
+  & > picture {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+  }
+
+  & > .sky-next {
+    z-index: 1;
+  }
+
+  & img {
+    position: absolute;
+    inset: 0;
+    animation: none;
+    mask-image: linear-gradient(transparent 33%, #000 38%);
+  }
+}
+
+html:is([data-opening], [data-skipped]) {
+  & .rome-soft {
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+
+  & .blur-step {
+    display: none;
+  }
+}
+
+html[data-opening="home"] .panel-brief {
+  isolation: isolate;
+}
+
+.sheen {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.sheen::before {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 248 230 / 0.6) 50%, transparent);
+  transform: translateX(-155%) skewX(-10deg);
+}

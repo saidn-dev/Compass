@@ -1,0 +1,223 @@
+/* The new onboarding, beyond the question inside the ring (onboarding-day.css): answers with a line of their own, the
+   question on a sheet beside the ring (data-ring="aside"), and what only one screen has. */
+
+.setup [data-tone="sleep"] { --tone: var(--sleep); }
+.setup [data-tone="study"] { --tone: var(--study); }
+.setup [data-tone="work"] { --tone: var(--work); }
+.setup .ring-key { display: none; }
+
+/* The pictures behind are sharp and, by the end, bright: all words stand on the ring's own dark. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  .setup[data-ring="in"] :is(.day-free, .day-side):not(:empty) { justify-self: start; padding: 1rem 1.25rem; border-radius: 1.25rem; background: var(--ring-dark); box-shadow: 0 0 0 1px var(--rule); }
+  .setup[data-ring="in"] .day-side:not(:empty) { justify-self: end; }
+}
+body[data-look="marble"] .setup .setup-actions .btn-ghost { background: var(--ring-dark); box-shadow: 0 0 0 1px var(--rule); min-height: 2.75rem; padding-inline: 1.125rem; }
+body[data-look="marble"] .setup .setup-actions .btn-ghost:hover { background: var(--sheet); text-decoration: none; }
+
+/* --- Answers with a line of their own: lit in the area's colour, with a tick, once chosen --- */
+
+.setup .day-picks { display: grid; gap: 0.5rem; width: min(100%, 22rem); }
+.setup .day-pick { position: relative; cursor: pointer; }
+.setup .day-pick input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.setup .day-pick-face { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; padding: 0.5rem 1rem; border: 1px solid var(--border-hover); border-radius: 1rem; color: var(--marble-soft); text-align: left; transition: background-color 180ms, border-color 180ms, scale 200ms var(--ease-out); }
+.setup .day-pick-face > span { flex: 1; min-width: 0; }
+.setup .day-pick :is(b, small) { display: block; line-height: 1.35; }
+.setup .day-pick b { color: var(--text); font-size: 0.9375rem; font-weight: 500; }
+.setup .day-pick small { font-size: var(--text-xs); }
+.setup .day-ask .day-pick .icon { flex: none; width: 1.375rem; height: 1.375rem; color: var(--tone); }
+.setup .day-ask .day-pick .day-pick-tick { width: 1.125rem; height: 1.125rem; opacity: 0; scale: 0.6; stroke-width: 2; transition: opacity 180ms, scale 260ms var(--ease-out); }
+.setup .day-pick :checked + .day-pick-face { border-color: var(--tone); background: color-mix(in oklab, var(--tone) 20%, transparent); }
+.setup .day-pick :checked + .day-pick-face .day-pick-tick { opacity: 1; scale: 1; }
+.setup .day-pick:active .day-pick-face { scale: 0.98; }
+.setup .day-pick:has(:disabled) { opacity: 0.55; }
+@media (hover: hover) { .setup .day-pick:hover input:not(:checked, :disabled) + .day-pick-face { background: var(--lift); } }
+
+/* --- Small parts of a question --- */
+
+.setup :is(.day-chip:disabled, .btn:disabled) { opacity: 0.55; cursor: default; }
+.setup .day-small { max-width: 24rem; color: var(--marble-soft); font-size: var(--text-xs); line-height: 1.45; text-wrap: pretty; }
+.setup .day-lines { display: grid; gap: 0.625rem; max-width: 24rem; padding: 0; list-style: none; color: var(--text); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
+.setup :is(.day-lines li, .day-remind) { display: flex; gap: 0.75rem; }
+.setup .day-ask :is(.day-lines, .day-remind) .icon { flex: none; margin-top: 0.125rem; color: var(--tone); }
+.setup .day-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: min(100%, 20rem); }
+.setup .day-ask .day-two .day-chip { border-color: var(--field-edge); color: var(--text); }
+.setup .day-ask .hint { margin: 0; color: var(--marble-soft); font-size: var(--text-xs); }
+
+/* --- The question beside the ring: a sheet of the ring's own dark, everything on it from the left --- */
+
+.setup[data-ring="aside"] {
+  & .day-ask { justify-items: start; text-align: left; gap: 1rem; }
+  & .day-ask h2 { margin-bottom: -0.5rem; font-size: 1.5rem; }
+  & :is(.day-why, .day-fit, .day-lines, .day-small, .day-asks) { max-width: 32rem; text-wrap: pretty; }
+  & .day-why .from-ai { margin-inline: 0; }
+  & .day-more { justify-items: start; }
+  & .day-more:empty { display: none; }
+  & .day-ask .setup-pills { justify-content: start; }
+  & :is(.day-ask, .day-more) > .day-link { margin-inline: -0.5rem; }
+  & .day-link { justify-self: start; }
+  & .day-wide { width: 100%; }
+  & .day-ask .field input:is([type="text"], [type="password"], [type="number"]), & textarea { width: 100%; }
+  & .day-ask .field { min-width: 0; }
+  & .day-ask .day-wide > input, & .day-ask .day-row input { height: 2.75rem; min-height: 0; }
+  & .day-ask .pick-field, & .day-ask .input-unit { width: 100%; }
+  & .day-ask .input-unit { justify-content: start; }
+  & .day-ask .input-unit input { flex: 1; min-width: 0; }
+  & textarea { display: block; box-sizing: border-box; min-height: 6rem; padding: 0.75rem 0.875rem; resize: vertical; font: inherit; line-height: 1.5; }
+  & legend { padding: 0; color: var(--text); font-size: 0.9375rem; font-weight: 500; }
+  & fieldset .hint { margin: 0.125rem 0 0.625rem; }
+}
+.setup .day-ask input[type="password"] { box-sizing: border-box; padding: 0 0.875rem; border: 1px solid var(--field-edge); border-radius: var(--radius-small); background: var(--well); color: var(--text); font: inherit; }
+.setup .day-ask input[type="password"]:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.setup .day-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.75rem; width: 100%; align-items: end; }
+.setup .day-row { display: flex; gap: 0.5rem; }
+
+/* Phones and low windows: the ring is a small mark beside the title, and the question has the rest. */
+.setup[data-ring="aside"] {
+  --ring-size: 2.75rem;
+  grid-template: "ring head step" auto "tabs tabs tabs" auto "ask ask ask" minmax(0, 1fr) "error error error" auto "foot foot foot" auto / auto 1fr auto;
+  column-gap: 0.75rem;
+
+  & > h1 { align-self: center; }
+  & .ring { width: var(--ring-size); margin: 0; box-shadow: 0 0 0 1px var(--rule); }
+  & :is(.ring-read, .ring-handles, .ring-hour, .ring-tick) { display: none; }
+  & .ring-arc { stroke-width: 34; }
+  & .ring-track { stroke-width: 34; }
+}
+
+/* With room: the ring at the left with its arcs in words under it, the sheet at the right. */
+@media (min-width: 800px) and (min-height: 640px) {
+  .setup[data-ring="aside"] {
+    --ring-size: min(28rem, 100svh - 20rem, 36vw);
+    grid-template: "head head" auto "ring ask" minmax(0, 3fr) "key ask" minmax(0, 1fr) "error error" auto "foot foot" auto / minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 0.5rem clamp(1.5rem, 5vw, 5rem);
+
+    & > h1 { justify-self: center; }
+    & .ring { align-self: end; justify-self: end; width: var(--ring-size); --ring-text: 1; box-shadow: 0 0 0 1px var(--rule), 0 2rem 5rem rgb(0 0 0 / 0.4); }
+    & .ring-read { display: grid; }
+    & :is(.ring-hour, .ring-tick) { display: inline; }
+    & :is(.ring-arc, .ring-track) { stroke-width: 22; }
+    & .ring-key { grid-area: key; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-self: end; align-self: start; gap: 0.25rem 0.625rem; box-sizing: border-box; max-width: var(--ring-size); max-height: calc(100% - 1rem); margin: 1rem calc(var(--ring-size) / 2) 0 0; padding: 0.625rem 1.125rem; translate: 50% 0; overflow-y: auto; scrollbar-width: none; border-radius: 1.25rem; background: var(--ring-dark); box-shadow: 0 0 0 1px var(--rule); list-style: none; color: var(--marble-soft); font-size: var(--text-sm); }
+    & .day-question { grid-area: ask; place-self: center start; width: min(36rem, 100%); max-height: 100%; margin: 0; padding: 1.75rem 2rem; overflow-y: auto; border-radius: var(--radius); background: rgb(19 17 15 / 0.9); box-shadow: 0 0 0 1px var(--rule), 0 2rem 5rem rgb(0 0 0 / 0.4); mask-image: none; pointer-events: auto; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--ahead) transparent; }
+    & .day-ask .setup-pills { max-width: none; }
+    & :is(.day-free, .day-side) { display: none; }
+    & > .setup-error { grid-area: error; place-self: center end; }
+  }
+  .setup[data-ring][data-step="plan"] .ring-key, .setup[data-ring] .ring-key:empty { display: none; } /* the plan's rows say it all */
+  .setup .ring-key li { display: contents; }
+  .setup .ring-key .icon { width: 1rem; height: 1rem; color: var(--tone, var(--marble-soft)); }
+  .setup .ring-key span { overflow: hidden; max-width: 9rem; text-overflow: ellipsis; white-space: nowrap; }
+  .setup .ring-key b { margin-left: 0.75rem; color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 800px) and (max-width: 1023px) and (min-height: 640px) {
+  .setup[data-ring="aside"] { grid-template: "head head" auto "ring ask" minmax(0, 3fr) "key ask" minmax(0, 1fr) "error error" auto "tabs tabs" auto "foot foot" auto / minmax(0, 1fr) minmax(0, 1.8fr); }
+}
+
+/* --- Focus: the ring is shared out, not a clock yet --- */
+
+.setup[data-step="focus"] :is(.ring-hour, .ring-tick) { opacity: 0; }
+.setup[data-step="focus"] .ring-read { padding-inline: 22%; }
+@media (prefers-reduced-motion: no-preference) {
+  .setup.is-entering[data-step="assistant"] :is(.ring-hour, .ring-tick) { animation: setup-fade 500ms 250ms backwards; }
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  .setup:is([data-step="focus"], [data-step="last_night"]) .day-free { justify-items: start; }
+  .setup[data-step="focus"] :is(.day-free, .day-side) p { max-width: 13rem; color: var(--marble-soft); font: 400 1.125rem / 1.45 var(--serif); letter-spacing: 0.01em; text-wrap: balance; }
+  .setup[data-step="last_night"] .day-side { color: var(--marble-soft); }
+  .setup[data-step="last_night"] .day-side p { margin: 0; }
+}
+
+/* Small laptops: the same answers in a smaller ring. */
+@media (min-width: 800px) and (min-height: 640px) and (max-height: 779px) {
+  .setup[data-ring="in"] .day-ask h2 { max-width: 17.5rem; }
+  .setup[data-ring="in"] .day-picks { gap: 0.375rem; width: 18rem; }
+  .setup[data-ring="in"] .day-pick-face { min-height: 2.875rem; padding-block: 0.25rem; }
+  .setup[data-ring="in"] .day-lines { gap: 0.375rem; max-width: 20.5rem; font-size: var(--text-sm); line-height: 1.35; }
+  .setup[data-ring="in"] .day-small { max-width: 18rem; font-size: var(--text-2xs); }
+}
+
+/* --- The AI assistant --- */
+
+.setup .day-steps { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: 0.9375rem; line-height: 1.45; }
+.setup .day-steps li { display: flex; gap: 0.75rem; counter-increment: step; }
+.setup .day-steps li::before { content: counter(step); display: grid; flex: none; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--lift-hover); color: var(--text); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.setup .day-fold { width: 100%; font-size: var(--text-sm); line-height: 1.5; }
+.setup .day-fold summary { display: flex; align-items: center; gap: 0.375rem; width: fit-content; min-height: 2.25rem; color: var(--marble-soft); font-weight: 500; cursor: pointer; list-style: none; }
+.setup .day-fold summary::-webkit-details-marker { display: none; }
+.setup .day-fold summary::after { content: ""; width: 0.375rem; height: 0.375rem; margin: -0.25rem 0 0 0.25rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate 180ms var(--ease-out); }
+.setup .day-fold[open] summary::after { margin-top: 0.125rem; rotate: 225deg; }
+.setup .day-fold p { margin: 0.25rem 0 0.5rem; color: var(--marble-soft); }
+.setup .day-ask .day-agree { align-items: flex-start; padding-top: 1rem; border-top: 1px solid var(--rule); border-radius: 0; font-size: var(--text-sm); line-height: 1.45; }
+.setup .setup-preview { box-sizing: border-box; width: 100%; max-height: 16rem; padding: 0.875rem 1rem; overflow: auto; border-radius: var(--radius-small); background: var(--well); font-size: var(--text-sm); }
+.setup .setup-preview p { margin: 0 0 0.5rem; }
+.setup .setup-preview pre { margin: 0.25rem 0 0.75rem; color: var(--marble-soft); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* --- Goals --- */
+
+.setup .setup-goal-rows { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
+.setup .setup-goal-row { display: flex; align-items: center; gap: 0.875rem; min-width: 0; padding: 0.625rem 0; border-bottom: 1px solid var(--rule); }
+.setup .setup-goal-words { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.setup .setup-goal-words :is(b, small) { display: block; }
+.setup .setup-goal-words b { font-size: 0.9375rem; font-weight: 500; }
+.setup .setup-goal-words small { color: var(--marble-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.setup .setup-goal-words .from-ai { display: inline-block; margin-top: 0.25rem; }
+.setup .setup-goal-ways { display: flex; flex: none; }
+.setup .day-ask .setup-goal-row > .icon { flex: none; color: var(--tone, var(--marble-soft)); }
+.setup .setup-aim-rows { display: grid; gap: 1.25rem; width: 100%; }
+.setup .setup-aim-row { display: grid; gap: 0.5rem; justify-items: start; }
+.setup .setup-aim-row p { margin: 0; }
+.setup .setup-aim-name { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9375rem; font-weight: 500; }
+.setup .day-ask .setup-aim-name .icon { color: var(--tone); }
+.setup .setup-aim-set { display: flex; align-items: center; min-height: 2.75rem; }
+.setup .setup-aim-row .day-chip { height: auto; padding-block: 0.5rem; text-align: left; }
+.setup .setup-projection:empty { display: none; }
+.setup .setup-projection .projection { margin: 0; padding: 1rem 0 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; font-size: var(--text-sm); line-height: 1.5; }
+.setup .setup-projection .projection-label { letter-spacing: 0; }
+
+/* --- Your first plan --- */
+
+.setup .setup-plan-rows { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
+.setup .setup-plan-row { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--rule); }
+.setup .setup-plan-face { display: grid; grid-template-columns: auto 7.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.25rem 0; border: 0; border-radius: 0.5rem; background: none; color: var(--text); font: 400 0.9375rem / 1.3 var(--font); text-align: left; }
+.setup button.setup-plan-face { cursor: pointer; transition: background-color 140ms; }
+.setup .day-ask .setup-plan-face .icon { color: var(--tone, var(--marble-soft)); }
+.setup .setup-plan-time { color: var(--marble-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.setup .setup-plan-label { font-weight: 500; overflow-wrap: anywhere; }
+@media (hover: hover) { .setup button.setup-plan-face:hover { background: var(--lift); } }
+.setup button.setup-plan-face:active { background: var(--lift-hover); }
+.setup .setup-plan-warnings { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: 1.45; }
+.setup .setup-plan-warnings li { display: flex; gap: 0.625rem; }
+.setup .day-ask .setup-plan-warnings .icon { flex: none; color: var(--warn); }
+.setup .setup-plan-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; width: 100%; }
+.setup .setup-plan-start p { flex: 1 1 12rem; margin: 0; line-height: 1.4; }
+.setup .setup-plan-start :is(b, small) { display: block; font-size: 0.9375rem; font-weight: 500; }
+.setup .setup-plan-start small { color: var(--marble-soft); font-size: var(--text-xs); font-weight: 400; }
+.setup .setup-thing { width: min(100%, 19rem); }
+.setup .day-ask .setup-thing input { box-sizing: border-box; width: 100%; height: 2.75rem; min-height: 0; }
+
+@media (max-width: 799px) {
+  /* There the words stand on the picture, out of focus: from the top when the question is not under a ring. */
+  body:has(.setup[data-ring="aside"]) .setup-rome::before { mask-image: linear-gradient(transparent, #000 5rem); }
+  body[data-look="marble"] .setup .setup-actions .btn-ahead { padding-inline: 0.5rem; background: none; box-shadow: none; }
+  .setup[data-step="focus"] .ring-read { padding-inline: 20%; }
+  .setup[data-step="assistant"][data-ring="in"] .ring { width: min(10rem, 100svh - 40rem); min-width: 7rem; }
+  .setup[data-step="assistant"][data-ring="in"] .ring-label, .setup[data-step="assistant"][data-ring="in"] .ring-note { font-size: var(--text-2xs); }
+  .setup[data-step="assistant"][data-ring="in"] .ring-figure { font-size: 1.375rem; }
+  .setup .setup-plan-face { grid-template-columns: auto 6.75rem minmax(0, 1fr); font-size: var(--text-sm); }
+  .setup .setup-goal-ways .day-link { min-height: 2.75rem; }
+  .setup .day-link { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup :is(.day-pick *, .setup-plan-face, .day-fold summary::after) { transition: none !important; }
+}
+
+/* The smallest phones: two lines fit in the ring, and three buttons in the row. */
+@media (max-width: 799px) and (max-height: 700px) {
+  .setup[data-step="focus"] .ring-figure { font-size: 1.125rem; white-space: nowrap; }
+  .setup[data-step="focus"] .ring-label { font-size: var(--text-2xs); }
+  .setup[data-step="focus"] .ring-figure:not(:empty) + .ring-note { display: none; }
+}
+@media (max-width: 379px) {
+  .setup > .setup-actions { gap: 0.25rem; }
+  body[data-look="marble"] .setup .setup-actions .btn { min-width: 0; padding-inline: 0.875rem; }
+  body[data-look="marble"] .setup .setup-actions .btn-ahead { padding-inline: 0.375rem; }
+}

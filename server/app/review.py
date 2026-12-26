@@ -92,3 +92,37 @@ def rate_in_goals(goals: list[StudyGoal], goal_name: str, topic_text: str, ratin
     if not found:
         raise LookupError(topic_text)
     return result
+
+
+def topic_map(goals: list[StudyGoal], today: str) -> dict | None:
+    """Every topic of every goal, for the Study page's sky. None when no goal has topics.
+
+    Topics keep the order they were typed in. next is the first one due today, and without
+    counts the goals still ahead that have no topics. A goal whose date has passed is left out.
+    """
+    review = review_list(goals, today)
+    if review is None:
+        return None
+    due = {(r["goal"], r["topic"]) for r in review["due"]}
+    charted, without = [], 0
+    for goal in goals:
+        if goal.date and goal.date < today:
+            continue
+        if not goal.topics:
+            without += 1
+            continue
+        topics = []
+        for topic in goal.topics:
+            new = topic.last is None
+            is_due = (goal.name, topic.text) in due
+            if is_due:
+                said = "New" if new else "Due today"
+            else:
+                said = "New, on its way" if new else f"Back {_when(due_date(topic, goal.date), today)}"
+            topics.append({"topic": topic.text, "rating": topic.rating, "step": topic.step,
+                           "new": new, "due": is_due, "said": said})
+        charted.append({"goal": goal.name, "strong": sum(t.rating == "strong" for t in goal.topics),
+                        "total": len(topics), "topics": topics})
+    first = review["due"][0] if review["due"] else None
+    return {"goals": charted, "next": first and {"goal": first["goal"], "topic": first["topic"]},
+            "without": without}

@@ -30,16 +30,17 @@ def week_hours(schedule: WorkSchedule) -> float:
     return round(len(schedule.days) * hours_between(schedule.start, schedule.end), 2)
 
 
-def work_tip(profile: WorkProfile, mode: str) -> str:
-    """The brief's Work tip: stop tip in limit mode, else the first derailer's tip."""
+def work_tip(profile: WorkProfile, mode: str, turn: int = 0) -> str:
+    """The brief's Work tip: stop tip in limit mode, else a derailer's tip. turn: counts the days,
+    so everything they said gets in the way has its day."""
     if mode == "limit":
         # With set hours the stop time is already picked (and the stop reminder counts to it).
         return SET_STOP_TIP.format(end=profile.schedule.end) if profile.schedule else STOP_TIP
     # No focus time answered reads the same as "It varies".
     when = WHEN[profile.focus] if profile.focus else NO_FOCUS_WHEN
-    for d in profile.derailers:
-        if d in DERAILER_TIPS:
-            return DERAILER_TIPS[d].format(when=when)
+    tips = [DERAILER_TIPS[d] for d in profile.derailers if d in DERAILER_TIPS]
+    if tips:
+        return tips[turn % len(tips)].format(when=when)
     return GENERAL_TIP.format(when=when)
 
 
