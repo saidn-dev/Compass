@@ -10,6 +10,7 @@ import * as motion from "./motion.js";
 import * as homesky from "./homesky.js";
 import * as onlyClock from "./onlyclock.js";
 import { appShown, endLogo } from "./opening.js";
+import { askForNotifications, notify } from "./notices.js";
 import { energyLine, modulePanels, renderHomePlan } from "./panels.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
@@ -40,6 +41,7 @@ import {
   sleepStamp, sameTimer, AWAY_GAP,
 } from "./timer.js";
 import { barModules, navTimer } from "./nav.js";
+import { putTime, readTime, setClock, showTime, showTimes, timeIn } from "./times.js";
 
 const MAX_GOALS = 3;
 const NOTE_SAVE_DELAY_MS = 500;
@@ -290,6 +292,7 @@ $("nav-sheet").addEventListener("close", () => {
 // match a page is put right, so the address bar always says what is showing.
 let pageTurn = 0;
 async function showPage(moveFocus = true) {
+  setClock(settings.clock);
   if (!settings.onboarded) return;
   const page = pageFromHash(location.hash, settings.modules);
   const turn = ++pageTurn;
@@ -344,7 +347,7 @@ async function showPage(moveFocus = true) {
   }
   if (turn !== pageTurn) return; // another page was asked for meanwhile
   if (page === "home") {
-    await Promise.race([homesky.prepareHomeSky(), new Promise((done) => setTimeout(done, 1200))]); // a slow picture must not hold Home back
+    await skyReady();
     if (turn !== pageTurn) return;
   }
   if (view === "module") modulePage = page;
@@ -631,22 +634,27 @@ function nextStep() {
   return steps[steps.indexOf(onboardingStep) + 1];
 }
 
+// A slow picture must not hold Home back.
+const skyReady = () => Promise.race([homesky.prepareHomeSky(), new Promise((done) => setTimeout(done, 1200))]);
+
 // The setup screens (onboarding.js). The older steps in this file open only with ?setup=old, until they are removed.
 async function showSetup() {
   const { openSetup } = await import("./onboarding.js");
   showView("onboarding");
   document.body.dataset.look = "marble";
+  setClock(settings.clock);
   await openSetup({
     host: $("onboarding-view"), areas, settings, today, askForNotifications,
     changed: (saved) => { settings = saved; },
-    async finish({ area, minutes, task = null }) {
-      if (area) {
-        askForNotifications();
-        focusMessage = "";
-        setTimer(startSession({ area, task, minutes, options: settings.focus }, Date.now()));
+    async finish() {
+      await skyReady();
+      motion.openAfterSetup();
+      try {
+        await finishOnboarding();
+      } catch (problem) {
+        motion.endOpening(); // back to the setup, which says what went wrong
+        throw problem;
       }
-      await finishOnboarding([], area || "home");
-      if (area) announce(`Your first session started: ${minutes} minutes.`);
     },
   });
 }
@@ -695,7 +703,7 @@ $("onboarding-sleep-suggest").addEventListener("click", async () => {
     habits: [...help.querySelectorAll('input[name="sleep-habit"]:checked')].map((box) => box.value),
   };
   for (const field of help.querySelectorAll('select, input[data-time]')) {
-    if (field.value) answers[field.name] = field.value;
+    if (field.value) answers[field.name] = field.matches("[data-time]") ? timeIn(field) : field.value;
   }
   try {
     const suggestion = await api.getSleepSuggestion(answers);
@@ -913,7 +921,7 @@ function readSleepChoice(form) {
   const mode = form.querySelector('input[name="sleep-mode"]:checked').value;
   const value = (name) => {
     const field = form.querySelector(`[name="${name}"]`);
-    return field ? field.value.trim() : "";
+    return field ? (field.matches("[data-time]") ? timeIn(field) : field.value.trim()) : "";
   };
   const failed = (error) => ({ schedule: null, hours: null, error });
 
@@ -1078,8 +1086,8 @@ function readWorkAnswer(index, container) {
     return { changes: { hours_vary: true, schedule: null }, hours };
   }
   const days = [...container.querySelectorAll('.day-toggle[aria-pressed="true"]')].map((b) => Number(b.dataset.day));
-  const start = container.querySelector('input[name="work-start"]').value;
-  const end = container.querySelector('input[name="work-end"]').value;
+  const start = timeIn(container.querySelector('input[name="work-start"]'));
+  const end = timeIn(container.querySelector('input[name="work-end"]'));
   if (days.length === 0 && !start && !end) return { changes: {} };
   if (days.length === 0) return { error: "Pick at least one day." };
   if (!start || !end) return { error: "Enter a start and end time." };
@@ -1117,10 +1125,10 @@ document.addEventListener("input", (event) => {
   const times = event.target.closest(".sleep-times");
   if (!times || !("time" in event.target.dataset)) return;
   const [bed, wake] = times.querySelectorAll("input[data-time]");
-  times.querySelector(".sleep-gap").textContent = gapText(bed.value, wake.value);
+  times.querySelector(".sleep-gap").textContent = gapText(timeIn(bed), timeIn(wake));
   // The usual-time chip hides while its box already shows that time.
   const chip = event.target.closest(".time-block")?.querySelector("[data-set-time]");
-  if (chip) chip.hidden = event.target.value === chip.dataset.setTime;
+  if (chip) chip.hidden = timeIn(event.target) === chip.dataset.setTime;
 });
 
 // The Sleep log's chips show once their time box is tapped, and stay until the page redraws.
@@ -1151,9 +1159,9 @@ document.addEventListener("click", (event) => {
   const box = document.getElementById(button.getAttribute("aria-controls"));
   if (!box) return;
   const time = button.dataset.setTime
-    || nudgeTime(box.value, Number(button.dataset.nudge), button.closest(".time-nudge").dataset.fallback);
+    || nudgeTime(timeIn(box), Number(button.dataset.nudge), button.closest(".time-nudge").dataset.fallback);
   if (!time) return;
-  box.value = time;
+  putTime(box, time);
   box.removeAttribute("aria-invalid");
   box.dispatchEvent(new Event("input", { bubbles: true }));
   // The chip hid itself; keep focus in the row rather than losing it to the page.
@@ -1193,7 +1201,7 @@ function updateWorkWeek(question) {
   if (!schedule) return;
   const days = schedule.querySelectorAll('.day-toggle[aria-pressed="true"]').length;
   const [start, end] = schedule.querySelectorAll("input[data-time]");
-  schedule.querySelector(".work-week").textContent = weekHoursText(days, start.value, end.value);
+  schedule.querySelector(".work-week").textContent = weekHoursText(days, timeIn(start), timeIn(end));
 }
 
 document.addEventListener("input", (event) => {
@@ -1296,7 +1304,7 @@ function readLogInputs(inputs) {
   const changes = {};
   for (const input of inputs) {
     const blank = input.value.trim() === "";
-    if ("time" in input.dataset) changes[input.name] = blank ? null : input.value.trim();
+    if ("time" in input.dataset) changes[input.name] = blank ? null : timeIn(input);
     else changes[input.name] = blank ? null : Number(input.value);
   }
   return changes;
@@ -1375,7 +1383,7 @@ async function tapStamp(button) {
         store(STAMPS_KEY, steps.slice(0, -1));
         // Not in bed after all: tonight's wind-down reminders can come again.
         if (step.field === "bedtime") store(WIND_DOWN_KEY, windDownFired().filter((k) => k !== wentToBedKey(new Date(step.at))));
-        return step.before ? `Put back ${step.before}.` : `Took back ${step.time}.`;
+        return step.before ? `Put back ${showTime(step.before)}.` : `Took back ${showTime(step.time)}.`;
       });
       return;
     }
@@ -1384,12 +1392,12 @@ async function tapStamp(button) {
     await morphStamps(row, field === "wake_time" ? "up" : "bed", async () => {
       const before = await putSleepTime(stamp.date, stamp.field, stamp.time);
       store(STAMPS_KEY, [...steps, { date: stamp.date, field, time: stamp.time, before, at: now }]);
-      if (field === "wake_time") return `Up at ${stamp.time}. Saved.`;
+      if (field === "wake_time") return `Up at ${showTime(stamp.time)}. Saved.`;
       // In bed: no wind-down reminders tonight.
       store(WIND_DOWN_KEY, [...windDownFired(), wentToBedKey(new Date(now))].slice(-6));
       return stamp.tomorrow
-        ? `In bed at ${stamp.time}. Saved for tomorrow's log. Sleep well.`
-        : `In bed at ${stamp.time}. Saved. Sleep well.`;
+        ? `In bed at ${showTime(stamp.time)}. Saved for tomorrow's log. Sleep well.`
+        : `In bed at ${showTime(stamp.time)}. Saved. Sleep well.`;
     });
   } finally {
     stampBusy = false;
@@ -1437,7 +1445,7 @@ $("module-view").addEventListener("submit", (event) => {
     const held = document.activeElement?.id; // Save, or the dial's handle
     await loadModulePage(modulePage);
     // After the redraw, because the redraw replaces the status line and what had the keyboard.
-    const saved = `Saved ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    const saved = `Saved ${showTime(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }))}`;
     $("module-log-status").textContent = saved;
     if (held) $(held)?.focus({ preventScroll: true });
     if (held?.startsWith("dial-")) $("module-view").querySelector(".dial-hint").textContent = saved;
@@ -1720,16 +1728,6 @@ function createTask(button) {
   });
 }
 
-// "HH:MM" from what was typed in a time box ("9", "9:05", "905", "21.30"), or null.
-function readClock(text) {
-  const m = String(text).trim().match(/^(\d{1,2})(?:[:.]?(\d{2}))?$/);
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2] || 0);
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}
-
 // The record dialog: "+ Add" (a session that wasn't timed) or a row's Edit (its start,
 // end and task). opener: the button that opened it, where focus goes back.
 function openRecordPop(opener) {
@@ -1745,8 +1743,8 @@ function openRecordPop(opener) {
   $("record-pop-title").textContent = edit ? "Edit focus record" : "Add a focus record";
   for (const part of form.querySelectorAll("[data-record-new-only]")) part.hidden = Boolean(edit);
   setDate($("record-date"), today);
-  $("record-start").value = edit ? edit.start : "";
-  $("record-end").value = edit ? edit.end : "";
+  putTime($("record-start"), edit ? edit.start : "");
+  putTime($("record-end"), edit ? edit.end : "");
   $("record-task").value = edit ? edit.task : "";
   $("record-note").value = edit ? edit.note || "" : "";
   if (edit) fillClient(edit.client);
@@ -1853,17 +1851,13 @@ function focusMenuAction(action) {
   }
 }
 
-// A time box takes 24-hour times; tidy what was typed: "2300" or "23.00" -> "23:00", "7" -> "07:00".
+// Tidy what was typed in a time box: "2300" or "23.00" -> "23:00", "7" -> "07:00"; with a 12-hour clock, "9pm" -> "9:00 PM".
 document.addEventListener("change", (event) => {
   const box = event.target;
   if (!box.matches("input[data-time]")) return;
-  const digits = box.value.replace(/\D/g, "");
-  let tidy = box.value.trim();
-  if (/^\d{1,2}$/.test(digits) && tidy.length <= 2) tidy = `${digits.padStart(2, "0")}:00`;
-  else if (/^\d{3,4}$/.test(digits)) tidy = `${digits.padStart(4, "0").slice(0, 2)}:${digits.padStart(4, "0").slice(2)}`;
-  box.value = tidy;
-  const ok = tidy === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(tidy);
-  if (ok) box.removeAttribute("aria-invalid");
+  const time = readTime(box.value);
+  if (time) putTime(box, time);
+  if (time || box.value.trim() === "") box.removeAttribute("aria-invalid");
   else box.setAttribute("aria-invalid", "true");
   box.dispatchEvent(new Event("input", { bubbles: true }));
 });
@@ -2010,22 +2004,6 @@ function focusPanel(areaId, onFocusPage = false) {
 function announce(text) {
   $("focus-announce").textContent = text;
   if (onlyClock.isOpen()) onlyClock.say(text); // the page can't be heard behind it
-}
-
-function askForNotifications() {
-  if ("Notification" in window && Notification.permission === "default") {
-    Promise.resolve(Notification.requestPermission()).catch(() => {});
-  }
-}
-
-function notify(title, body, tag = "compass-timer") {
-  try {
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(title, { body, tag });
-    }
-  } catch {
-    // Some browsers only allow notifications from a service worker; the page shows the words anyway.
-  }
 }
 
 // The time left, the ring and the tab title, without redrawing anything else.
@@ -2411,8 +2389,8 @@ function checkStopReminder(now) {
   const due = dueStopReminder(settings.work, settings.shields, new Date(now), fired);
   if (!due) return;
   store(STOP_REMINDER_KEY, [...fired, due.key].slice(-6));
-  notify(due.title, due.text, "compass-work-stop");
-  announce(due.text);
+  notify(due.title, showTimes(due.text), "compass-work-stop");
+  announce(showTimes(due.text));
 }
 
 // The sleep wind-down (rules in winddown.js): the header countdown and two reminders.
@@ -2447,8 +2425,8 @@ function checkWindDown(now) {
   const due = on && dueWindDown(schedule, bedtime, new Date(now), fired);
   if (!due) return;
   store(WIND_DOWN_KEY, [...fired, due.key].slice(-6));
-  notify(due.title, due.text, "compass-wind-down");
-  announce(due.text);
+  notify(due.title, showTimes(due.text), "compass-wind-down");
+  announce(showTimes(due.text));
 }
 
 // Another tab may have paused, stopped or finished this timer: follow what is stored, so two
@@ -2868,10 +2846,10 @@ function bindTimerEvents(view) {
       $("record-error").textContent = text;
       field?.focus();
     };
-    const start = readClock($("record-start").value);
-    const end = readClock($("record-end").value);
-    if (!start) return error("Type the start time, like 09:00.", $("record-start"));
-    if (!end) return error("Type the end time, like 09:25.", $("record-end"));
+    const start = readTime($("record-start").value);
+    const end = readTime($("record-end").value);
+    if (!start) return error(`Type the start time, like ${showTime("09:00")}.`, $("record-start"));
+    if (!end) return error(`Type the end time, like ${showTime("09:25")}.`, $("record-end"));
     const [sh, sm] = start.split(":").map(Number);
     const [eh, em] = end.split(":").map(Number);
     // Past midnight counts as the same session: 23:40 to 00:20 is 40 minutes.
@@ -3369,6 +3347,7 @@ function drawSettings() {
   motion.drawRows($("settings-habits"), renderHabitList(settings.habits, removed.habits));
   motion.drawRows($("settings-goals"), renderGoalList(settings.goals, removed.goals));
   for (const radio of $("tone-choice").querySelectorAll("input")) radio.checked = radio.value === settings.tone;
+  for (const radio of $("clock-choice").querySelectorAll("input")) radio.checked = radio.value === settings.clock;
   $("rome-choice").querySelector("input").checked = motion.romeAlways();
   drawFocusPrefs();
   aiPanel.draw();
@@ -3439,6 +3418,15 @@ $("tone-choice").addEventListener("change", (event) => {
   safely(async () => {
     await saveSettings({ tone: event.target.value });
     $("tone-status").textContent = "Saved. The brief uses it from now on.";
+  });
+});
+
+// How times are written. The other pages are drawn again when they open.
+$("clock-choice").addEventListener("change", (event) => {
+  safely(async () => {
+    await saveSettings({ clock: event.target.value });
+    setClock(settings.clock);
+    $("clock-status").textContent = `Saved. Half past nine at night is now ${showTime("21:30")}.`;
   });
 });
 

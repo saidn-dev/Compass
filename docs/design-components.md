@@ -184,8 +184,11 @@ below. Anything not listed works as described above. A page wears it when `<body
   through 11 pictures in `img/sky/` (`web/js/homesky.js`), each holding and blending into the next over 30 minutes
   centred on its time, with its own dim. The first paint, opening, `.rome-soft` and `body::before` blur use the same
   sky; `?sky=HH:MM` before the `#` checks any time. `html[data-opening]` goes `wait`, `rome`, `home`, then is removed.
+  It also plays each time the setup is finished (`openAfterSetup` in `motion.js`).
   The still (`img/sky/<name>-web-soft.webp`, `-phone-soft.webp`, class `.rome-soft`) stands in for the live blur, which is too heavy to draw
-  while things move. `img/rome-blur.webp` is also still used. On a laptop Home, the side menu has its own dark shade
+  while things move. `img/rome-blur.webp` is also still used. The 22 big pictures carry the fine
+  detail of the first Rome picture under each hour's own light and sky (the owner found the redrawn city too smooth,
+  2026-12-26); a new hour needs the same, or its stone and roofs look smeared beside the others. On a laptop Home, the side menu has its own dark shade
   and lighter words, for the bright skies.
 - **Art:** the general is "Bust of a Roman General", Cleveland Museum of Art 1916.1002, CC0.
 
@@ -987,7 +990,7 @@ one thing at a time.
   Three pictures lie over one another: `img/sky/midnight`, `dawn` and `sunrise`, each `-web.webp` (16:9) and `-phone.webp`
   (9:16), the same files Home's sky uses (classes stay `.rome-night`, `.rome-first-light`, `.rome-sunrise`). Change a
   picture by replacing its file; the view must line up with Home's photo. They are the owner's own pictures (midnight, dawn
-  and sunrise): never regrade them, only blur and dim. Each is fetched a little before its screen. Setup ends on
+  and sunrise): never change their light or colours, only blur and dim. Each is fetched a little before its screen. Setup ends on
   sunrise, then fades into the current sky as Home opens.
 - **Blur over the pictures:** 4px on every screen (asked for by the owner, 2026-12-26). Home stays sharp, so Rome comes into focus as it opens.
 - **Dark over the pictures:** `--dusk` over everything, and `--ring-dark` under any words that stand beside the ring. On a phone the

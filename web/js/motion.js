@@ -632,6 +632,18 @@ if (root.dataset.opening) {
   logoDone.then((skipped) => (skipped ? endOpening() : openWithRome()));
 }
 
+// The setup is done: Rome and its line, then Home for the first time, whether or not they have played here before.
+export function openAfterSetup() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  homeIsDrawn = false;
+  lineIsRead = false;
+  root.dataset.opening = "wait";
+  history.scrollRestoration = "manual";
+  scrollTo(0, 0);
+  document.querySelector(".opening").animate([{ opacity: 0 }, {}], { duration: 700, easing: SOFT }); // over the setup's own sky
+  openWithRome();
+}
+
 async function openWithRome() {
   if (!root.dataset.opening) return; // onboarding, another page or an error came first
   for (const type of SKIPS) addEventListener(type, skipOpening, { capture: true, passive: type !== "keydown" });

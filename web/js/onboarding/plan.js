@@ -1,13 +1,13 @@
 // Onboarding, Your first plan: the ring filled in as tomorrow. First, when no study session is planned, one thing to get
-// done, which goes on the ring at a free time; then tomorrow's rows beside it, and a way to start or go Home.
+// done, which goes on the ring at a free time; then tomorrow's rows beside it, and the way to Home.
 
 import { getDay, getPlan, patchDay } from "../api.js";
 import { shortDate } from "../dates.js";
 import { clockOf, minutesOf } from "../dial.js";
 import { icon } from "../icons.js";
 import { escapeHtml } from "../render.js";
-import { firstAction, freeStart, needsDates, planRows, thingIdeas } from "../setup.js";
-import { asking, askHtml, choice, link } from "./parts.js";
+import { firstArea, freeStart, needsDates, planRows, thingIdeas } from "../setup.js";
+import { asking, askHtml, link } from "./parts.js";
 
 const TASK_MINUTES = 25;
 const SIGNS = { wake: "sunrise", work: "work", fixed: "clock", session: "study", task: "check", wind_down: "moon", bed: "bed" };
@@ -20,8 +20,6 @@ let busy = false;
 const undone = () => tasks.filter((task) => !task.done);
 const thing = () => undone()[0] ?? null; // what they want to get done
 
-const actionOf = (ctx) => firstAction(ctx.settings?.modules || [], ctx.settings?.improve_first ?? null);
-const minutesFor = (ctx, state) => (state.minutes === actionOf(ctx).other ? state.minutes : actionOf(ctx).minutes);
 const rowsOf = (ctx) => planRows(currentPlan, { windDown: ctx.settings?.sleep_schedule?.wind_down === true, tasks: undone() });
 const asksThing = () => Boolean(currentPlan) && !thing() && !currentPlan.sessions?.length;
 
@@ -57,11 +55,8 @@ function rowHtml(row, i) {
     : `<button type="button" class="setup-plan-face" data-go="${esc(row.step)}" title="Change it">${face}</button>`}</li>`;
 }
 
-function planHtml(ctx, state) {
-  const action = actionOf(ctx);
+function planHtml(ctx) {
   const warnings = (Array.isArray(currentPlan.warnings) ? currentPlan.warnings : []).filter((one) => one?.text);
-  const doing = thing();
-  const minutes = minutesFor(ctx, state);
   return askHtml({
     stop: "plan",
     title: "This is tomorrow, from your answers",
@@ -69,17 +64,15 @@ function planHtml(ctx, state) {
     html: `${warnings.length ? `<ul class="setup-plan-warnings">${warnings.map((one) => `<li>${icon("alert")}<span>${esc(one.text)}</span></li>`).join("")}</ul>` : ""}
       <ol class="setup-plan-rows">${rowsOf(ctx).map(rowHtml).join("")}</ol>
       ${asksThing() ? link("data-ask-thing", "plus", "Add one thing to get done") : ""}
-      ${needsDates(ctx.settings || {}) ? `<p class="day-why">Add a date and hours to a study goal to see sessions here.</p>` : ""}
-      ${action.kind === "session" ? `<div class="setup-plan-start"><p><b>Start with ${action.area === "study" ? "Study" : "Work"} now</b>${doing ? `<small>It does “${esc(doing.text)}” today instead of tomorrow.</small>` : ""}</p>
-        ${choice("plan-minutes", [action.minutes, action.other].map((n) => [String(n), `${n} min`]), String(minutes), "Session length")}</div>` : ""}`,
+      ${needsDates(ctx.settings || {}) ? `<p class="day-why">Add a date and hours to a study goal to see sessions here.</p>` : ""}`,
   });
 }
 
 const screen = asking({
   later: [],
-  start: () => ({ minutes: null, typed: "", stop: asksThing() ? "thing" : "plan" }),
+  start: () => ({ typed: "", stop: asksThing() ? "thing" : "plan" }),
   stops: (ctx, state) => (asksThing() || state.stop === "thing" ? ["thing", "plan"] : ["plan"]),
-  question: (ctx, state) => (state.stop === "thing" ? thingHtml(ctx, state) : planHtml(ctx, state)),
+  question: (ctx, state) => (state.stop === "thing" ? thingHtml(ctx, state) : planHtml(ctx)),
   ring: ringOf,
   place: (ctx, state) => (state.stop === "thing" ? "in" : "aside"),
 });
@@ -91,14 +84,10 @@ export const plan = {
   place: (ctx) => (currentPlan ? screen.place(ctx) : "in"),
   next(ctx) {
     if (!currentPlan) return null;
-    const state = screen.stateOf(ctx);
-    if (state.stop === "thing") return "Add it";
-    return actionOf(ctx).kind === "session" ? `Start ${minutesFor(ctx, state)} minutes` : "Go to Home";
+    return screen.stateOf(ctx).stop === "thing" ? "Add it" : "Go to Home";
   },
   ahead(ctx) {
-    if (!currentPlan) return "";
-    if (screen.stateOf(ctx).stop === "thing") return "Not now";
-    return actionOf(ctx).kind === "session" ? "Go to Home" : "";
+    return currentPlan && screen.stateOf(ctx).stop === "thing" ? "Not now" : "";
   },
   waiting: () => busy,
 
@@ -136,39 +125,19 @@ export const plan = {
     function add(words) {
       const text = words.trim();
       if (!text) return ctx.error("Write something first, or tap one above.");
-      const { area } = actionOf(ctx);
+      const area = firstArea(ctx.settings?.modules || [], ctx.settings?.improve_first ?? null);
       const at = freeStart(currentPlan);
       live.now().typed = "";
       return saveTasks([...tasks, { text, done: false, ...(area && { area }), ...(at && { at }) }], "plan");
     }
 
-    // Started now, it belongs to today: added there first, so a failure can't lose it.
-    async function moveToToday(task) {
-      const { at, ...now } = task;
-      const day = await getDay(ctx.today);
-      if (!day.tasks.some((one) => one.text === task.text)) await patchDay(ctx.today, { tasks: [...day.tasks, now] });
-      tasks = (await patchDay(ctx.tomorrow, { tasks: tasks.filter((one) => one !== task) })).tasks;
-    }
-
     shown = {
       add: () => add(live.now().typed),
       show: (stop) => live.show(stop),
-      async begin() {
-        const { area } = actionOf(ctx);
-        const doing = thing();
-        const minutes = minutesFor(ctx, live.now());
-        if (doing) await moveToToday(doing);
-        await ctx.finish({ area, minutes, ...(doing && { task: doing.text }) });
-      },
     };
 
     body.addEventListener("input", (event) => {
       if (event.target.id === "setup-thing") live.now().typed = event.target.value;
-    });
-    body.addEventListener("change", (event) => {
-      if (event.target.name !== "plan-minutes") return;
-      live.now().minutes = Number(event.target.value);
-      ctx.actions();
     });
     // A row lights its own arc.
     const light = (event) => {
@@ -192,13 +161,12 @@ export const plan = {
     });
   },
 
-  // Next adds the thing, then starts; Back goes from the plan to the thing only when it is still asked.
+  // Next adds the thing, then goes Home; Back goes from the plan to the thing only when it is still asked.
   async within(ctx, by) {
     if (!currentPlan) return by > 0;
     const { stop } = screen.stateOf(ctx);
     if (by < 0) return screen.within(ctx, by);
     if (stop === "thing") shown.add();
-    else if (actionOf(ctx).kind === "session") await shown.begin();
     else await ctx.finish();
     return true;
   },

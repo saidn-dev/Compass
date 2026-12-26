@@ -755,11 +755,10 @@ export function needsDates(settings) {
   return !list(settings.study_goals).some((goal) => goal && !blank(goal.date) && number(goal.hours) && goal.hours > 0);
 }
 
-export function firstAction(modules, improve) {
+// Whose task the first thing to get done is: the area they want to improve, or the first they have; null for neither.
+export function firstArea(modules, improve) {
   const areas = ["study", "work"].filter((area) => on(modules, area));
-  if (areas.length === 0) return { kind: "home" };
-  const area = (improve === "study" || improve === "work") && areas.includes(improve) ? improve : areas[0];
-  return { kind: "session", area, minutes: 25, other: 15 };
+  return areas.includes(improve) ? improve : areas[0] ?? null;
 }
 
 export function finishChanges() {

@@ -59,6 +59,8 @@ def test_settings_patch_leaves_the_rest_alone_and_checks_what_it_gets(api):
     api("PATCH", "/settings", {"tone": "direct"})
     api("PATCH", "/settings", {"habits": [{"id": "h1", "name": "Walk"}]})
     s = api("GET", "/settings")
+    assert s["clock"] == "24h"
+    assert api("PATCH", "/settings", {"clock": "12h"})["clock"] == "12h"
     assert s["tone"] == "direct" and s["habits"][0]["name"] == "Walk" and s["onboarded"] is True
     assert api("PATCH", "/settings", {"evil": 1}, 422)["error"]["message"] == "Unknown setting: evil."
     error = api("PATCH", "/settings", {"courses": [{"name": "X", "parts": [{"name": "A", "weight": 120}]}]}, 422)["error"]

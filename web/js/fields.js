@@ -5,6 +5,7 @@
 
 import { addDays, parseDate, parsePastDate, shortDate } from "./dates.js";
 import { icon } from "./icons.js";
+import { isTwelve, putTime, showTime, timeBox, timeIn } from "./times.js";
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -15,7 +16,7 @@ const safe = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const opener = (kind, label) => `<button type="button" class="pick-open" data-pick="${kind}" aria-haspopup="dialog" aria-label="${safe(label)}">${icon(kind === "time" ? "clock" : "calendar")}</button>`;
 
 // A time box with its button. input: the <input data-time> as HTML; label: what the time is, for the button's name.
-export const timeField = (input, label) => `<span class="pick-field">${input}${opener("time", `Pick a time, ${label}`)}</span>`;
+export const timeField = (input, label) => `<span class="pick-field">${timeBox(input)}${opener("time", `Pick a time, ${label}`)}</span>`;
 
 // A text box that already takes dates in words (a study goal's date), with a calendar beside it.
 export const dayField = (input, label, { min = "" } = {}) => `<span class="pick-field pick-field-day" data-min="${safe(min)}">${input}${opener("date", `Pick a day, ${label}`)}</span>`;
@@ -73,16 +74,19 @@ function monthHtml(at, picked, today, min, max) {
 }
 
 // Hours and minutes as two small grids, all of it in sight. A minute that isn't on a five shows in the head only.
-function clockHtml(value) {
+// A 12-hour clock shows half a day's hours, with AM and PM above them; pm: which half that is.
+function clockHtml(value, pm) {
   const [hour, minute] = /^\d\d:\d\d$/.test(value) ? value.split(":") : ["", ""];
+  const words = (unit, n) => (unit === "hour" && isTwelve() ? Number(n) % 12 || 12 : n);
   const grid = (unit, name, list, on) => {
     const stop = list.includes(on) ? on : list[0];
     return `<div class="pick-grid" role="group" aria-label="${name}" data-unit="${unit}"><p class="pick-label" aria-hidden="true">${name}</p>
-      ${list.map((n) => `<button type="button" class="pick-cell" data-${unit}="${n}" tabindex="${n === stop ? 0 : -1}" aria-pressed="${n === on}">${n}</button>`).join("")}</div>`;
+      ${list.map((n) => `<button type="button" class="pick-cell" data-${unit}="${n}" tabindex="${n === stop ? 0 : -1}" aria-pressed="${n === on}">${words(unit, n)}</button>`).join("")}</div>`;
   };
-  return `<div class="pick-head"><b aria-live="polite">${hour ? value : "--:--"}</b>
+  return `<div class="pick-head"><b aria-live="polite">${hour ? showTime(value) : "--:--"}</b>
       <button type="button" class="pick-text" data-clock-now>Now</button>${hour ? `<button type="button" class="pick-text" data-clear>Clear</button>` : ""}</div>
-    ${grid("hour", "Hour", Array.from({ length: 24 }, (_, n) => two(n)), hour)}
+    ${isTwelve() ? `<div class="pick-halves" role="group" aria-label="Half of the day">${["AM", "PM"].map((name, i) => `<button type="button" class="pick-cell" data-half="${i}" aria-pressed="${pm === Boolean(i)}">${name}</button>`).join("")}</div>
+    ${grid("hour", "Hour", Array.from({ length: 12 }, (_, n) => two(n + (pm ? 12 : 0))), hour)}` : grid("hour", "Hour", Array.from({ length: 24 }, (_, n) => two(n)), hour)}
     ${grid("minute", "Minute", Array.from({ length: 12 }, (_, n) => two(n * 5)), minute)}`;
 }
 
@@ -120,7 +124,12 @@ export function bindFields(root, today) {
     open.at = inside(open.at, min, max);
     open.pop.innerHTML = monthHtml(open.at, picked, today(), min, max);
   };
-  const drawClock = () => { open.pop.innerHTML = clockHtml(open.box.value); };
+  const picked = () => (/^\d\d:\d\d$/.test(timeIn(open.box)) ? timeIn(open.box) : ""); // the box's time, or ""
+  const drawClock = () => {
+    const time = picked();
+    if (time) open.pm = time >= "12:00";
+    open.pop.innerHTML = clockHtml(time, open.pm);
+  };
 
   function writeDate(day) {
     const { real } = dates();
@@ -131,7 +140,7 @@ export function bindFields(root, today) {
     close();
   }
   function writeTime(time) {
-    open.box.value = time;
+    putTime(open.box, time);
     say(open.box, "change"); // app.js checks the time and says "input" itself
   }
 
@@ -144,7 +153,7 @@ export function bindFields(root, today) {
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", button.getAttribute("aria-label"));
     field.append(pop); // inside the field, so a tap in it is a tap in the same form or dialog
-    open = { pop, button, field, box: field.querySelector("input:not([type=hidden])"), kind, at: today() };
+    open = { pop, button, field, box: field.querySelector("input:not([type=hidden])"), kind, at: today(), pm: new Date().getHours() >= 12 };
     if (kind === "date") {
       open.at = dates().picked || today();
       drawMonth();
@@ -172,7 +181,7 @@ export function bindFields(root, today) {
     if (!open?.pop.contains(event.target)) return;
     const hit = event.target.closest("button");
     if (!hit) return;
-    const { month, day, hour, minute } = hit.dataset;
+    const { month, day, hour, minute, half } = hit.dataset;
     if (month) {
       open.at = addMonths(open.at, Number(month));
       drawMonth();
@@ -184,12 +193,18 @@ export function bindFields(root, today) {
         writeTime("");
         close();
       }
+    } else if (half) {
+      open.pm = half === "1";
+      const time = picked();
+      if (time) writeTime(`${two((Number(time.slice(0, 2)) % 12) + (open.pm ? 12 : 0))}:${time.slice(3)}`);
+      drawClock();
+      focusOn(`[data-half="${half}"]`);
     } else if (hour) {
-      writeTime(`${hour}:${/^\d\d:\d\d$/.test(open.box.value) ? open.box.value.slice(3) : "00"}`);
+      writeTime(`${hour}:${picked().slice(3) || "00"}`);
       drawClock();
       focusOn(`[data-hour="${hour}"]`);
     } else if (minute) {
-      writeTime(`${/^\d\d:\d\d$/.test(open.box.value) ? open.box.value.slice(0, 2) : two(new Date().getHours())}:${minute}`);
+      writeTime(`${picked().slice(0, 2) || two(new Date().getHours())}:${minute}`);
       close();
     } else {
       const now = new Date();

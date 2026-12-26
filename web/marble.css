@@ -321,6 +321,7 @@ body[data-look="marble"] {
   /* The one solid gold button on a page. */
   & .focus-card .focus-card-actions .btn-main,
   & .record-actions .btn-main,
+  & .login-card .btn-main,
   & .own-pop .own-pop-done {
     border: 1px solid var(--gold);
     background: var(--gold);
@@ -331,6 +332,7 @@ body[data-look="marble"] {
 
   & .focus-card .focus-card-actions .btn-main:hover,
   & .record-actions .btn-main:hover,
+  & .login-card .btn-main:hover,
   & .own-pop .own-pop-done:hover {
     background: var(--gold-hover);
     filter: none;
@@ -338,6 +340,7 @@ body[data-look="marble"] {
 
   & .focus-card .focus-card-actions .btn-main:active,
   & .record-actions .btn-main:active,
+  & .login-card .btn-main:active,
   & .own-pop .own-pop-done:active {
     background: var(--gold);
   }
@@ -347,6 +350,12 @@ body[data-look="marble"] {
     border-color: var(--field-edge);
     background-color: var(--well);
     transition: border-color 140ms;
+  }
+
+  & .login-card input {
+    min-height: 3rem;
+    border-color: var(--field-edge);
+    background-color: var(--well);
   }
 
   & :is(input:is([type="text"], [type="number"], [type="time"], [type="date"]), select, textarea):hover {

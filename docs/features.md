@@ -10,6 +10,7 @@ What Compass does, the decisions behind it, and what is parked. How each part lo
 - **Modules:** Sleep, Study and Work, each with its own page. Turning one off keeps what you answered.
 - **Scores:** each module gets 0 to 100 against its target, in words: Optimal (85 and up), Good (70), Fair (60) and
   Pay attention. A limit, such as work hours for someone employed, reads Great, Ok or Too much.
+- **Times** as 24-hour or AM and PM, picked in Settings.
 - **Daily brief:** a few sentences on Home with the numbers behind them, in a Supportive or Direct tone.
 - **A gap is never 0:** anything not logged reads as not logged.
 - **Dark theme only.**
@@ -72,7 +73,7 @@ What Compass does, the decisions behind it, and what is parked. How each part lo
 
 - **One timer** on the Focus page, Study and Work: a Timer (15, 25, 50 or your own length, in rounds of 4 with
   breaks) or a Stopwatch (stops and saves at 3 hours).
-- **Sessions count** toward Study and Work hours on top of what you type. A browser notification marks each end.
+- **Sessions count** toward Study and Work hours on top of what you type. A browser notification marks each end, on phones too while Compass is open.
 - **Records:** add a session that wasn't timed, edit or remove one, and add a note.
 - **+ / − 5 min** while running, planned sessions per task, and a daily focus goal.
 - **Options:** break lengths, long break, auto-start, and strict mode (no Pause, Finish or Reset while running).

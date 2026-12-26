@@ -12,7 +12,7 @@ import {
   hoursChanges, checkHours,
   placeDraft, keepDraft, readDraft, dropDraft,
   lastNight,
-  planRows, needsDates, firstAction, finishChanges,
+  planRows, needsDates, firstArea, finishChanges,
   dayFit, asksFocus, weeklyNeed, freeStart, thingIdeas, isHabit,
 } from "../js/setup.js";
 
@@ -1151,15 +1151,15 @@ test("needs dates is true with Study only when no study goal has both a date and
 });
 
 test("the first action is a 25-minute session in the chosen area when possible, else home", () => {
-  assert.deepStrictEqual(firstAction(["study", "work"], "work"), { kind: "session", area: "work", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["study", "work"], "study"), { kind: "session", area: "study", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["study", "work"], "sleep"), { kind: "session", area: "study", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["work", "study"], null), { kind: "session", area: "study", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["study"], "work"), { kind: "session", area: "study", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["work"], "study"), { kind: "session", area: "work", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["sleep", "work"], "sleep"), { kind: "session", area: "work", minutes: 25, other: 15 });
-  assert.deepStrictEqual(firstAction(["sleep"], "sleep"), { kind: "home" });
-  assert.deepStrictEqual(firstAction([], null), { kind: "home" });
+  assert.deepStrictEqual(firstArea(["study", "work"], "work"), "work");
+  assert.deepStrictEqual(firstArea(["study", "work"], "study"), "study");
+  assert.deepStrictEqual(firstArea(["study", "work"], "sleep"), "study");
+  assert.deepStrictEqual(firstArea(["work", "study"], null), "study");
+  assert.deepStrictEqual(firstArea(["study"], "work"), "study");
+  assert.deepStrictEqual(firstArea(["work"], "study"), "work");
+  assert.deepStrictEqual(firstArea(["sleep", "work"], "sleep"), "work");
+  assert.deepStrictEqual(firstArea(["sleep"], "sleep"), null);
+  assert.deepStrictEqual(firstArea([], null), null);
 });
 
 test("finishing marks the person onboarded and clears the saved step", () => {
@@ -1195,7 +1195,7 @@ test("every function leaves its deep-frozen arguments unchanged", () => {
   dayTotals({ sleep: { bedtime: "23:00", wake_time: "07:00" }, work: { days: [0], start: "09:00", end: "17:00" }, commitments: base.commitments });
   planRows(plan);
   needsDates(base);
-  firstAction(base.modules, "work");
+  firstArea(base.modules, "work");
   lastNight({ bedtime: "22:30", wake_time: "06:30" });
   assert.strictEqual(JSON.stringify({ base, draft, plan }), before);
 });
