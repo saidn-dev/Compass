@@ -112,6 +112,10 @@ sudo ufw allow from 192.168.0.0/16 to any port 8765 proto tcp
 
 Run Compass behind HTTPS and a password, then install it from the browser as an app on your phone or computer. It needs a connection; there is no offline mode. See [Compass online](docs/online.md).
 
+### As an Android app
+
+A small app around your own Compass, with reminders that ring while it is closed. You build it yourself: see [The Android app](docs/android.md).
+
 ## Development
 
 The server is Python (FastAPI and SQLite). The page is plain HTML, CSS and JavaScript with no build step.

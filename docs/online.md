@@ -41,7 +41,7 @@ On the laptop: **Settings → Export**. Open the new address and sign in. A new 
 
 ## On your phone, as an app
 
-Open the address and sign in. Android (Chrome): menu → **Add to Home screen** → **Install**. iPhone (Safari): Share → **Add to Home Screen**. It opens full screen with its own icon, and updates by itself. It needs a connection.
+Open the address and sign in. Android (Chrome): menu → **Add to Home screen** → **Install**. iPhone (Safari): Share → **Add to Home Screen**. It opens full screen with its own icon, and updates by itself. It needs a connection. On Android there is also [an app](android.md), whose reminders ring while Compass is closed.
 
 ## Later
 

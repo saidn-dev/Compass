@@ -12,6 +12,9 @@ __pycache__/
 sherlocks-research/
 compass-*.json
 
+# the built Android app
+tools/android/build/
+
 # compiled Java importer
 tools/importer/out/
 
