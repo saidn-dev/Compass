@@ -21,6 +21,11 @@ html[data-duel] .duel {
   }
 }
 
+/* The short version: the lamp's glow, up to 15% bright, goes to pure black; the brightest gold stays as it is. */
+.duel .on-black {
+  filter: brightness(0.868) contrast(1.36);
+}
+
 /* Nothing scrolls behind it. */
 html:is([data-duel="wait"], [data-duel="play"]) {
   overflow: hidden;
@@ -28,7 +33,7 @@ html:is([data-duel="wait"], [data-duel="play"]) {
 
 /* Only until the first frame: the canvas is see-through where the marble parts. */
 html[data-duel="wait"] .duel {
-  background: #0b0c0e;
+  background: #000;
 
   & > * {
     visibility: hidden;

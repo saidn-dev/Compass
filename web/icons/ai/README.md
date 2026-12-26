@@ -8,6 +8,7 @@ Keep them as they are: no new colours, no cropping (the space around OpenAI's is
 | OpenAI | its white Blossom, from openai.com/brand | allowed to name its service, unaltered |
 | OpenRouter | its light glyph, from openrouter.ai/brand | offered for download, no rules found |
 | Mistral | its one-colour icon, from mistral.ai/brand | free to use with care, no recolouring |
+| Google | Gemini's icon, from gemini.google.com, only made smaller | asks for plain text where it is enough, and icons "only when necessary". Never change its colours |
 
-No logo, only a first letter: **Anthropic** and **DeepSeek** want approval first, **Google** asks for plain text, and **xAI**'s rules
+No logo, only a first letter: **Anthropic** and **DeepSeek** want approval first, and **xAI**'s rules
 (x.ai/legal/brand-guidelines) couldn't be read.
