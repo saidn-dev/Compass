@@ -1007,6 +1007,7 @@ one thing at a time.
   picture by replacing its file; the view must line up with Home's photo. They are Said's own pictures (midnight, dawn
   and sunrise): never regrade them, only blur and dim. Each is fetched a little before its screen. Setup ends on
   sunrise, then fades into the current sky as Home opens.
+- **Blur over the pictures:** 4px on every screen (asked for by Said, 2026-12-26). Home stays sharp, so Rome comes into focus as it opens.
 - **Dark over the pictures:** `--dusk` over everything, and `--ring-dark` under any words that stand beside the ring. On a phone the
   picture under the words is also blurred, from the top when the ring is docked. After a new picture, measure the text again: 4.5:1 is the least.
 - **Its own time picker** (`onboarding/clock.js`, `.clock`): a small dial, hours outside and minutes in fives inside. Tap or drag a
@@ -1015,6 +1016,9 @@ one thing at a time.
 - **Icons on the answers** (asked for by Said): kinds of work, focus times, fixed times, sleep habits, reminders, Remove and Add.
   Always beside the word, quiet until chosen. Two- and three-way switches, days, Next and Back stay words.
 - **One way on:** Next is the only gold button. Another way on (`ahead`) is plain text beside it.
+- **The AI companies** are two columns beside the ring, one on a phone; there are too many for inside it. In Settings they are
+  the same rows as Tone, and a company's terms, its yes and its key open under the list. Each has its white logo, or its first letter where the
+  company's rules don't allow the logo: `web/icons/ai/README.md`.
 - **One ring goes through all six screens** and is never redrawn: it moves and resizes in 520 ms, and arcs travel to their new places.
   `data-ring="in"` holds the question inside it (Focus, the AI offer, Your day, Last night, "one thing"). `data-ring="aside"` puts it
   left with its key, and the question on a dark sheet at the right (longer reading, Goals, the plan); on phones it docks beside the title.

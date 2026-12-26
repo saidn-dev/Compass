@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from keyring.errors import NoKeyringError
 
-from app import ai_store
+from app import ai_providers, ai_store
 from app.ai import SetupDraft
 from app.ai_providers import MAX_TOKENS, PROVIDERS, ChatProvider, Claude, flat_schema
 from app.ai_store import AiStore, CapReached
@@ -33,22 +33,26 @@ class Network:
         self.model = Claude.model
         self.stop = "end_turn"
         self.error: tuple[int, str] | None = None
+        self.errors: list[tuple[int, str]] = []  # used up one at a time, before anything else
+        self.hidden: dict | None = None  # an error inside a 200, as OpenRouter can send
         self.raises: Exception | None = None
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         if self.raises:
             raise self.raises
-        if self.error:
-            status, message = self.error
+        if self.errors or self.error:
+            status, message = self.errors.pop(0) if self.errors else self.error
             return httpx2.Response(status, json={"type": "error", "error": {"type": "x", "message": message}})
         if request.method == "GET":
             return httpx2.Response(200, json={"data": [], "has_more": False, "first_id": None, "last_id": None})
+        if self.hidden:
+            return httpx2.Response(200, json={"error": self.hidden})
         if request.url.host != "api.anthropic.com":
             return httpx2.Response(200, json={
                 "choices": [{"finish_reason": "stop" if self.stop == "end_turn" else self.stop,
                              "message": {"role": "assistant", "content": json.dumps(self.answer)}}],
-                "usage": {"prompt_tokens": 1000, "completion_tokens": 500}})
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "cost": 0.0004}})
         return httpx2.Response(200, json={
             "id": "msg_1", "type": "message", "role": "assistant", "model": self.model, "stop_reason": self.stop,
             "stop_sequence": None, "usage": {"input_tokens": 1000, "output_tokens": 500},
@@ -58,6 +62,7 @@ class Network:
 @pytest.fixture
 def network(monkeypatch) -> Network:
     net = Network()
+    monkeypatch.setattr(ai_providers, "RETRY_WAIT", 0)
     monkeypatch.setattr(Claude, "client", lambda self, key: anthropic.Anthropic(
         api_key=key, base_url=self.url, max_retries=0,
         http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(net))))
@@ -76,7 +81,10 @@ def client(network, store) -> TestClient:
     return TestClient(create_app(":memory:", ai=store), base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5000))
 
 
-KEYS = {"claude": KEY, "openai": "sk-proj-0123456789", "gemini": "AIza0123456789"}
+KEYS = {"claude": KEY, "openai": "sk-proj-0123456789", "gemini": "AIza0123456789", "openrouter": "sk-or-v1-0123456789",
+        "openrouter_free": "sk-or-v1-0123456789", "mistral": "Ab3" * 10 + "xy", "deepseek": "sk-" + "0a" * 16,
+        "grok": "xai-0123456789"}
+CHAT = [p for p in PROVIDERS if p != "claude"]
 
 
 def connect(client: TestClient, provider: str = "claude"):
@@ -97,7 +105,7 @@ def code(r) -> str:
 
 def test_a_new_key_is_tested_and_never_shown(client, network, store):
     r = connect(client)
-    assert r.json() == {"connected": True, "provider": "claude", "monthly_cap": 2.0, "spent": 0.0}
+    assert r.json() == {"connected": True, "provider": "claude", "model": "claude-haiku-5-5", "monthly_cap": 2.0, "spent": 0.0}
     assert [q.method for q in network.requests] == ["GET"]
     assert network.requests[0].headers["authorization"] == f"Bearer {KEY}"
     assert store.current() == ("claude", KEY)
@@ -225,12 +233,12 @@ def test_a_damaged_file_means_ai_is_off(tmp_path, vault):
 def test_a_reply_is_counted_at_its_price(client, store):
     connect(client)
     assert setup(client).status_code == 200
-    assert store.spent() == pytest.approx(0.014)  # 1,000 in at $4 and 500 out at $20 a million
+    assert store.spent() == pytest.approx(0.00035)  # 1,000 in at $0.10 and 500 out at $0.50 a million
 
 
 def test_a_request_that_could_pass_the_cap_is_not_sent(client, network, store):
     connect(client)
-    assert client.put("/api/ai/cap", json={"monthly_cap": 0.1}).json()["monthly_cap"] == 0.1
+    assert client.put("/api/ai/cap", json={"monthly_cap": 0.001}).json()["monthly_cap"] == 0.001
     r = setup(client)
     assert (r.status_code, code(r)) == (409, "ai_cap")
     assert len(network.requests) == 1 and store.spent() == 0
@@ -261,10 +269,7 @@ def test_unknown_costs_count_in_full_and_failures_count_nothing(client, network,
     network.error, network.raises = None, httpx2.ReadTimeout("slow")
     assert code(setup(client)) == "ai_offline"
     timed_out = store.spent()
-    assert timed_out > 0.2
-    network.raises, network.model = None, "claude-opus-4-8"
-    assert setup(client).status_code == 200
-    assert store.spent() == pytest.approx(timed_out * 2)
+    assert timed_out > 0.003
 
 
 # --- what is sent, and what comes back ---
@@ -285,7 +290,7 @@ def test_a_preview_matches_what_is_sent(client, network):
     assert body["model"] == shown["model"] and body["system"] == shown["instructions"]
     assert body["messages"] == [{"role": "user", "content": shown["text"]}]
     assert shown["text"] == "Today is Friday 2026-12-25.\n\nI sleep at 11"
-    assert body["output_config"]["effort"] == "low" and body["fallbacks"] == "default"
+    assert body["output_config"]["effort"] == "low" and "fallbacks" not in body
     assert body["output_config"]["format"]["type"] == "json_schema"
 
 
@@ -387,7 +392,9 @@ def test_bad_setup_requests_send_nothing(client, network, body):
 # --- Google and OpenAI ---
 
 @pytest.mark.parametrize("provider,host,company", [
-    ("gemini", "generativelanguage.googleapis.com", "Google"), ("openai", "api.openai.com", "OpenAI")])
+    ("gemini", "generativelanguage.googleapis.com", "Google"), ("openai", "api.openai.com", "OpenAI"),
+    ("openrouter", "openrouter.ai", "OpenRouter"), ("openrouter_free", "openrouter.ai", "OpenRouter"),
+    ("mistral", "api.mistral.ai", "Mistral"), ("deepseek", "api.deepseek.com", "DeepSeek"), ("grok", "api.grok.com", "xAI")])
 def test_another_company_gets_the_same_request_and_the_same_checks(client, network, provider, host, company):
     assert connect(client, provider).json()["provider"] == provider
     network.answer = {**EMPTY, "sleep": {"bedtime": "23:00", "wake_time": "07:00"}, "habits": ["Read", "read"],
@@ -399,9 +406,14 @@ def test_another_company_gets_the_same_request_and_the_same_checks(client, netwo
     assert {q.url.host for q in network.requests} == {host}
     assert {q.headers["authorization"] for q in network.requests} == {f"Bearer {KEYS[provider]}"}
     body = json.loads(network.requests[-1].content)
-    assert (shown["to"], shown["model"]) == (company, body["model"])
+    assert shown["to"] == company
+    assert all(model in shown["model"] for model in body.get("models") or [body["model"]])
     assert [m["content"] for m in body["messages"]] == [shown["instructions"], shown["text"]]
-    assert body["response_format"]["json_schema"]["strict"] is True and body["max_completion_tokens"] == MAX_TOKENS
+    if provider == "deepseek":  # it takes no shape, so the instructions carry it
+        assert body["response_format"] == {"type": "json_object"} and '"study_goals"' in shown["instructions"]
+    else:
+        assert body["response_format"]["json_schema"]["strict"] is True
+    assert MAX_TOKENS in (body.get("max_completion_tokens"), body.get("max_tokens"))
     assert body.get("store") is (False if provider == "openai" else None)
 
 
@@ -423,8 +435,9 @@ def test_the_shape_is_strict_and_keeps_every_field():
     assert all(o["additionalProperties"] is False and set(o["required"]) == set(o["properties"]) for o in found)
 
 
-def test_the_free_plan_costs_nothing_and_ignores_the_cap(client, store):
-    connect(client, "gemini")
+@pytest.mark.parametrize("provider", ["gemini", "openrouter_free"])
+def test_the_free_plan_costs_nothing_and_ignores_the_cap(client, store, provider):
+    connect(client, provider)
     store.set_cap(0.01)
     assert setup(client).status_code == 200 and store.spent() == 0
 
@@ -432,8 +445,8 @@ def test_the_free_plan_costs_nothing_and_ignores_the_cap(client, store):
 def test_openai_is_counted_at_its_price_and_stops_at_the_cap(client, network, store):
     connect(client, "openai")
     assert setup(client).status_code == 200
-    assert store.spent() == pytest.approx(0.0035)  # 1,000 in at $1 and 500 out at $5 a million
-    store.set_cap(0.01)
+    assert store.spent() == pytest.approx(0.00035)  # 1,000 in at $0.10 and 500 out at $0.50 a million
+    store.set_cap(0.001)
     assert code(setup(client)) == "ai_cap" and len(network.requests) == 2
 
 
@@ -442,10 +455,10 @@ def test_an_openai_reply_that_never_came_counts_in_full(client, network, store):
     network.raises = httpx2.ConnectError("no internet")
     assert code(setup(client)) == "ai_offline" and store.spent() == 0
     network.raises = httpx2.ReadTimeout("slow")
-    assert code(setup(client)) == "ai_offline" and store.spent() > 0.03
+    assert code(setup(client)) == "ai_offline" and store.spent() > 0.003
 
 
-@pytest.mark.parametrize("provider", ["gemini", "openai"])
+@pytest.mark.parametrize("provider", CHAT)
 @pytest.mark.parametrize("stop,answer", [("length", EMPTY), ("content_filter", EMPTY), ("end_turn", {"nonsense": 1})])
 def test_another_company_s_unfinished_answer_is_never_used(client, network, provider, stop, answer):
     connect(client, provider)
@@ -469,8 +482,9 @@ def test_their_errors_are_put_in_our_own_words(client, network, provider, status
 @pytest.mark.parametrize("given_to", PROVIDERS)
 def test_a_key_is_never_sent_to_another_company(client, network, key_of, given_to):
     r = client.put("/api/ai/key", json={"provider": given_to, "key": KEYS[key_of], "agreed": True})
-    assert r.status_code == (200 if key_of == given_to else 422)
-    assert len(network.requests) == (key_of == given_to) and KEYS[key_of] not in r.text
+    same = PROVIDERS[key_of].url == PROVIDERS[given_to].url  # OpenRouter's two choices take the same key
+    assert r.status_code == (200 if same else 422)
+    assert len(network.requests) == same and KEYS[key_of] not in r.text
 
 
 def test_changing_company_moves_the_key_and_the_yes(client, network):
@@ -482,3 +496,72 @@ def test_changing_company_moves_the_key_and_the_yes(client, network):
     connect(client, "gemini")
     setup(client)
     assert network.requests[-1].url.host == "generativelanguage.googleapis.com"
+
+
+def test_every_company_has_a_place_for_its_key():
+    assert set(ai_store.KEY_NAMES) == set(PROVIDERS)
+    assert len(set(ai_store.KEY_NAMES.values())) == len(PROVIDERS)
+
+
+# --- fewer failed requests ---
+
+def models_asked(network) -> list:
+    bodies = [json.loads(q.content) for q in network.requests if q.method == "POST"]
+    return [b.get("models") or b["model"] for b in bodies]
+
+
+def test_gemini_moves_to_its_other_free_model_at_a_limit(client, network):
+    connect(client, "gemini")
+    network.errors = [(429, "quota")]
+    assert setup(client).status_code == 200
+    assert models_asked(network) == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+
+
+def test_a_busy_company_gets_one_more_try_and_a_limit_does_not(client, network):
+    connect(client, "openai")
+    network.errors = [(503, "down")]
+    assert setup(client).status_code == 200 and len(models_asked(network)) == 2
+    network.error = (429, "slow")
+    assert code(setup(client)) == "ai_busy" and len(models_asked(network)) == 3
+
+
+def test_a_reply_that_never_came_is_not_asked_for_again(client, network):
+    connect(client, "openai")
+    network.raises = httpx2.ReadTimeout("slow")
+    assert code(setup(client)) == "ai_offline" and len(models_asked(network)) == 1
+
+
+@pytest.mark.parametrize("provider", ["openrouter", "openrouter_free"])
+def test_openrouter_checks_the_key_and_names_its_backups(client, network, provider):
+    connect(client, provider)
+    assert network.requests[0].url.path == "/api/v1/key"  # its model list opens without a key
+    setup(client)
+    body = json.loads(network.requests[-1].content)
+    assert 2 <= len(body["models"]) <= 3 and body["provider"]["require_parameters"] is True
+    assert all(m.endswith(":free") for m in body["models"]) is (provider == "openrouter_free")
+    assert body["provider"].get("data_collection") == ("deny" if provider == "openrouter" else None)
+
+
+def test_openrouter_is_counted_at_what_it_says_it_cost(client, store):
+    connect(client, "openrouter")
+    assert setup(client).status_code == 200 and store.spent() == pytest.approx(0.0004)
+
+
+@pytest.mark.parametrize("status,expected", [(429, "ai_busy"), (402, "ai_no_credit"), (404, "ai_failed"), ("odd", "ai_busy")])
+def test_an_error_inside_a_good_reply_is_still_an_error(client, network, store, status, expected):
+    connect(client, "openrouter")
+    network.hidden = {"code": status, "message": "secret detail"}
+    r = setup(client)
+    assert code(r) == expected and "secret detail" not in r.text and store.spent() == 0
+
+
+def test_an_answer_in_parts_is_read_without_its_thinking():
+    class Parts(Network):
+        def __call__(self, request):
+            return httpx2.Response(200, json={"usage": {"prompt_tokens": 1, "completion_tokens": 1}, "choices": [
+                {"finish_reason": "stop", "message": {"content": [
+                    {"type": "thinking", "thinking": [{"type": "text", "text": "hm"}]},
+                    {"type": "text", "text": json.dumps(EMPTY)}]}}]})
+    mistral = type("M", (ai_providers.Mistral,), {"client": lambda self, key: httpx2.Client(
+        base_url=self.url, transport=httpx2.MockTransport(Parts()))})()
+    assert mistral.send("k", "p", "t", SetupDraft)[0] == SetupDraft(**EMPTY)

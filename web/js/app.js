@@ -29,6 +29,7 @@ import { bindTide, renderTide } from "./tide.js";
 import { bindDial } from "./dial.js";
 import { bindFields, setDate } from "./fields.js";
 import { icon } from "./icons.js";
+import { bindAiPanel } from "./ai-panel.js";
 import { sessionCounts } from "./stats.js";
 import { dueStopReminder } from "./workstop.js";
 import { dueWindDown, windDownLeft, wentToBedKey } from "./winddown.js";
@@ -321,6 +322,7 @@ async function showPage(moveFocus = true) {
     view = "dashboard";
   } else if (page === "settings") {
     drawSettings();
+    if (before !== page) aiPanel.draw({ again: true });
     view = "settings";
   } else if (page === "insights") {
     insights = await api.getInsights(today);
@@ -3360,6 +3362,8 @@ $("insights-view").addEventListener("click", (event) => {
 
 // --- Settings ---
 
+const aiPanel = bindAiPanel($("settings-ai"));
+
 function drawSettings() {
   $("settings-modules").innerHTML = renderOnboarding(areas, settings.modules, settings.targets);
   motion.drawRows($("settings-habits"), renderHabitList(settings.habits, removed.habits));
@@ -3367,6 +3371,7 @@ function drawSettings() {
   for (const radio of $("tone-choice").querySelectorAll("input")) radio.checked = radio.value === settings.tone;
   $("rome-choice").querySelector("input").checked = motion.romeAlways();
   drawFocusPrefs();
+  aiPanel.draw();
   for (const id of ["modules-error", "habit-error", "goal-error", "import-error", "focus-prefs-error"]) {
     showFormError(id, "");
   }

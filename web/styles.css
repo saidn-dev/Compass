@@ -730,6 +730,29 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 }
 
 .sleep-option,
+/* An AI company's logo, or its first letter. OpenAI's file has its own space around it, so it is drawn bigger. */
+.ai-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+.ai-mark img {
+  width: 1.375rem;
+  height: 1.375rem;
+  object-fit: contain;
+}
+
+.ai-mark [data-logo="openai"] {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
 .check-option {
   display: flex;
   align-items: center;

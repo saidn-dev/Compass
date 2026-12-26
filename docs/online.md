@@ -37,7 +37,7 @@ sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
 ## Move your data, once
 
-On the laptop: **Settings → Export**. Open the new address, sign in, then **Settings → Import**. Import replaces everything there, so do it only this once, and from then on use only the online Compass. The AI key is never in an export: add it again online.
+On the laptop: **Settings → Export**. Open the new address and sign in. A new Compass starts with the setup screens: pick any area and skip the rest, because your import replaces it. Then **Settings → Import**. Import replaces everything there, so do it only this once, and from then on use only the online Compass. The AI key is never in an export: add it again online, in **Settings → AI**. Gemini's free plan may refuse a server in the EEA, Switzerland or the UK, and Google doesn't allow it there.
 
 ## On your phone, as an app
 
