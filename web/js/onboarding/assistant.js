@@ -2,7 +2,7 @@
 // key, and a few sentences that fill in the next screens. What was found shows on the ring before anything is saved.
 // Always optional. The key is sent once to Compass's own server and never kept on the page.
 
-import { PROVIDERS, providerOf } from "../ai-providers.js";
+import { canAddKey as onLaptop, GETS, keyPlace as place, markOf, PROVIDERS, providerOf, spentText, stepsOf, termsOf, termsTitle } from "../ai-providers.js";
 import { deleteAiKey, getAi, postAiSetup, putAiCap, putAiKey } from "../api.js";
 import { icon } from "../icons.js";
 import { escapeHtml } from "../render.js";
@@ -13,16 +13,13 @@ const NAMES = { sleep: "Sleep", study: "Study", work: "Work" };
 let ai = null; // GET /api/ai: { connected, provider, monthly_cap, spent }, or null when it couldn't be read
 
 // It always opens at its beginning, also when they come back to it.
-const start = () => ({ stop: ai?.connected ? "describe" : "offer", company: null, agreed: false, text: "", read: "", preview: null, busy: "", found: null, lead: true });
-// Online (always https) whoever is here has signed in, so a key can be added there too.
-const online = () => location.protocol === "https:";
-const onLaptop = () => online() || ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+const start = () => ({ stop: ai?.connected ? "describe" : "offer", company: null, agreed: false, text: "", read: "", preview: null, busy: "", found: null, lead: true, changing: false });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const connected = () => providerOf(ai?.provider);
 const capital = (words) => `${words[0].toUpperCase()}${words.slice(1)}`;
 
 const signs = (rows) => `<ul class="day-lines">${rows.map(([sign, words]) => `<li>${icon(sign)}<span>${words}</span></li>`).join("")}</ul>`;
-const place = () => (online() ? "your own Compass server" : "this laptop");
+const otherAi = () => link("data-other-ai", "sparkles", "Choose a different AI");
 const privacy = () => `Your data stays on ${place()}. Only if you connect an AI are the parts you agree to sent to the company you pick.`;
 
 function offerHtml() {
@@ -41,20 +38,21 @@ function offerHtml() {
 const companyHtml = (state) => askHtml({
   stop: "company",
   title: "Which AI do you want to use?",
-  why: "You connect it with a key from its own site.",
-  html: picks("setup-company", PROVIDERS.map((one) => ({ value: one.id, label: one.name, line: one.line })), state.company),
+  why: connected() ? "Your current AI stays connected until the new key works." : "You connect it with a key from its own site.",
+  html: picks("setup-company", PROVIDERS.map((one) => ({ value: one.id, label: one.name, line: one.line, mark: markOf(one) })), state.company),
 });
 
 function termsHtml(state) {
   const one = providerOf(state.company);
   return askHtml({
     stop: "terms",
-    title: one.warning ? `Before you use ${one.name}'s free plan` : `Before you connect ${one.name}`,
-    html: `${signs([...(one.warning ?? []).map((line, i) => [["eye", "message", "alert"][i] ?? "alert", line]), ["money", one.cost], ...(one.warning ? [] : [["clock", one.keeps]])])}
+    title: termsTitle(one),
+    html: `${signs(termsOf(one))}
       <details class="day-fold"><summary>What does ${one.company} get?</summary>
-        <p>The text you type into an AI feature, today's date and Compass's instructions. Not your logs, notes or saved times.</p>
+        <p>${GETS}</p>
         <p>${one.keeps}</p><p>Before you send your description, you can see exactly what is sent.</p></details>
-      <label class="check-option day-agree"><input type="checkbox" id="setup-agree"${state.agreed ? " checked" : ""}> <span>${one.agree}</span></label>`,
+      <label class="check-option day-agree"><input type="checkbox" id="setup-agree"${state.agreed ? " checked" : ""}> <span>${one.agree}</span></label>
+      ${otherAi()}`,
   });
 }
 
@@ -64,20 +62,20 @@ function keyHtml(state) {
     stop: "key",
     title: `Get your ${one.name} key`,
     why: `Compass keeps it on ${place()} and sends it only to ${one.company}.`,
-    html: `<ol class="day-steps"><li><span>Sign in to <a href="${one.keysPage}" target="_blank" rel="noopener noreferrer">${one.console}</a> ${one.steps[0]}</span></li>
-        <li><span>${one.steps[1]}</span></li><li><span>Paste it here.</span></li></ol>
-      <div class="field day-wide"><label for="setup-key">${icon("key")}${one.name} API key</label><input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="${one.looksLike}"></div>`,
+    html: `<ol class="day-steps">${stepsOf(one).map((step) => `<li><span>${step}</span></li>`).join("")}</ol>
+      <div class="field day-wide"><label for="setup-key">${icon("key")}${one.name} API key</label><input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="${one.looksLike}"></div>
+      ${otherAi()}`,
   });
 }
 
 function accountHtml() {
   const one = connected();
   if (!onLaptop()) return "";
-  return `<details class="day-fold"><summary>${one?.name ?? "Your AI"} is connected</summary>
-    ${one?.id === "gemini" ? `<p>${one.cost}</p>` : `<div class="field"><label for="setup-cap">Most to spend a month, in US dollars</label>
+  return `<details class="day-fold"><summary>Connected: ${one?.name ?? "your AI"}</summary>
+    ${one?.free ? `<p>${one.cost}</p>` : `<div class="field"><label for="setup-cap">Most to spend a month, in US dollars</label>
       <div class="day-row"><input id="setup-cap" type="number" inputmode="decimal" min="0.5" max="100" step="0.5" value="${ai.monthly_cap}"><button type="button" class="day-chip" data-cap>Save limit</button></div></div>
-      <p>Used this month, by Compass's own count: $${ai.spent.toFixed(2)}. The bill is in ${one?.console}.</p>`}
-    ${link("data-remove-key", "trash", "Remove key or change company")}
+      <p>Used this month, by Compass's own count: ${spentText(ai.spent)}. The bill is on ${one?.company}'s own site.</p>`}
+    ${link("data-remove-key", "trash", "Remove key")}
     <p role="status" data-cap-said></p></details>`;
 }
 
@@ -93,6 +91,7 @@ const describeHtml = (state) => askHtml({
     ${connected()?.reminder ? `<p class="day-small day-remind">${icon("eye")}<span>${connected().reminder}</span></p>` : ""}
     <div class="day-more">${previewHtml(state)}</div>
     ${link("data-preview", "eye", "See exactly what is sent")}
+    ${onLaptop() ? otherAi() : ""}
     ${accountHtml()}`,
   fit: state.busy ? "This can take up to a minute. Stay on this screen." : "",
 });
@@ -118,6 +117,7 @@ function foundHtml(ctx, state) {
     html: `${lines.length ? signs(lines.map(([sign, words]) => [sign, capital(words)])) : ""}
       ${asks ? `<p class="day-small">${plural(asks, "thing", "things")} to check, shown where you answer it.</p>` : ""}
       ${unused.map((area) => `<p class="day-small">You mentioned ${NAMES[area].toLowerCase()}, but ${NAMES[area]} is off. Go back to the first screen to turn it on.</p>`).join("")}
+      ${onLaptop() ? otherAi() : ""}
       ${improve && !ctx.settings.improve_first ? `<label class="check-option"><input type="checkbox" id="setup-lead"${state.lead ? " checked" : ""}> <span>Your daily brief leads with ${NAMES[improve]}, from your description</span></label>` : ""}`,
   });
 }
@@ -133,10 +133,10 @@ function ringOf(ctx, state) {
 const screen = asking({
   later: STEPS.slice(2),
   start,
-  stops: (ctx, state) => (ai?.connected ? ["describe", ...(state.found ? ["found"] : [])] : ai && onLaptop() ? ["offer", "company", "terms", "key"] : ["offer"]),
+  stops: (ctx, state) => (state.changing ? ["company", "terms", "key"] : ai?.connected ? ["describe", ...(state.found ? ["found"] : [])] : ai && onLaptop() ? ["offer", "company", "terms", "key"] : ["offer"]),
   question: (ctx, state) => ({ offer: offerHtml, company: () => companyHtml(state), terms: () => termsHtml(state), key: () => keyHtml(state), describe: () => describeHtml(state), found: () => foundHtml(ctx, state) })[state.stop](),
   ring: ringOf,
-  place: (ctx, state) => (["offer", "company"].includes(state.stop) ? "in" : "aside"),
+  place: (ctx, state) => (state.stop === "offer" ? "in" : "aside"),
   check(ctx, state) {
     if (state.stop === "company" && !state.company) return "Pick an AI first, or choose Not now.";
     if (state.stop === "terms" && !state.agreed) return "Tick the box to agree, or choose Not now.";
@@ -149,7 +149,7 @@ const isOffer = (ctx) => Boolean(ai) && !ai.connected && onLaptop() && screen.st
 // The same words are not read twice.
 const isRead = (state) => Boolean(state.found) && state.text.trim() === state.read;
 
-let shown = null; // what bind() lends to Next: { connect, read }
+let shown = null; // what bind() lends to Next and Back: { connect, read, back }
 
 export const assistant = {
   title: "AI assistant",
@@ -197,11 +197,13 @@ export const assistant = {
     }
 
     shown = {
+      back: () => show("describe", { way: -1 }),
       connect: () => {
         const key = find("#setup-key").value.trim();
         if (!key) return ctx.error("Paste your key first, or choose Not now.");
         return during("Checking...", async ({ company, agreed }) => {
           ai = await putAiKey(company, key, agreed);
+          Object.assign(now(), { busy: "", changing: false, found: null, read: "", preview: null });
           if (body.isConnected) show("describe", { focusOn: "#setup-text", way: 1 });
         });
       },
@@ -229,6 +231,14 @@ export const assistant = {
     };
 
     const actions = {
+      // From anywhere after picking one. A connected key stays until another one works.
+      otherAi() {
+        const state = now();
+        if (state.busy) return;
+        state.changing = Boolean(ai?.connected);
+        state.company ??= ai?.provider ?? null;
+        show("company", { way: -1 });
+      },
       connectAi: () => show("company"),
       async preview() {
         const state = now();
@@ -279,6 +289,11 @@ export const assistant = {
 
   within(ctx, by) {
     const state = screen.stateOf(ctx);
+    if (by < 0 && state.changing && state.stop === "company") {
+      state.changing = false;
+      shown.back();
+      return true;
+    }
     if (by > 0 && state.stop === "key") {
       shown.connect();
       return true;

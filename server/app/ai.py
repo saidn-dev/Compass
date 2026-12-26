@@ -1,4 +1,4 @@
-"""The optional AI, on the user's own key from Google, OpenAI or Anthropic (ai_providers.py).
+"""The optional AI, on the user's own key from the company they pick (ai_providers.py).
 
 It reads what someone wrote and suggests. Python checks every suggestion here, and nothing is
 saved: the page shows it and the person confirms. Nothing is sent without a key and a yes.
@@ -210,7 +210,7 @@ def ask(store: AiStore, prompt: str, text: str, shape: type[BaseModel]) -> BaseM
 
 class NewKey(BaseModel):
     """agreed: the person said yes to what is sent to this provider, and to what it does with it."""
-    provider: Literal["gemini", "openai", "claude"]
+    provider: Literal[*PROVIDERS]
     key: SecretStr = Field(min_length=10, max_length=300)
     agreed: Literal[True]
 
@@ -251,16 +251,17 @@ router = APIRouter(prefix="/api/ai")
 
 def _status(store: AiStore) -> dict:
     current = store.current()
-    return {"connected": current is not None, "provider": current[0] if current else None,
-            "monthly_cap": store.cap(), "spent": round(store.spent(), 2)}
+    provider = PROVIDERS[current[0]] if current else None
+    return {"connected": current is not None, "provider": provider and provider.id, "model": provider and provider.models(),
+            "monthly_cap": store.cap(), "spent": round(store.spent(), 4)}
 
 
-def _sent(store: AiStore, prompt: str, text: str) -> dict:
+def _sent(store: AiStore, prompt: str, text: str, shape: type[BaseModel]) -> dict:
     """to and model are None until a company is connected."""
     current = store.current()
     provider = PROVIDERS[current[0]] if current else None
-    return {"preview": {"to": provider and provider.company, "model": provider and provider.model,
-                        "instructions": prompt, "text": text}}
+    return {"preview": {"to": provider and provider.company, "model": provider and provider.models(),
+                        "instructions": provider.instructions(prompt, shape) if provider else prompt, "text": text}}
 
 
 @router.get("")
@@ -301,7 +302,7 @@ def setup(body: Description, store: Store) -> dict:
     today = check_date_key(body.today)
     text = f"Today is {date.fromisoformat(today).strftime('%A')} {today}.\n\n{body.text}"
     if body.preview:
-        return _sent(store, SETUP_PROMPT, text)
+        return _sent(store, SETUP_PROMPT, text, SetupDraft)
     return {"draft": clean_setup(ask(store, SETUP_PROMPT, text, SetupDraft), today)}
 
 
@@ -309,5 +310,5 @@ def setup(body: Description, store: Store) -> dict:
 def topics(body: Outline, store: Store) -> dict:
     """The topics in a pasted course outline, for the person to check. Saves nothing."""
     if body.preview:
-        return _sent(store, TOPICS_PROMPT, body.text)
+        return _sent(store, TOPICS_PROMPT, body.text, TopicsDraft)
     return {"topics": clean_topics(ask(store, TOPICS_PROMPT, body.text, TopicsDraft).topics)}

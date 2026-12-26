@@ -137,6 +137,9 @@ body[data-look="marble"] .setup .setup-actions .btn-ghost:hover { background: va
 
 /* --- The AI assistant --- */
 
+.setup [data-stop="company"] .day-picks { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); width: min(100%, 32rem); }
+.setup [data-stop="company"] .day-pick-face { gap: 0.5rem; padding-left: 0.625rem; }
+.setup .day-pick-face > .ai-mark { flex: none; }
 .setup .day-steps { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: 0.9375rem; line-height: 1.45; }
 .setup .day-steps li { display: flex; gap: 0.75rem; counter-increment: step; }
 .setup .day-steps li::before { content: counter(step); display: grid; flex: none; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--lift-hover); color: var(--text); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
