@@ -7,8 +7,6 @@ The Study design (2026-11-03) already said what comes next: "Each module will ge
 
 You asked for a side nav that goes to the modules. You weren't sure what a module page should show and asked for a recommendation; you then said to do all five parts of it. You looked at a mockup of the nav and the Sleep page, said it looks good, and picked the bottom bar for phones.
 
-**Who writes what:** Claude writes all of it, JS included, then explains the code thoroughly enough that you could rebuild it from scratch (the same rule as the Sleep, Study and Work rounds).
-
 ## Goals
 - A **nav** that is always on screen after onboarding: Home, the modules that are switched on, Settings.
 - **One page per module** (Sleep, Study, Work) showing: this week, the last 7 days day by day, the module's own details, a log form for today, and an Edit button for its settings.
@@ -143,15 +141,12 @@ No change to what is saved. No new endpoint.
 - `web/js/render.js`: `renderNav`, `renderModulePage` (and small helpers for the week panel, the day rows, the log fields, the details and the edit form, reusing `renderSleepChoice`, `renderStudyGoals` and `renderWorkQuestion` with a `"mod"` id prefix); the card title link; `renderTargetRows` removed. Tests in `web/tests/render.test.js`.
 - `web/js/app.js`: reading the address and showing the right view, drawing the nav, loading and drawing a module page, its log save, Edit / Save / Cancel using the existing `readSleepChoice`, `checkStudy`, `readWorkAnswer` and their `with...` helpers; the old nav handlers and the three Settings handlers removed.
 - `web/preview.html`: the nav and one module page.
-- Docs: `README.md`, `FEATURES.md`, `docs/qa-checklist.md`, the SDP with a short dated note, `docs/areas/*.md` where they say "Settings > Sleep / Study / Work".
+- Docs: `README.md`, `docs/features.md`, `docs/qa-checklist.md`, the v1 design with a short dated note, `docs/areas/*.md` where they say "Settings > Sleep / Study / Work".
 
 ## Left to the builder
 - The CSS that makes the layout (grid or flex), exact spacing, and how the nav stays put while scrolling.
 - Whether the Home log form and the module log form share one renderer.
 - The names of the small helper functions.
-
-## After the build
-Claude explains the code in build order: rules, API, HTML, CSS, render.js, then app.js. Each piece gets what it does, why, and how to rebuild it from scratch.
 
 ## Verification
 - `.venv/Scripts/python.exe -m pytest server/tests`: all green, including new tests:

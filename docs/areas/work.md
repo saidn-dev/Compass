@@ -14,15 +14,9 @@ How Compass handles it now:
   - Interruptions: "Turn off notifications for one 30-minute block {when}."
   - Low energy: "Do 30 minutes on your hardest task {when}, then take a short break."
   - Too many projects: "Choose one project to move forward {when} and leave the rest for now."
-- Work profile (`Settings.work`): `kind`, `role`, `schedule`, `hours_vary`, `focus`, `goal`, `derailers`. Answered on six one-question screens in onboarding, and changed later on the Work page with its Edit button. The profile stays saved when Work is unticked.
+- Work profile (`Settings.work`): `kind`, `role`, `schedule`, `hours_vary`, `focus`, `goal`, `derailers`. In setup, the kind, hours and focus time are asked on the Your day screen, and the role, goal and derailers with a work goal on the Goals screen; all are changed later on the Work page with its Edit button. The profile stays saved when Work is unticked.
 - Clients, their hours, money and the monthly timesheet (`server/app/clients.py`): only sessions with a client count toward one; typed-in hours never do
 - Work balance (`server/app/balance.py`): the last 7 days against the schedule, and late work against sleep
 - This week's outcomes (`server/app/week_plan.py`): up to 3, saved on the week's Monday
 - Work card: a line under the target with the role and goal joined by " · ", for example "Software developer · Goal: Fix 3 bugs". One of them alone is shown alone; with neither there is no line. Since 2026-11-13 Home shows one line per module without this text; the role and goal are on the Work page.
 - Defined in `server/app/areas.py` (default target), `server/app/work.py` (`week_hours`, `work_tip`, `work_card`), `server/app/models.py` (`WorkProfile`) and `server/app/settings_rules.py` (`sync_work_target`). The tip is used at `server/app/brief.py` and the card line at `server/app/dashboard.py`.
-
-## Notes
-
-## Ideas
-
-## Questions

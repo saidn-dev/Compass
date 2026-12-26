@@ -1,7 +1,7 @@
-/* Waypoint's look (Antique Parian). A page wears it when <body> has data-look="marble" (LOOK in js/motion.js); the
-   others keep styles.css as it is, so every rule here sits under that. Values come from Waypoint's tokens.css.
+/* The marble look (Antique Parian). A page wears it when <body> has data-look="marble" (LOOK in js/motion.js); the
+   others keep styles.css as it is, so every rule here sits under that. The values are the look's own tokens.
    What only the module pages have is in modules.css; lists, calendars and time pickers are in controls.css.
-   Home keeps its Rome photo; the others stand on Waypoint's marble. Gold only means "you are here" or "your next step". */
+   Home keeps its Rome photo; the others stand on the marble. Gold only means "you are here" or "your next step". */
 
 @font-face {
   font-family: "Jost";
@@ -49,7 +49,7 @@
 }
 
 body[data-look="marble"] {
-  /* Waypoint's own names, for what styles.css has no token for. */
+  /* The look's own names, for what styles.css has no token for. */
   --stone: #1b1917;
   --sheet: #262019;
   --sheet-glass: rgb(24 21 18 / 0.78);
@@ -73,7 +73,7 @@ body[data-look="marble"] {
   --gold-glow: rgb(201 168 108 / 0.3);
   --apart-title: 0.05em;
 
-  /* styles.css's tokens in Waypoint's colours. */
+  /* styles.css's tokens in the marble's colours. */
   --bg: var(--stone);
   --surface: var(--sheet);
   --surface-2: var(--lift);
@@ -806,7 +806,7 @@ body[data-page="home"] {
     background: #35291a;
   }
 
-  /* The scores, set like Waypoint's amounts: a small name over a light, wide figure. */
+  /* The scores, set as a small name over a light, wide figure. */
   & .score-chips {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
@@ -1084,7 +1084,7 @@ body:is([data-page="focus"], [data-page="focus-stats"]) {
     border-radius: var(--radius);
   }
 
-  /* The figures share one pane, split by hairlines, like the amounts on Waypoint's Today. */
+  /* The figures share one pane, split by hairlines. */
   & :is(.focus-stat-grid, .stats-totals, .stats-period-tiles) {
     gap: 0;
     overflow: hidden;

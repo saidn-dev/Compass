@@ -1,11 +1,11 @@
 # The onboarding flow
 
-Date: 2026-12-25. Approved by Said, and confirmed the same evening with three changes (how the AI screen opens, the
+Date: 2026-12-25. Approved by the owner, and confirmed the same evening with three changes (how the AI screen opens, the
 sleep arc without Sleep, a lighter Goals screen); the server work is built, and a plain working version of the screens opens with `?setup=new` until it is designed and
 replaces the old one. It fills in the approved
 `2026-12-25-ai-and-onboarding-design.md`, which stays the base for privacy, cost and the key.
 
-## Added after looking at other apps (approved by Said, 2026-12-25)
+## Added after looking at other apps (approved by the owner, 2026-12-25)
 
 - **AI assistant:** "Turn on the AI assistant?", three things it does, pick Gemini, OpenAI or Claude, a fold-out "What does Google
   get?", then Connect and "Not now" at the same size (Numo).
@@ -15,7 +15,7 @@ replaces the old one. It fills in the approved
   thing you want to get done?" and puts it in tomorrow at a free time (Structured). Starting a session does it today instead.
   A task can now carry a time (`at`), shown on Home.
 
-## What Said asked for
+## What the owner asked for
 
 - The current one is too long, its questions feel pointless, there is too much typing, and it ends weakly.
 - The AI step has its own screen. It connects the key for the whole AI assistant and the features to come, not
@@ -148,21 +148,14 @@ Where this differs from the sections above, this wins.
 4. A plan for tomorrow without the Study module (`day_plan` returns nothing then), with wake time and bedtime in it.
    `GET /api/plan?date=` already accepts tomorrow.
 
-## Order
-
-1. The server work, with tests.
-2. Da-vinci designs the six screens, starting with the dial (its limit is back on 30 December).
-3. Build the pages and remove the old steps.
-4. Try the AI step with a real key. That has never been done.
-
-## Design decisions (Said, 2026-12-26)
+## Design decisions (the owner, 2026-12-26)
 
 - **Your day** is designed as "Inside the dial": "it makes it obvious what to do next and keeps the flow". The other screens keep those two qualities.
 - **Next walks through the parts** of Your day before it goes on to Goals. The tabs stay, with ticks. "Skip to Goals" is the quiet
   way past, and saves what is shown.
 - **The other five screens** (built 2026-12-26) follow it: one question at a time, with the same ring moving from screen to screen.
 - **Background:** Rome from night to sunrise, a step lighter on each screen. It replaced "Rome comes into focus", and was picked over a drawn
-  sky, marble in the areas' colours and a sundial. Said is making the pictures: night, first light, sunrise, midday and today's sunset,
+  sky, marble in the areas' colours and a sundial. The owner is making the pictures: night, first light, sunrise, midday and today's sunset,
   so that Home can later show the sky for the time it is.
 - **Time picker and icons:** picking the hour and minute is a small dial of its own, and answers have icons where they help.
 - From trying the plain version: Your day felt too long, it was unclear what answers are for, and the movement must feel satisfying.

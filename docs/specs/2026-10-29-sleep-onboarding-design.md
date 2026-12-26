@@ -5,8 +5,6 @@ Right now onboarding asks for every target on one shared "Your targets" page, as
 
 This is a project (server, page and daily log all change). So this document is the design. After you approve it, it goes into the repo and becomes a step-by-step build plan.
 
-**Who writes what (your answer):** Claude writes all of it, JS included. Afterwards Claude explains the code thoroughly enough that you could rebuild it from scratch.
-
 ## Goals
 - A Sleep page in onboarding with three choices:
   1. **I have a sleep goal**: hours a night.
@@ -152,10 +150,7 @@ Do you already know what you want from your sleep?
 - `web/js/render.js`: sleep choice and suggestion renderers, the id prefix in `renderTargetRows`. Tests in `web/tests/render.test.js`.
 - `web/js/api.js`: `getSleepSuggestion`.
 - `web/js/app.js`: dynamic steps, the Sleep step, log and Settings handling.
-- Docs: `docs/qa-checklist.md`, `README.md` (features and status), `2026-10-21-compass-v1-sdp.md` (API table line 133 plus a short dated note), `FEATURES.md`.
-
-## After the build
-Claude explains the code in build order: data, then rules, API, HTML, CSS, render.js, then app.js. Each piece gets what it does, why, and how to rebuild it from scratch.
+- Docs: `docs/qa-checklist.md`, `README.md` (features and status), `docs/specs/2026-10-21-compass-v1-design.md` (API table plus a short dated note), `docs/features.md`.
 
 ## Verification
 - `.venv/Scripts/python.exe -m pytest server/tests`: all green, including new tests:

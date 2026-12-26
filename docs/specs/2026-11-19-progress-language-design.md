@@ -1,6 +1,6 @@
 # Progress language from Opal and Oura: design
 
-2026-11-19. Built on top of v2 stage 1 (focus sessions) in the `focus-sessions` worktree. Research: `Sherlocks-Research/2026-11-19-opal-app-design-teardown.md` and `2026-11-19-oura-app-design.md`.
+2026-11-19. Built on top of v2 stage 1 (focus sessions), after studying how the Opal and Oura apps word progress.
 
 ## Why
 Compass should tell you how you're doing the way the best trackers do: one number with a word, the reason next to it, compared with your own normal, never shaming. It should also start you off with an honest picture and a first focus session.

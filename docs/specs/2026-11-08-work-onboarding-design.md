@@ -7,8 +7,6 @@ Sleep (2026-10-29) and Study (2026-11-04) each got their own onboarding page. Wo
 
 The questions came from you. One rule decided which ones stay: **Compass only asks what it can act on today.** v1 has no AI, so every answer has to change a target, the Work card, or the brief's advice. "How should Compass help you?" was dropped for this reason: reminders and a weekly review don't exist, so asking would make a promise Compass can't keep.
 
-**Who writes what:** Claude writes all of it, JS included, then explains the code thoroughly enough that you could rebuild it from scratch (the same rule as the Sleep and Study rounds).
-
 ## Goals
 - When Work is picked, onboarding shows **six Work screens, one question each**, with Back, Skip and Next.
 - The answers set the Work target (hours and direction), show on the Work card, and pick the brief's Work tip.
@@ -143,10 +141,7 @@ Today the third sentence of the brief is the area's fixed `suggestion`. For Work
 - `web/js/render.js`: renderers for the Work screens and the Settings Work form (taking an id prefix, like `renderStudyGoals`). `renderTargetRows` stays (Settings > Targets still calls it, now with nothing left to list but kept for future areas). Tests in `web/tests/render.test.js`.
 - `web/js/app.js`: Work in `onboardingSteps()` with its six sub-screens, "Work · N of 6", Next/Skip/Back, checking and saving each screen, the Settings Work form, the log label; the onboarding Targets step removed; the Settings Targets panel hidden when Sleep isn't picked.
 - `web/preview.html`: an example Work card with its line.
-- Docs: `docs/areas/work.md` (new, like `study.md`), `docs/qa-checklist.md`, `README.md`, `FEATURES.md`, the SDP data-model section with a short dated note.
-
-## After the build
-Claude explains the code in build order: data, then rules, API, HTML, CSS, render.js, then app.js. Each piece gets what it does, why, and how to rebuild it from scratch.
+- Docs: `docs/areas/work.md` (new, like `study.md`), `docs/qa-checklist.md`, `README.md`, `docs/features.md`, the data-model section of the v1 design with a short dated note.
 
 ## Verification
 - `.venv/Scripts/python.exe -m pytest server/tests`: all green, including new tests:

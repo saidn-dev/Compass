@@ -3,16 +3,15 @@
 ## Intent
 
 Make the Focus page's stopwatch and pomodoro feel like TickTick's Focus screen, with the motion
-of the Pixlpin "Interactive Timer Widget — Expansion and Countdown" layered on top: a calm,
+of an expanding countdown widget layered on top: a calm,
 large digital readout in a circular ring, one obvious action, and a three-state card animation.
 The current Focus timer reads like an instrument (LCD bezel, ghost digits, tick line); this
-replaces that *on the Focus page only* with a single timer card. No Pixlpin asset is copied —
-only its measured motion, palette and geometry are recreated in CSS/SVG.
+replaces that *on the Focus page only* with a single timer card. No asset from the reference is
+copied — only its motion, palette and geometry are recreated in CSS/SVG.
 
-## Reference: measured Pixlpin animation
+## Reference: measured animation
 
-The reference MP4 (1280x842, 30fps, 14.93s) was decoded frame by frame with PIL/OCR because no
-vision model was available in the session. Measured sequence and values:
+A reference video of the widget was measured frame by frame. Sequence and values:
 
 - **0–2.2s** collapsed charcoal pill: `Set timer` in white, 485x162, radius ~75.
 - **2.2–2.5s** expands to 682x589, radius ~86; contents fade in after the size change.
@@ -54,8 +53,6 @@ stroke — that is the one deliberate deviation, requested by the user.
 
 ## Constraints
 
-- Build in the `redesign-round-2` worktree; follow its CLAUDE.md (no commit/merge/reset/PR;
-  clean up scratch; keep design specs).
 - Tests: `.venv/bin/python -m pytest server/tests -q` and `node --test "web/tests/*.test.js"`
   must stay green; browser check at 360 and 1280 px with no console errors beyond the known
   favicon 404.
@@ -86,14 +83,13 @@ User picked A after seeing a sketch of the card.
   Escape toggles the picker; the ⋯ menu's Timer length opens it too. The running ring uses the
   existing `ringShare`, starts at 12 and drains counter-clockwise. Reduced-motion users get no
   card or picker animation.
-- Page layout follows TickTick's Focus screen (captured at screenrove.com/ticktick/flows, screens
-  42-44): a Pomo/Stopwatch segmented switch, a "Focus ›" link above a ~180px ring with the time
+- Page layout follows TickTick's Focus screen: a Pomo/Stopwatch segmented switch, a "Focus ›" link above a ~180px ring with the time
   inside and a pill Start button, and a right panel with four Overview tiles and the Focus Record.
   In Compass the right column holds the existing Overview tiles (Today's/Week's Pomo and Focus)
   and the session log; time-per-task stays below. The "Focus ›" label is a real `<label>` for the
   visible mode's task picker and follows live tab switches. TickTick's Focus Note is omitted:
   Compass has no note field and a dead input would be worse than none. No data or API changes.
-- User refinement (2026-11-22): the minute input is the measured Pixlpin wheel — a single
+- User refinement (2026-11-22): the minute input is the reference's wheel — a single
   scrollable, snapping column of 1–180 minutes with the chosen value centred and neighbours
   faded by a CSS mask, plus a `mins` label on its baseline and a green Start capsule. The existing
   `input[name="focus-minutes"]` radios live inside it, and a compact "Exact minutes" field stays
@@ -115,7 +111,7 @@ User picked A after seeing a sketch of the card.
 ## Revised 2026-11-22: monochrome, TickTick layout
 
 The user asked for the Focus page alone to be monochrome and laid out like their TickTick
-screenshot (`taste-inbox/pixlpin-assets/interactive-timer-widget/videos/`), keeping the
+screenshot, keeping the
 circle rather than the reference's edge stroke. This replaces the colours, pill and layout
 above; the wheel stays.
 

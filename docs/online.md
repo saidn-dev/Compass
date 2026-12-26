@@ -45,7 +45,7 @@ Open the address and sign in. Android (Chrome): menu → **Add to Home screen** 
 
 ## Later
 
-- **Update:** `sudo /srv/apps/compass/code/tools/deploy/update.sh`. It backs up, fetches `main`, restarts, and goes back to the old version if the new one doesn't start.
+- **Update:** `sudo bash /srv/apps/compass/code/tools/deploy/update.sh`. It backs up, fetches `main`, restarts, and goes back to the old version if the new one doesn't start.
 - **New password:** the `set-passcode` command above, then `sudo systemctl restart compass`. Every device is signed out.
 - **Backups:** every night in `/srv/apps/compass/data/backups`, the newest 14. They are on the same server, so also keep an Export now and then.
 - **Restore:** `sudo systemctl stop compass`, `sudo install -o compass -g compass -m 600 <backup> /srv/apps/compass/data/compass.db`, `sudo systemctl start compass`.

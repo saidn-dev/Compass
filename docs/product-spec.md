@@ -1,5 +1,8 @@
 # Compass
 
+> This is the original product spec from October 2026, kept as a record. It is not how Compass works now: see
+> [features](features.md) and the design records in [specs](specs/).
+
 A personal life dashboard that reads your week at a glance and tells you what to do next.
 
 Compass puts the parts of your life you actually track (sleep, movement, study, work, money, habits, goals) on one page. A short AI-written brief sits at the top: what needs attention today, what is going well, and one concrete next step.
@@ -88,8 +91,8 @@ The brief always shows the numbers it used, so you can check it.
 
 ## Privacy
 
-- Data is stored in your browser (version 1). Nothing is sent to a server.
-- AI is off until you add your own Claude API key and agree to what is sent (`docs/specs/2026-12-25-ai-and-onboarding-design.md`). Setup and topics send only the text you type or paste.
+- Data is stored by the Compass server you run (a SQLite file), not in the browser.
+- AI is off until you add your own API key from one of seven companies (Google Gemini, OpenRouter, OpenAI, Anthropic's Claude, Mistral, DeepSeek or xAI) and agree to what is sent (`docs/specs/2026-12-25-ai-and-onboarding-design.md`). Setup and topics send only the text you type or paste.
 - If Mode B is enabled, only the summarised numbers for the last seven days are sent to the model provider. Quick capture notes are never sent unless you turn that on.
 - You can export everything as a single JSON file and delete it all from the settings screen.
 
@@ -184,18 +187,3 @@ Compass is working if, after four weeks:
 - Should the brief run once each morning, or update live as you log?
 - Should weekends use different targets?
 - Is a seven-day window enough, or should the brief look at a longer period once there is data?
-
----
-
-## Status
-
-Concept and version 1 prototype. Feedback welcome.
-
----
-
-## Getting started
-
-1. Open `compass.html` in any modern browser.
-2. Go to **Settings** and set one target per area.
-3. Log today's numbers. Leave anything you don't know blank.
-4. Read the brief. Do one thing it suggests.

@@ -22,8 +22,6 @@ Compass is replacing TickTick bit by bit. The focus timer is the part used every
 - The timer shows on the Focus page and on Study/Work. It is one timer in `web/js/timer.js`, persisted under `compass.timer`, so it is running everywhere at once.
 - The page has Today and Charts tabs. Today holds the timer, today/this-week totals, the session log and time per task/goal. Charts hold focus minutes over 7 days and 12 weeks.
 - Only Study and Work sessions exist, and only when those modules are switched on.
-- Claude builds it.
-
 ## Approaches considered
 
 1. **A dedicated `/api/focus` payload plus dedicated renderers (chosen).** The server already owns session rules and already has the 12-week day window. One new endpoint returns exactly what the page needs; the page renders it with the existing chart and timer parts. Costs one request per page load and one small API surface.

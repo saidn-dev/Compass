@@ -1,32 +1,17 @@
 # Compass
 
-A local, single-user life dashboard. You log a few numbers a day (sleep, study, work) and Compass reads your last seven days and tells you what to focus on next. Everything runs on your own computer.
+A private dashboard for your sleep, study and work. It shows how your week is going, places today's study around your fixed hours, times your focus sessions, and names the one thing to do next. It is made for one person and runs on your own computer.
 
-> **Status: v1 done, and v2 stage 1 (the focus timer) and the Focus page built.** Every check in the [QA checklist](docs/qa-checklist.md) has passed except a screen-reader listen-through and a week of real use, which need a person.
+![Compass Home with demo data: a Compass score of 84, today's brief, and scores for Sleep, Study and Work over a view of Rome](docs/images/home.webp)
 
-## Features
-
-| Feature | What it does |
-|---|---|
-| **Home** | A score chip per module, the Compass score (0-100) with a headline, today's brief, focus tasks, goals, notes and habits |
-| **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributor pills you tap for detail, and the module's goal or schedule. Sleep adds a morning rating, sleep debt, a Nights chart of bed and wake times, and what moves your sleep |
-| **Daily brief** | 3-4 rules-based sentences: the area furthest behind (or the one you chose to improve first), one pattern, one action under 30 minutes |
-| **Insights** | Weekly review against the week before, patterns from the last 4 weeks, and streaks |
-| **Check-in** | Mood (1-5), tags for the day and a rest-day box; rest days lower that week's Study and Work targets |
-| **Focus, habits, goals, notes** | Focus tasks, as many as you like (yesterday's unfinished ones offered again), a 7-day habit grid, up to 3 goals, a daily note |
-| **Focus timer** | On the Study, Work and Focus pages: 15, 25 or 50 minutes on one of today's tasks, a pomodoro cycle with breaks, and a notification at each change. Session minutes add to that day's hours, and each session can be removed |
-| **Focus page** | One place to start the shared Study/Work timer (Timer or Stopwatch), with today and this-week totals by area and a 14-day session log; its stats page has Day/Week/Month views with a focus split ring, the year grid, a level and badges. A daily focus goal, notes on sessions, estimated pomos per task, and break, auto-start and strict-mode options in Settings |
-| **Your data** | Export to one JSON file, import it back, or delete everything |
-
-Default targets: Sleep 7.5 h a night, Study 12 h a week, Work 16 h a week. **A blank is a gap, never zero:** a missing value never counts against you. Compass gives no medical or financial advice and makes no AI calls unless you connect one with your own key.
-
-## Privacy
-
-Compass talks only to its own server, with no CDN, online fonts or analytics. The one exception is optional AI: if you add your own key for Gemini, OpenRouter, OpenAI, Claude, Mistral, DeepSeek or Grok, in the setup or in Settings, the text you give an AI feature is sent to that company and to no other by Compass. OpenRouter passes it on to the company running the model. Some companies may keep it, read it or train on it, and the app says which before you agree. The key is kept in your system's password store (on a server without one, in a file only Compass can read), never in backups. By default the server listens on `127.0.0.1` only (see *Phone on the same Wi-Fi* and *Online* for the exceptions), rejects foreign `Host` and `Origin` headers, accepts only JSON writes, and needs an `X-Confirm: delete-all` header to delete your data. Data lives in `compass.db`, which git ignores.
+- **One daily brief:** what is furthest behind, one pattern and one action of 30 minutes or less, worked out by fixed rules.
+- **Blanks are fine:** a value you didn't log is a gap, never zero.
+- **Plans that adjust:** study hours are spread over the days left, so a missed day is shared among the rest.
+- **Your data stays with you:** no account, analytics or online fonts. AI is optional and off until you add your own key.
 
 ## Getting started
 
-Needs Python 3.12. Node.js 21+ is only needed for the web tests.
+You need Python 3.12 or newer.
 
 ```bash
 git clone https://github.com/saidn-dev/Compass.git
@@ -34,56 +19,110 @@ cd Compass
 python start.py
 ```
 
-The first run creates `.venv` and installs the packages, then opens `http://127.0.0.1:8765/`. Options: `--port 8766`, `--no-browser`. Back up your data with **Settings → Export**.
+The first run creates `.venv`, installs the packages and opens `http://127.0.0.1:8765/`. A setup of up to six screens asks one question at a time and ends with your first plan.
 
-### Phone on the same Wi-Fi
+Press Ctrl+C to stop. `--port 8766` picks another port and `--no-browser` leaves the browser closed.
+
+## What you can do
+
+Pick any of the Sleep, Study and Work modules. You can change the choice later in Settings.
+
+| Page | What it gives you |
+|---|---|
+| **Home** | Your Compass score, today's brief, today's study plan, a daily check-in, goals, habits and quick notes |
+| **Sleep** | Tonight's bedtime, a plan to pay back sleep debt, today's likely energy, what moves your sleep, and a year of nights |
+| **Study** | Goals with dates and hours, the topic to review next, grades, and the hours you study best |
+| **Work** | Up to three outcomes a week, your hours, clients and projects, and overtime against your schedule |
+| **Focus** | A timer and a stopwatch, with breaks, a daily goal, a session log and a stats page |
+| **Insights** | This week against the last, a progress report, patterns between sleep, study, work and mood, and streaks you can pause |
+
+- **Spaced review:** rate a topic weak, OK or strong, and Compass brings it back when it is due.
+- **Grades:** enter the parts of a course and their weights to see what you need for the grade you want.
+- **Clients and projects:** give one an hourly rate and currency, and export a month's timesheet as CSV.
+- **Reminders:** while Compass is open, it can tell you when to wind down for bed and when your work day ends.
+- **The view of Rome** on Home follows the time of day.
+- **Keyboard shortcuts:** press `?` to see them.
+
+Sleep and energy figures are rough guides, not medical advice.
+
+## Optional AI
+
+With your own key, AI fills in the setup from a few sentences about your week and turns a course outline into topics. You check the result before it is saved. Everything else works without it.
+
+You can connect Gemini or OpenRouter (free or paid), OpenAI, Claude, Mistral, DeepSeek or Grok. On paid plans you set the most Compass may spend in a month. Add the key in the setup or in **Settings → AI**, on the computer Compass runs on or on your online Compass, not over home Wi-Fi.
+
+- Nothing is sent without your key and your explicit yes.
+- The text you type into an AI feature, with today's date and Compass's instructions, goes only to the company you chose. OpenRouter passes it to the company running the model. Your logs, notes and saved times are not sent.
+
+> [!WARNING]
+> Some companies may keep your text, read it or train on it, especially on free plans. The app says which before you agree.
+
+## Privacy and your data
+
+- Your data is saved in `compass.db` in the Compass folder. The page loads nothing from other websites.
+- The server listens on `127.0.0.1` only, unless you start it with `--lan` or set it up online.
+- An AI key is kept in your system's password store (where there is none, in a file only Compass can read) and is never in a backup.
+- **Settings → Export** saves your data to one JSON file. **Import** replaces your data with such a file, and **Delete everything** starts over.
+
+## Use it on a second device
+
+These are extras, so that you can reach the same data from your phone and your computer.
+
+### On the same Wi-Fi
 
 ```bash
-python start.py --set-passcode   # once; 6+ characters, stored only as a hash in compass-lan.json
-python start.py --lan            # prints the address to open on the phone
+python start.py --set-passcode
+python start.py --lan
 ```
 
-The laptop never needs the passcode; other devices get a sign-in page and stay signed in for 90 days. Setting a new passcode signs every device out. Five wrong passcodes pause sign-in, longer each time. Only plain IP addresses on the home network are accepted as the address, and the traffic is not encrypted, so use it on your own Wi-Fi only. On the phone, **Add to Home Screen** gives Compass its own icon. If a firewall is on, allow the port from your home network (for ufw: `sudo ufw allow from 192.168.0.0/16 to any port 8765 proto tcp`).
+Set the passcode once (6 characters or more). `--lan` prints the address to open on your phone, where you sign in and stay signed in for 90 days. **Add to Home Screen** gives Compass its own icon.
 
-### Online
+> [!WARNING]
+> Home Wi-Fi traffic is not encrypted. Use `--lan` only on a network you trust.
 
-To use Compass anywhere, with the laptop off, run it on your own server behind HTTPS and a password: see [docs/online.md](docs/online.md).
-
-### Demo data
-
-After the first run, this starts a second copy on port 8770 with a year of made-up data in `demo.db` (your `compass.db` is not touched):
+If a firewall is on, allow the port from your home network. With ufw, adjust the address range to match yours:
 
 ```bash
-.venv\Scripts\python.exe tools\demo.py    # Windows
-.venv/bin/python tools/demo.py            # macOS / Linux
+sudo ufw allow from 192.168.0.0/16 to any port 8765 proto tcp
 ```
 
-### Tests
+### On your own server
 
-```bash
-pip install -r server/requirements-dev.txt   # inside .venv
-python -m pytest server/tests                # 698 tests
-node --test "web/tests/*.test.js"            # 211 tests
-```
+Run Compass behind HTTPS and a password, then install it from the browser as an app on your phone or computer. It needs a connection; there is no offline mode. See [Compass online](docs/online.md).
 
-While the server runs, `http://127.0.0.1:8765/docs` lists every API endpoint and lets you try them.
+## Development
 
-## Project layout
+The server is Python (FastAPI and SQLite). The page is plain HTML, CSS and JavaScript with no build step.
 
 | Path | Contents |
 |---|---|
-| `server/app/` | FastAPI server, all rules, SQLite and security (Python) |
+| `server/app/` | API, rules, storage and security |
 | `server/tests/` | pytest suite |
-| `web/` | The page: `index.html`, `styles.css`, `js/` (vanilla JS) |
-| `web/tests/` | `node:test` tests for the renderers, addresses and the focus timer |
+| `web/` | The page, its scripts and their tests |
+| `tools/deploy/` | Files for running on a server |
 | `tools/demo.py` | Demo data server |
-| `tools/importer/` | Java CSV importer, parked until v2 |
-| `start.py` | One-command launcher |
+| `tools/importer/` | Java CSV importer, parked |
+| `start.py` | Launcher |
 
-## Roadmap
+To try Compass with a year of made-up data, run `python start.py` once, then start the demo on port 8770. It writes `demo.db` and leaves your `compass.db` alone.
 
-- **v2:** the focus timer (done), then Study page depth (goal steps, plain-words dates) and reminders. After that: TickTick and Google Calendar as data sources, an optional AI assistant, and Movement (steps read from another app, using the parked importer).
-- **v3:** points, levels and avatars.
+```bash
+.venv/bin/python tools/demo.py            # macOS / Linux
+```
+
+```powershell
+.venv\Scripts\python.exe tools\demo.py    # Windows
+```
+
+To run the tests, activate `.venv`, then run these (the web tests need Node.js 21 or newer):
+
+```bash
+pip install -r server/requirements-dev.txt
+python -m pytest server/tests
+node --test "web/tests/*.test.js"
+```
+
+While Compass is running, `http://127.0.0.1:8765/docs` lists the API endpoints.
 
 ## License
 
@@ -92,4 +131,4 @@ While the server runs, `http://127.0.0.1:8765/docs` lists every API endpoint and
 - You can run Compass for yourself, change it to suit you, and share your version for free under the same terms.
 - You can't sell it, or anything built on it, or use it commercially in any other way.
 
-The fonts and icons keep their own licenses: [fonts](web/fonts/FONTS-LICENSE.txt), [DSEG7](web/fonts/DSEG-LICENSE.txt), [Tabler icons](web/icons/TABLER-LICENSE.txt), [AI company logos](web/icons/ai/README.md).
+The fonts and icons keep their own licenses: [fonts](web/fonts/FONTS-LICENSE.txt), [Tabler icons](web/icons/TABLER-LICENSE.txt), [AI company logos](web/icons/ai/README.md).

@@ -15,17 +15,17 @@ You said Compass repeats a lot of information and shows it in paragraphs. I read
 | "10 minutes in the evening" tip | Home, Work, Insights |
 | Sleep patterns (caffeine, social evening) | Sleep, Insights |
 
-**You chose:** rows and numbers, one action line on Home, comparison bars, and ideas from the Taste Library dashboards.
+**You chose:** rows and numbers, one action line on Home, comparison bars, and ideas from reference dashboards.
 
 ## Approaches
 1. **Server sends labels and values (picked).** Fixes the cause: panels can no longer write their own sentence about a number.
 2. Hide or shorten sentences in the page only. Quicker, but the repeats stay in the API and creep back.
 3. Full redesign. Rejected: you already fixed the gauge, glows and layout.
 
-## Taken from the Taste Library
-- **Big number, small label, tiny change note** (pm-teal, coral clinic, glass v43): Insights' week tiles.
-- **One highlighted card per page** (pm-teal, glass v43, rose glass): a flat wash of the page's own hue.
-- **A share always says what it is of** (coral clinic): "13 h 45 min of 16 h".
+## Taken from the references
+- **Big number, small label, tiny change note:** Insights' week tiles.
+- **One highlighted card per page:** a flat wash of the page's own hue.
+- **A share always says what it is of:** "13 h 45 min of 16 h".
 - **Key figure visible, detail on tap** (Oura Vitals): folds.
 
 Not taken: new accents, photos, count-ups, floating rails, or anyone's names, copy or exact layout.
