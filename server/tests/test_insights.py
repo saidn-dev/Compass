@@ -31,8 +31,8 @@ def test_sleep_to_study_pattern():
     d = days({**{b: {"sleep_hours": 8, "study_hours": 3} for b in (1, 2, 3, 4)},
               **{b: {"sleep_hours": 6, "study_hours": 1} for b in (5, 6, 7, 8)}})
     got = find_patterns(d, settings("sleep", "study"), TODAY)
-    assert got[0]["text"] == "On days after 7.5+ h of sleep you studied 3 h on average, against 1 h on other days."
-    assert got[0]["detail"] == "4 days against 4, from the last 4 weeks."
+    assert got[0] == {"title": "7.5+ h of sleep", "measure": "study", "unit": "h", "with": 3, "without": 1,
+                      "n_with": 4, "n_without": 4, "count": "days", "max": 3}
 
 
 def test_pattern_needs_three_days_on_each_side():
@@ -51,8 +51,8 @@ def test_tag_pattern():
     d = days({**{b: {"study_hours": 1, "tags": ["caffeine"]} for b in (1, 2, 3)},
               **{b: {"study_hours": 3} for b in (4, 5, 6)}})
     got = find_patterns(d, settings("study"), TODAY)
-    assert [p["text"] for p in got] == [
-        "On days tagged Caffeine late you studied 1 h on average, against 3 h on other days."]
+    assert got == [{"title": "Caffeine late", "measure": "study", "unit": "h", "with": 1, "without": 3,
+                    "n_with": 3, "n_without": 3, "count": "days", "max": 3}]
 
 
 def test_a_tag_is_set_against_the_night_after_it_on_the_sleep_page_only():
@@ -70,7 +70,8 @@ def test_mood_pattern():
     d = days({**{b: {"sleep_hours": 8, "mood": 4} for b in (1, 2, 3)},
               **{b: {"sleep_hours": 6, "mood": 2} for b in (4, 5, 6)}})
     got = find_patterns(d, settings("sleep"), TODAY)
-    assert got[0]["text"] == "On days after 7.5+ h of sleep your mood averaged 4 out of 5, against 2 on other days."
+    assert got[0] == {"title": "7.5+ h of sleep", "measure": "mood", "unit": "of 5", "with": 4, "without": 2,
+                      "n_with": 3, "n_without": 3, "count": "days", "max": 5}
 
 
 def test_patterns_only_use_modules_that_are_on_and_the_last_four_weeks():
@@ -91,7 +92,7 @@ def test_patterns_biggest_difference_first_and_at_most_five():
         entries[b] = {"sleep_hours": 6, "study_hours": 1, "work_hours": 2, "mood": 2}
     got = find_patterns(days(entries), settings("sleep", "study", "work"), TODAY)
     assert len(got) == 5
-    assert "studied 4 h" in got[0]["text"]
+    assert (got[0]["title"], got[0]["measure"], got[0]["with"], got[0]["max"]) == ("7.5+ h of sleep", "study", 4, 4)
 
 
 # --- streaks ---
@@ -173,32 +174,31 @@ def test_review_compares_this_week_with_the_one_before():
     r = build_review(days(entries), settings("sleep", "study"), TODAY)
     assert r["range"] == "7 Nov to 13 Nov"
     sleep, study = r["modules"]
-    assert sleep["value_text"] == "7.6 h average a night"
-    assert sleep["change_text"] == "Up from 6 h."
-    assert sleep["best"] == "Best day: Tuesday (8.5 h)."
+    assert (sleep["value"], sleep["unit"], sleep["period"], sleep["change"]) == (7.6, "h", "average a night", "up from 6 h")
+    assert "value_text" not in sleep and "change_text" not in sleep and "best" not in sleep
     assert (sleep["score"], sleep["score_label"], sleep["previous_score"]) == (100, "Optimal", 80)
-    assert study["value_text"] == "16 h in the last 7 days"
-    assert study["change_text"] == "Up from 7 h."
+    assert (study["value"], study["unit"], study["period"], study["change"]) == (16, "h", None, "up from 7 h")
     assert r["score"] == {"value": 100, "previous": 69, "label": "Optimal", "headline": "Right on course",
                           "text": "Up 31 from the week before."}
-    assert r["change"] == "Keep doing what you're doing."
+    assert "change" not in r
 
 
-def test_review_with_nothing_before_and_something_to_change():
+def test_review_with_nothing_before_has_no_change():
     entries = {b: {"sleep_hours": 7.5, "study_hours": 1} for b in range(0, 7)}
     r = build_review(days(entries), settings("sleep", "study"), TODAY)
-    assert r["modules"][1]["change_text"] == "Nothing logged the week before."
+    assert all(m["change"] is None for m in r["modules"])
+    assert "change" not in r
     assert r["score"]["text"] == ""
-    assert r["change"] == "One thing to change: do one 30-minute study block on your nearest deadline."
 
 
 def test_review_with_no_data():
     r = build_review([], settings("sleep"), TODAY)
-    assert r["modules"][0]["value_text"] == "Nothing logged"
-    assert r["modules"][0]["change_text"] == ""
-    assert r["modules"][0]["best"] is None
+    assert r["modules"][0]["value"] is None
+    assert r["modules"][0]["period"] == "average a night"
+    assert r["modules"][0]["change"] is None
+    assert "best" not in r["modules"][0]
     assert r["score"]["value"] is None
-    assert r["change"] is None
+    assert "change" not in r
     assert r["extras"] == []
 
 
@@ -209,9 +209,9 @@ def test_review_extras_habits_tasks_and_mood():
     entries.update({b: {"sleep_hours": 7.5, "habits": {"h1": False}, "mood": 2} for b in range(7, 11)})
     r = build_review(days(entries), s, TODAY)
     assert r["extras"] == [
-        "Habits: 50% done, up from 0%.",
-        "Focus tasks: 4 of 8 done.",
-        "Mood: 4 out of 5 on average, up from 2.",
+        {"label": "Habits", "value": "50%", "note": "up from 0%"},
+        {"label": "Focus tasks", "value": "4 of 8 done", "note": None},
+        {"label": "Mood", "value": "4 out of 5", "note": "up from 2"},
     ]
 
 
@@ -221,7 +221,10 @@ def test_review_extras_focus_sessions_after_focus_tasks():
     entries = {0: {"tasks": [{"text": "a", "done": True}], "sessions": sessions},
                8: {"sessions": sessions[:1]}}
     r = build_review(days(entries), s, TODAY)
-    assert r["extras"] == ["Focus tasks: 1 of 1 done.", "Focus sessions: 3 (2 h 30 min), up from 50 min."]
+    assert r["extras"] == [
+        {"label": "Focus tasks", "value": "1 of 1 done", "note": None},
+        {"label": "Focus sessions", "value": "3 · 2 h 30 min", "note": "up from 50 min"},
+    ]
 
 
 # --- history, carry-over, bedtime guidance ---
@@ -295,7 +298,7 @@ def test_tonights_bedtime_needs_a_schedule():
 
 def test_build_insights_has_every_part():
     got = build_insights([], settings("sleep"), TODAY)
-    assert set(got) == {"date", "review", "patterns", "streaks", "shield", "focus_report"}
+    assert set(got) == {"date", "review", "story", "patterns", "streaks", "shield", "focus_report"}
 
 
 # --- what moves your sleep: a day's tags against the night after it ---

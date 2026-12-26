@@ -121,6 +121,21 @@ function addMonths(today, n) {
   return makeDate(year, month, Math.min(d.getUTCDate(), last));
 }
 
+// The same words for a day that has been: "yesterday", "20 Dec" and "Monday" mean the last one, not the next.
+export function parsePastDate(text, today) {
+  if (String(text ?? "").trim().toLowerCase() === "yesterday") return { date: addDays(today, -1) };
+  const read = parseDate(text, today);
+  if (!read?.date || read.date <= today || /\d{4}|\bin\b|tomorrow|next/i.test(text)) return read;
+  if (!/\d/.test(text)) return { date: addDays(read.date, -7) };
+  return parseDate(`${shortDate(read.date).replace(/ \d{4}$/, "")} ${Number(read.date.slice(0, 4)) - 1}`, today);
+}
+
+// "2026-12-05" -> "5 Dec 2026", which parseDate reads back.
+export function shortDate(date) {
+  const d = toUtc(date);
+  return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 // "Fri 5 Dec 2026 · in 15 days": what a date the user typed was read as.
 export function dateHint(date, today) {
   const d = toUtc(date);
@@ -130,6 +145,6 @@ export function dateHint(date, today) {
   else if (days === 0) when = "today";
   else if (days === 1) when = "tomorrow";
   else when = `in ${days} days`;
-  const label = `${SHORT_DAYS[weekdayOf(date)]} ${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const label = `${SHORT_DAYS[weekdayOf(date)]} ${shortDate(date)}`;
   return `${label} · ${when}`;
 }

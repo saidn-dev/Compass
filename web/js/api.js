@@ -37,10 +37,17 @@ async function request(method, path, body, extraHeaders = {}) {
       error ? error.message : `The server answered with error ${response.status}.`,
     );
   }
+  if (method !== "GET") told();
   return data;
 }
 
+// Told after anything is saved, so the menu can ask for today's marks again.
+let told = () => {};
+export const onSaved = (fn) => { told = fn; };
+
 export const getAreas = () => request("GET", "/api/areas");
+export const getNav = (date) => request("GET", `/api/nav?date=${date}`);
+export const getPlan = (date) => request("GET", `/api/plan?date=${date}`);
 export const getSettings = () => request("GET", "/api/settings");
 // Only the settings that changed, so a page left open elsewhere can't undo the rest.
 export const patchSettings = (changes) => request("PATCH", "/api/settings", changes);
@@ -56,6 +63,16 @@ export const patchDay = (date, changes) => request("PATCH", `/api/days/${date}`,
 export const postSession = (date, session) => request("POST", `/api/days/${date}/sessions`, session);
 export const changeSession = (date, id, changes) => request("PATCH", `/api/days/${date}/sessions/${encodeURIComponent(id)}`, changes);
 export const deleteSession = (date, id) => request("DELETE", `/api/days/${date}/sessions/${encodeURIComponent(id)}`);
+// The optional AI. Setup and topics answer with a draft and save nothing; preview: true shows what would be sent and sends nothing.
+// The key and the cap can only be changed on the computer Compass runs on.
+export const getAi = () => request("GET", "/api/ai");
+// agreed: true only once the person said yes to what is sent and to whom; the server refuses the key without it.
+// provider: "gemini", "openai" or "claude". The key is only ever sent to that company.
+export const putAiKey = (provider, key, agreed) => request("PUT", "/api/ai/key", { provider, key, agreed });
+export const deleteAiKey = () => request("DELETE", "/api/ai/key");
+export const putAiCap = (dollars) => request("PUT", "/api/ai/cap", { monthly_cap: dollars });
+export const postAiSetup = (text, today, preview = false) => request("POST", "/api/ai/setup", { text, today, preview });
+export const postAiTopics = (text, today, preview = false) => request("POST", "/api/ai/topics", { text, today, preview });
 // answer: { goal, topic, rating, date }; replies with the settings.
 export const rateTopic = (answer) => request("POST", "/api/study/review", answer);
 export const exportData = () => request("GET", "/api/export");

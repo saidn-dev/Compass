@@ -10,7 +10,7 @@ A local, single-user life dashboard. You log a few numbers a day (sleep, study, 
 |---|---|
 | **Home** | A score chip per module, the Compass score (0-100) with a headline, today's brief, focus tasks, goals, notes and habits |
 | **Module pages** | Sleep, Study and Work each get a page: this week's score on an arc gauge, today's log, the last 7 days and 12 weeks as bars, contributor pills you tap for detail, and the module's goal or schedule. Sleep adds a morning rating, sleep debt, a Nights chart of bed and wake times, and what moves your sleep |
-| **Daily brief** | 3-4 rules-based sentences: the area furthest behind, one pattern, one action under 30 minutes |
+| **Daily brief** | 3-4 rules-based sentences: the area furthest behind (or the one you chose to improve first), one pattern, one action under 30 minutes |
 | **Insights** | Weekly review against the week before, patterns from the last 4 weeks, and streaks |
 | **Check-in** | Mood (1-5), tags for the day and a rest-day box; rest days lower that week's Study and Work targets |
 | **Focus, habits, goals, notes** | Focus tasks, as many as you like (yesterday's unfinished ones offered again), a 7-day habit grid, up to 3 goals, a daily note |
@@ -18,11 +18,11 @@ A local, single-user life dashboard. You log a few numbers a day (sleep, study, 
 | **Focus page** | One place to start the shared Study/Work timer (Timer or Stopwatch), with today and this-week totals by area and a 14-day session log; its stats page has Day/Week/Month views with a focus split ring, the year grid, a level and badges. A daily focus goal, notes on sessions, estimated pomos per task, and break, auto-start and strict-mode options in Settings |
 | **Your data** | Export to one JSON file, import it back, or delete everything |
 
-Default targets: Sleep 7.5 h a night, Study 12 h a week, Work 16 h a week. **A blank is a gap, never zero:** a missing value never counts against you. Compass gives no medical or financial advice and makes no AI calls.
+Default targets: Sleep 7.5 h a night, Study 12 h a week, Work 16 h a week. **A blank is a gap, never zero:** a missing value never counts against you. Compass gives no medical or financial advice and makes no AI calls unless you connect one with your own key.
 
 ## Privacy
 
-Compass talks only to its own server, with no CDN, online fonts or analytics. By default the server listens on `127.0.0.1` only (see *Phone on the same Wi-Fi* for the one exception), rejects foreign `Host` and `Origin` headers, accepts only JSON writes, and needs an `X-Confirm: delete-all` header to delete your data. Data lives in `compass.db`, which git ignores.
+Compass talks only to its own server, with no CDN, online fonts or analytics. The one exception is optional AI: if you add your own key for Gemini, OpenAI or Claude, the text you give an AI feature is sent to that company (Google, OpenAI or Anthropic) and to no other. On Gemini's free plan Google may use and read it, and the app says so before you agree. The key is kept in your system's password store (on a server without one, in a file only Compass can read), never in backups. By default the server listens on `127.0.0.1` only (see *Phone on the same Wi-Fi* and *Online* for the exceptions), rejects foreign `Host` and `Origin` headers, accepts only JSON writes, and needs an `X-Confirm: delete-all` header to delete your data. Data lives in `compass.db`, which git ignores.
 
 ## Getting started
 
@@ -45,9 +45,13 @@ python start.py --lan            # prints the address to open on the phone
 
 The laptop never needs the passcode; other devices get a sign-in page and stay signed in for 90 days. Setting a new passcode signs every device out. Five wrong passcodes pause sign-in, longer each time. Only plain IP addresses on the home network are accepted as the address, and the traffic is not encrypted, so use it on your own Wi-Fi only. On the phone, **Add to Home Screen** gives Compass its own icon. If a firewall is on, allow the port from your home network (for ufw: `sudo ufw allow from 192.168.0.0/16 to any port 8765 proto tcp`).
 
+### Online
+
+To use Compass anywhere, with the laptop off, run it on your own server behind HTTPS and a password: see [docs/online.md](docs/online.md).
+
 ### Demo data
 
-After the first run, this starts a second copy on port 8770 with 12 weeks of made-up data in `demo.db` (your `compass.db` is not touched):
+After the first run, this starts a second copy on port 8770 with a year of made-up data in `demo.db` (your `compass.db` is not touched):
 
 ```bash
 .venv\Scripts\python.exe tools\demo.py    # Windows

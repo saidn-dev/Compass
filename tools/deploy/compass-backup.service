@@ -1,0 +1,25 @@
+[Unit]
+Description=Compass backup
+
+[Service]
+Type=oneshot
+User=compass
+Group=compass
+WorkingDirectory=/srv/apps/compass/code/server
+EnvironmentFile=/srv/apps/compass/compass.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/apps/compass/venv/bin/python -m app.admin backup /srv/apps/compass/data/compass.db /srv/apps/compass/data/backups
+UMask=0077
+MemoryMax=300M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/apps/compass/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=

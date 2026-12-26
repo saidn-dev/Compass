@@ -6,26 +6,20 @@ Everything is worked out from the days you logged; "today" always comes from the
 from datetime import date, timedelta
 
 from app.areas import Area, area_score, area_value, effective_target, last_n_dates, score_words
-from app.brief import WEEKDAYS, _fmt, round_value
-from app.focus import focus_review_line, only_modules
+from app.brief import _fmt, round_value
+from app.focus import duration_text, focus_review_row, only_modules
 from app.lists import habit_completion
 from app.models import TAGS, Settings
-from app.pages import PERIODS
 from app.progress import focus_report
 from app.settings_rules import AREAS_BY_ID, target_for
 from app.sleep import LATE_GRACE_MINUTES, minutes_late
-from app.tonight import sleep_tip
-from app.week_plan import outcomes_line
-from app.work import work_tip
+from app.week_plan import outcomes_row
 
 PATTERN_DAYS = 28          # patterns look at the last 4 weeks
 MIN_PATTERN_DAYS = 3       # days needed on each side of a comparison
 MIN_PATTERN_DIFFERENCE = 0.15
 MAX_PATTERNS = 5
 HISTORY_WEEKS = 12
-
-VERBS = {"sleep": "slept", "study": "studied", "work": "worked"}
-
 
 def _short_date(date_key: str) -> str:
     """"2026-11-07" -> "7 Nov"."""
@@ -52,49 +46,40 @@ def _compare(days: list[dict], in_group, field: str) -> tuple[float, float, int,
 
 
 def find_patterns(days: list[dict], settings: Settings, today: str) -> list[dict]:
-    """Sentences like "On days after 7.5+ h of sleep you studied 3 h on average, against 1 h on other days."
-
-    Compares days in a group (slept enough, or carrying a tag) with the other days of the
-    last 4 weeks. Needs 3 days on each side and a difference of 15% or more. A tag is set
-    against the night after it, never the one before: those are sleep_patterns, on the Sleep page.
+    """The last 4 weeks' patterns as comparison bars: days after enough sleep or with a tag
+    against the other days. Needs 3 days on each side and a difference of 15% or more. A tag is
+    set against the night after it, never the one before: those are sleep_patterns, on Sleep.
     """
     window = set(last_n_dates(today, PATTERN_DAYS))
     recent = [d for d in days if d["date"] in window]
     modules = settings.modules
 
-    groups = []  # (how the sentence starts, the test for a day, the area the group is about)
+    groups = []  # (bar title, the test for a day, the area the group is about)
     if "sleep" in modules:
         enough = target_for(settings, "sleep").target
 
         def slept_enough(d, enough=enough):
             return None if d.get("sleep_hours") is None else d["sleep_hours"] >= enough
 
-        groups.append((f"On days after {_fmt(enough)}+ h of sleep", slept_enough, "sleep"))
+        groups.append((f"{_fmt(enough)}+ h of sleep", slept_enough, "sleep"))
     for tag, label in TAGS.items():
-        groups.append((f"On days tagged {label}", lambda d, tag=tag: tag in d.get("tags", []), None))
+        groups.append((label, lambda d, tag=tag: tag in d.get("tags", []), None))
 
     found = []
-    for start, in_group, about in groups:
+    for title, in_group, about in groups:
         for area_id in modules:
             if area_id == about or area_id == "sleep":
                 continue
             area = AREAS_BY_ID[area_id]
             result = _compare(recent, in_group, area.field)
             if result:
-                a, b, n_a, n_b = result
-                text = (f"{start} you {VERBS[area_id]} {_fmt(a)} {area.unit} on average, "
-                        f"against {_fmt(b)} {area.unit} on other days.")
-                found.append((abs(a - b) / max(a, b), text, n_a, n_b))
+                found.append(_pattern(title, area_id, area.unit, result, "days"))
         result = _compare(recent, in_group, "mood")
         if result:
-            a, b, n_a, n_b = result
-            text = f"{start} your mood averaged {_fmt(a)} out of 5, against {_fmt(b)} on other days."
-            found.append((abs(a - b) / max(a, b), text, n_a, n_b))
+            found.append(_pattern(title, "mood", "of 5", result, "days", 5))
 
-    ranked = [(size, text, f"{n_a} days against {n_b}, from the last 4 weeks.") for size, text, n_a, n_b in found]
-    ranked.sort(key=lambda p: -p[0])
-    return [{"text": text, "detail": detail} for _, text, detail in ranked[:MAX_PATTERNS]]
-
+    found.sort(key=lambda p: -abs(p["with"] - p["without"]) / max(p["with"], p["without"]))
+    return found[:MAX_PATTERNS]
 
 MAX_SLEEP_PATTERNS = 3
 
@@ -254,17 +239,18 @@ def _overall(scores: list[int | None]) -> int | None:
     return round(sum(present) / len(present)) if present else None
 
 
-def _change(now: float, before: float | None, unit: str = "") -> str:
-    """"up from 6 h", "down from 6 h", "same as the week before", or "" with nothing before."""
+def _change(now: float, before: float | None, unit: str = "") -> str | None:
+    """"up from 6 h", "down from 6 h", "same as the week before", or None with nothing before."""
     if before is None:
-        return ""
+        return None
     if now == before:
         return "same as the week before"
     return f"{'up' if now > before else 'down'} from {_fmt(before)}{unit}"
 
 
 def build_review(days: list[dict], settings: Settings, today: str) -> dict:
-    """The last 7 days against the 7 before: each module, the overall score, and one thing to change."""
+    """The last 7 days against the 7 before: each module's value and score, plus rows for habits,
+    tasks, focus sessions, weekly outcomes and mood."""
     dates = last_n_dates(today, 14)
     by_date = {d["date"]: d for d in days}
     before = [by_date.get(k, {"date": k}) for k in dates[:7]]
@@ -275,24 +261,12 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
         area = AREAS_BY_ID[area_id]
         value, score = _week_numbers(area, settings, week)
         previous, previous_score = _week_numbers(area, settings, before)
-
-        if value is None:
-            value_text, change_text = "Nothing logged", ""
-        else:
-            value_text = f"{_fmt(value)} {area.unit} {'in the ' if area.aggregate == 'sum' else ''}{PERIODS[area.aggregate]}"
-            change = _change(value, previous, f" {area.unit}")
-            change_text = f"{change[0].upper()}{change[1:]}." if change else "Nothing logged the week before."
-
-        best = None
-        logged = [(d[area.field], d["date"]) for d in week if d.get(area.field) is not None]
-        if len(logged) >= 2 and target_for(settings, area_id).mode == "up":
-            top, top_date = max(logged)
-            weekday = WEEKDAYS[date.fromisoformat(top_date).weekday()]
-            best = f"Best day: {weekday} ({_fmt(round_value(area, top))} {area.unit})."
-
-        modules.append({"id": area.id, "label": area.label, "value_text": value_text, "change_text": change_text,
-                        "score": score, "score_label": score_words(score, target_for(settings, area_id).mode)[0],
-                        "previous_score": previous_score, "best": best})
+        change = None if value is None else _change(value, previous, f" {area.unit}")
+        modules.append({"id": area.id, "label": area.label, "value": value, "unit": area.unit,
+                        "period": "average a night" if area.aggregate == "avg" else None,
+                        "change": change, "score": score,
+                        "score_label": score_words(score, target_for(settings, area_id).mode)[0],
+                        "previous_score": previous_score})
 
     overall = _overall([m["score"] for m in modules])
     overall_before = _overall([m["previous_score"] for m in modules])
@@ -311,15 +285,16 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
     if done is not None:
         done_before = habit_completion([d for d in before if "habits" in d], habits)
         change = _change(round(done), None if done_before is None else round(done_before), "%")
-        extras.append(f"Habits: {round(done)}% done{', ' + change if change else ''}.")
+        extras.append({"label": "Habits", "value": f"{round(done)}%", "note": change})
     tasks = [t for d in week for t in d.get("tasks", [])]
     if tasks:
-        extras.append(f"Focus tasks: {sum(t['done'] for t in tasks)} of {len(tasks)} done.")
+        extras.append({"label": "Focus tasks", "value": f"{sum(t['done'] for t in tasks)} of {len(tasks)} done",
+                       "note": None})
     # Sessions of a switched-off module are left out, as on the Focus page.
-    focus = focus_review_line(only_modules(week, settings.modules), only_modules(before, settings.modules))
+    focus = focus_review_row(only_modules(week, settings.modules), only_modules(before, settings.modules))
     if focus:
         extras.append(focus)
-    outcomes = outcomes_line(by_date, today) if "work" in settings.modules else None
+    outcomes = outcomes_row(by_date, today) if "work" in settings.modules else None
     if outcomes:
         extras.append(outcomes)
     moods = [d["mood"] for d in week if d.get("mood") is not None]
@@ -327,25 +302,7 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
         moods_before = [d["mood"] for d in before if d.get("mood") is not None]
         now = round(_mean(moods), 1)
         change = _change(now, round(_mean(moods_before), 1) if moods_before else None)
-        extras.append(f"Mood: {_fmt(now)} out of 5 on average{', ' + change if change else ''}.")
-
-    scored = [m for m in modules if m["score"] is not None]
-    if not scored:
-        change_line = None
-    else:
-        weakest = min(scored, key=lambda m: m["score"])
-        if weakest["score"] >= 100:
-            change_line = "Keep doing what you're doing."
-        else:
-            area = AREAS_BY_ID[weakest["id"]]
-            mode = target_for(settings, area.id).mode
-            if area.id == "work":
-                tip = work_tip(settings.work, mode)
-            elif area.id == "sleep":
-                tip = sleep_tip(settings, week, area.suggestion)
-            else:
-                tip = area.suggestion
-            change_line = f"One thing to change: {tip[0].lower()}{tip[1:]}"
+        extras.append({"label": "Mood", "value": f"{_fmt(now)} out of 5", "note": change})
 
     return {
         "range": f"{_short_date(dates[7])} to {_short_date(dates[-1])}",
@@ -353,7 +310,117 @@ def build_review(days: list[dict], settings: Settings, today: str) -> dict:
                   "text": score_text},
         "modules": modules,
         "extras": extras,
-        "change": change_line,
+    }
+
+# --- the week's story ---
+
+STORY_MIN_LOGGED = 4   # days with anything logged before a name is given to any of them
+STORY_MIN_NIGHTS = 4
+STORY_MIN_DAYS = 3     # finished days of work and study
+STORY_MIN_MOODS = 4
+
+
+def _story_day(settings: Settings, by_date: dict[str, dict], key: str) -> dict:
+    """A day and the night before it (sleep is logged on the day you wake). None: not logged, or off."""
+    d = by_date.get(key, {})
+    on = settings.modules
+    return {"date": key, "sleep": d.get("sleep_hours") if "sleep" in on else None,
+            "study": d.get("study_hours") if "study" in on else None,
+            "work": d.get("work_hours") if "work" in on else None,
+            "mood": d.get("mood"), "rest": d.get("rest") is True}
+
+
+def _effort(day: dict) -> float | None:
+    """Study plus work, on days where either is logged."""
+    logged = [h for h in (day["study"], day["work"]) if h is not None]
+    return sum(logged) if logged else None
+
+
+def _pick(pairs: list[tuple[str, float]], most: bool) -> tuple[str, float]:
+    """The biggest or smallest (date, value). A tie goes to the later day."""
+    best = max if most else min
+    return best(reversed(pairs), key=lambda p: p[1])
+
+
+def _night_beat(days: list[dict]) -> tuple[str, str, str, str] | None:
+    """(id, date, label, value text) of the night that stands out, or None."""
+    nights = [(d["date"], d["sleep"]) for d in days if d["sleep"] is not None]
+    if len(nights) < STORY_MIN_NIGHTS:
+        return None
+    mean = _mean([v for _, v in nights])
+    for most, label in ((False, "Shortest night"), (True, "Longest night")):
+        key, hours = _pick(nights, most)
+        if abs(hours - mean) >= 1 - 1e-9:
+            return "night", key, label, duration_text(hours * 60)
+    return None
+
+
+def _day_beat(days: list[dict]) -> tuple[str, str, str, str] | None:
+    """The fullest day before today (today isn't over), when it is well over the others."""
+    done = [(d["date"], _effort(d)) for d in days[:-1] if _effort(d) is not None]
+    if len(done) < STORY_MIN_DAYS:
+        return None
+    key, hours = _pick(done, True)
+    if not hours or hours < 1.25 * _mean([v for _, v in done]) - 1e-9:
+        return None
+    return "day", key, "Fullest day", duration_text(hours * 60)
+
+
+def _mood_beat(days: list[dict]) -> tuple[str, str, str, str] | None:
+    moods = [(d["date"], d["mood"]) for d in days if d["mood"] is not None]
+    if len(moods) < STORY_MIN_MOODS:
+        return None
+    mean = _mean([v for _, v in moods])
+    for most, label in ((False, "Lowest mood"), (True, "Best mood")):
+        key, mood = _pick(moods, most)
+        if abs(mood - mean) >= 1 - 1e-9:
+            return "mood", key, label, f"{mood} of 5"
+    return None
+
+
+def _headline(days: list[dict], beats: dict[str, tuple[str, str]]) -> str:
+    """The first that is true. beats: id -> (date, label). "Before" and "after", never "because"."""
+    night, night_label = beats.get("night", (None, ""))
+    mood, mood_label = beats.get("mood", (None, ""))
+    full = beats.get("day", (None, ""))[0]
+    short = night if night_label == "Shortest night" else None
+    long = night if night_label == "Longest night" else None
+    finished = [(d["date"], _effort(d)) for d in days[:-1] if _effort(d) is not None and not d["rest"]]
+    lightest = _pick(finished, False)[0] if finished else None
+    after_full = (date.fromisoformat(full) + timedelta(days=1)).isoformat() if full else None
+    if short and short == lightest:
+        return "Your shortest night came before your lightest day."
+    if short and short == mood and mood_label == "Lowest mood":
+        return "Your lowest mood came after your shortest night."
+    if short and short == after_full:
+        return "Your shortest night came after your fullest day."
+    if long and long == mood and mood_label == "Best mood":
+        return "Your best mood came after your longest night."
+    if long and long == full:
+        return "Your fullest day came after your longest night."
+    if not beats:
+        return "A steady week, with no day far from the others."
+    key, label = next(beats[i] for i in ("day", "night", "mood") if i in beats)
+    return f"Your {label.lower()} was {date.fromisoformat(key):%A}."
+
+
+def week_story(days: list[dict], settings: Settings, today: str) -> dict:
+    """The last 7 days and the 7 before, day by day, with up to three of them named."""
+    by_date = {d["date"]: d for d in days}
+    rows = [_story_day(settings, by_date, k) for k in last_n_dates(today, 14)]
+    before, week = rows[:7], rows[7:]
+    logged = sum(any(d[f] is not None for f in ("sleep", "study", "work", "mood")) for d in week)
+    found = []
+    if logged >= STORY_MIN_LOGGED:
+        found = [b for b in (_night_beat(week), _day_beat(week), _mood_beat(week)) if b]
+        headline = _headline(week, {i: (key, label) for i, key, label, _ in found})
+    else:
+        headline = f"The story starts after {STORY_MIN_LOGGED} logged days."
+    return {
+        "days": week, "before": before, "logged": logged, "headline": headline,
+        "sleep_target": target_for(settings, "sleep").target if "sleep" in settings.modules else None,
+        "beats": [{"id": i, "date": key, "label": label, "text": f"{date.fromisoformat(key):%a} {_short_date(key)}, {value}"}
+                  for i, key, label, value in found],
     }
 
 
@@ -361,6 +428,7 @@ def build_insights(days: list[dict], settings: Settings, today: str) -> dict:
     return {
         "date": today,
         "review": build_review(days, settings, today),
+        "story": week_story(days, settings, today),
         "patterns": find_patterns(days, settings, today),
         "streaks": find_streaks(days, settings, today),
         "shield": active_shield(settings, today),

@@ -42,8 +42,8 @@ def test_every_page_names_the_same_bedtime_tonight():
     s, week = sleeper(), SHORT[-7:]
     assert tonight_bedtime(s, week)[0] == "22:00"
     assert sleep_tip(s, week, "") == "Be in bed by 22:00 tonight."
-    assert "be in bed by 22:00 tonight" in build_brief(week, s, TODAY)["sentences"][2]
-    assert build_review(SHORT, s, TODAY)["change"] == "One thing to change: be in bed by 22:00 tonight."
+    assert build_brief(week, s, TODAY)["action"] == "Be in bed by 22:00 tonight."
+    assert "change" not in build_review(SHORT, s, TODAY)
 
 
 def test_tonight_card_says_the_time_and_how_far_it_moved():

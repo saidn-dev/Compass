@@ -5,6 +5,9 @@ passcode. Any other device gets a sign-in page, and after the right passcode a
 signed cookie that lasts LOGIN_DAYS. The passcode is kept only as a scrypt hash in
 compass-lan.json (git-ignored), with the secret that signs the cookies; setting a
 new passcode makes a new secret, which signs every device out.
+
+Online (COMPASS_PUBLIC_HOST, see docs/online.md) the same sign-in is used, but nobody
+is let through without it: behind the web server, requests can look like the laptop's own.
 """
 import hashlib
 import hmac
@@ -24,11 +27,13 @@ from app.security import error_response
 COOKIE = "compass_session"
 LOGIN_DAYS = 90
 MIN_PASSCODE = 6
+MIN_ONLINE = 12        # the whole internet can try it, not only the home Wi-Fi
 MAX_TRIES = 5          # wrong passcodes in a row before a pause
 PAUSE_SECONDS = 60     # doubles with each further wrong passcode
 LOOPBACK = {"127.0.0.1", "::1"}
 # What the sign-in page needs before anyone has signed in.
-OPEN_PATHS = {"/login.html", "/api/login", "/styles.css", "/manifest.webmanifest", "/js/login.js"}
+OPEN_PATHS = {"/login.html", "/api/login", "/styles.css", "/manifest.webmanifest", "/js/login.js",
+              "/js/focusring.js"}
 OPEN_PREFIXES = ("/icons/",)
 
 
@@ -36,11 +41,12 @@ def _hash(passcode: str, salt: bytes) -> bytes:
     return hashlib.scrypt(passcode.encode("utf-8"), salt=salt, n=2**14, r=8, p=1)
 
 
-def save_passcode(path: Path, passcode: str) -> None:
-    if len(passcode) < MIN_PASSCODE:
-        raise ValueError(f"The passcode needs at least {MIN_PASSCODE} characters.")
+def save_passcode(path: Path, passcode: str, minimum: int = MIN_PASSCODE) -> None:
+    if len(passcode) < minimum:
+        raise ValueError(f"The passcode needs at least {minimum} characters.")
     salt = secrets.token_bytes(16)
-    data = {"salt": salt.hex(), "hash": _hash(passcode, salt).hex(), "secret": secrets.token_hex(32)}
+    data = {"salt": salt.hex(), "hash": _hash(passcode, salt).hex(), "secret": secrets.token_hex(32),
+            "online": len(passcode) >= MIN_ONLINE}
     path.write_text(json.dumps(data), encoding="utf-8")
     path.chmod(0o600)
 
@@ -53,6 +59,7 @@ class LanConfig:
         self.salt = bytes.fromhex(data["salt"])
         self.hash = bytes.fromhex(data["hash"])
         self.secret = bytes.fromhex(data["secret"])
+        self.online = data.get("online") is True  # long enough to be used online
         self.fails: dict[str, tuple[int, float]] = {}  # ip -> (wrong tries, paused until)
 
     def check(self, passcode: str) -> bool:
@@ -98,9 +105,10 @@ def _cookie(scope: Scope) -> str:
 class LanAuthMiddleware:
     """Lets the laptop through, and other devices only with a valid sign-in cookie."""
 
-    def __init__(self, app: ASGIApp, config: LanConfig) -> None:
+    def __init__(self, app: ASGIApp, config: LanConfig, online: bool = False) -> None:
         self.app = app
         self.config = config
+        self.online = online
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or self._allowed(scope):
@@ -114,7 +122,7 @@ class LanAuthMiddleware:
 
     def _allowed(self, scope: Scope) -> bool:
         client = scope.get("client")
-        if client and client[0] in LOOPBACK:
+        if not self.online and client and client[0] in LOOPBACK:
             return True
         path = scope["path"]
         if path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
@@ -126,7 +134,7 @@ class Login(BaseModel):
     passcode: str = Field(max_length=200)
 
 
-def login_router(config: LanConfig) -> APIRouter:
+def login_router(config: LanConfig, online: bool = False) -> APIRouter:
     router = APIRouter()
 
     @router.post("/api/login")
@@ -142,7 +150,7 @@ def login_router(config: LanConfig) -> APIRouter:
             return error_response(401, "wrong_passcode", "That passcode isn't right.")
         response = JSONResponse({"ok": True})
         response.set_cookie(COOKIE, config.token(now), max_age=LOGIN_DAYS * 86400,
-                            httponly=True, samesite="strict", path="/")
+                            httponly=True, samesite="strict", secure=online, path="/")
         return response
 
     return router

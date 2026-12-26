@@ -2,11 +2,11 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.exam_plan import goal_plan, study_plan
+from app.exam_plan import goal_plan, next_deadline, study_plan
 from app.grades import standing
 from app.models import Course, Settings, StudyGoal, Topic, normalize_day
 from app.review import due_date, rate_in_goals, rate_topic, review_list
-from app.study import renamed_goal, study_line
+from app.study import renamed_goal
 from app.study_hours import best_hours
 
 TODAY = "2026-12-23"  # a Wednesday
@@ -48,6 +48,7 @@ def test_a_missed_day_is_spread_over_the_rest():
     # Yesterday's share was 8 h over 5 days: 1 h 40 min (rounded up). Nothing was done.
     got = goal_plan(goal(), [day(3, ("Exam", 120, "10:00"))], TODAY)
     assert got["note"] == "Replanned after yesterday: 20 min more each day."
+    assert got["warning"] is None
     kept = [day(3, ("Exam", 120, "10:00")), day(1, ("Exam", 100, "10:00"))]
     assert goal_plan(goal(), kept, TODAY)["note"] is None
 
@@ -57,7 +58,9 @@ def test_a_goal_added_today_has_no_missed_day():
 
 
 def test_too_much_for_a_day_says_so():
-    assert goal_plan(goal(hours=100), [], TODAY)["note"].startswith("That's over 6 h a day.")
+    got = goal_plan(goal(hours=100), [], TODAY)
+    assert got["warning"].startswith("That's over 6 h a day.")
+    assert got["note"] is None
 
 
 def test_a_rest_day_moves_the_share_on_unless_the_exam_is_tomorrow():
@@ -82,14 +85,12 @@ def test_the_study_plan_adds_the_goals_up_soonest_first():
     assert study_plan(s.model_copy(update={"modules": ["work"]}), [], TODAY) is None
 
 
-def test_the_brief_says_what_the_deadline_needs_today():
-    s = Settings(modules=["study"], study_goals=[goal()])
-    plan = study_plan(s, [], TODAY)
-    assert study_line(s.study_goals, TODAY, plan)[0] == (
-        "Exam is in 4 days: 2 h 30 min more today keeps it on track.")
-    done = study_plan(s, [day(0, ("Exam", 150, "10:00"))], TODAY)
-    assert study_line(s.study_goals, TODAY, done)[0] == "Exam is in 4 days, and today's share is done."
-    assert study_line(s.study_goals, TODAY)[0] == "Exam is in 4 days."
+def test_next_deadline_only_when_the_plan_gives_it_no_share_today():
+    s = Settings(modules=["study"], study_goals=[{"name": "Exam", "date": "2026-12-27"}])
+    assert next_deadline(s, None, "2026-12-23") == {"name": "Exam", "days_left": 4}
+    assert next_deadline(s, {"items": [{"name": "Exam", "share": 35}]}, "2026-12-23") is None
+    assert next_deadline(s, {"items": [{"name": "Exam", "share": 0}]}, "2026-12-23") == {"name": "Exam", "days_left": 4}
+    assert next_deadline(s, None, "2026-12-28") is None
 
 
 # --- renaming a goal ---
@@ -205,7 +206,13 @@ def test_best_hours_block_early_starts_and_length():
     d += [day(b, ("Exam", 25, "20:00")) for b in range(6, 10)]
     got = best_hours(d, TODAY)
     assert got["best"] == {"start": "09:00", "end": "11:00"} and got["sessions"] == 14
-    assert got["lines"] == [
-        "Your strongest two hours are 09:00 to 11:00: 83% of your study time.",
-        "On days you start before noon you study 1 h 40 min on average, against 25 min when you start later.",
-        "Sessions of 26 to 50 min hold 83% of it."]
+    assert got["rows"] == [
+        {"label": "Strongest hours", "value": "09:00 to 11:00", "note": "83% of study time"},
+        {"label": "Start before noon", "value": "1 h 40 min a day", "note": "25 min when you start later"},
+        {"label": "Usual session", "value": "26 to 50 min", "note": "83% of study time"}]
+
+
+def test_best_hours_rows_leave_out_the_early_comparison_when_there_is_none():
+    d = [day(b, ("Exam", 50, "10:00"), ("Exam", 50, "11:00")) for b in range(1, 6)]
+    got = best_hours(d, TODAY)
+    assert [r["label"] for r in got["rows"]] == ["Strongest hours", "Usual session"]

@@ -27,8 +27,9 @@ def _home_network_ip(hostname: str | None) -> bool:
 
 
 class HostOriginMiddleware:
-    def __init__(self, app: ASGIApp, lan: bool = False) -> None:
+    def __init__(self, app: ASGIApp, lan: bool = False, public_host: str | None = None) -> None:
         self.app = app
+        self.public_host = public_host  # online, the one name Compass answers to
         self.lan = lan  # with --lan, the laptop's home-network address is allowed too
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -46,7 +47,10 @@ class HostOriginMiddleware:
     def _check(self, method: str, headers: dict[str, str]) -> JSONResponse | None:
         host = headers.get("host", "")
         hostname = urlsplit("//" + host).hostname
-        if hostname not in LOCAL_HOSTS and not (self.lan and _home_network_ip(hostname)):
+        if self.public_host:
+            if hostname != self.public_host:
+                return error_response(403, "forbidden_host", "Requests must go to Compass's own address.")
+        elif hostname not in LOCAL_HOSTS and not (self.lan and _home_network_ip(hostname)):
             return error_response(403, "forbidden_host", "Requests must go to 127.0.0.1 or localhost.")
 
         origin = headers.get("origin")

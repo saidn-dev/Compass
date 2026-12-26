@@ -272,7 +272,7 @@ def test_dashboard_has_brief_and_one_card_per_enabled_area(client):
     r = client.get("/api/dashboard?date=2026-10-21", headers=HOST)
     assert r.status_code == 200
     body = r.json()
-    assert body["brief"]["sentences"][0].startswith("Sleep")
+    assert body["brief"]["action"] == "Set a wind-down alarm 30 minutes before bed tonight."
     assert body["brief"]["facts"]
     assert [a["id"] for a in body["areas"]] == ["sleep", "study", "work"]
     by_id = {a["id"]: a for a in body["areas"]}
@@ -324,7 +324,8 @@ def test_dashboard_habits_grid_and_completion(client):
 def test_dashboard_with_all_gaps_asks_for_first_log(client):
     onboard(client)
     brief = client.get("/api/dashboard?date=2026-10-21", headers=HOST).json()["brief"]
-    assert brief == {"sentences": ["Log today's numbers to get your first brief."], "facts": []}
+    assert brief == {"action": "Log today's numbers to get your first brief.",
+                     "limit": None, "warning": None, "facts": []}
 
 
 def test_dashboard_defaults_to_today(client):
@@ -600,11 +601,11 @@ def test_dashboard_has_the_seven_dates(client):
 def test_dashboard_areas_carry_period_and_details(client):
     onboard(client)
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
-    assert area(d, "sleep")["period"] == "average a night"
+    assert area(d, "sleep")["period"] == "average, last 7 nights"
     assert area(d, "study")["period"] == "last 7 days"
     assert area(d, "work")["period"] == "last 7 days"
     assert area(d, "sleep")["details"] == {"title": "Your goal", "rows": [{"label": "Target", "value": "7.5 h a night"}]}
-    assert area(d, "study")["details"]["rows"] == [{"label": "", "value": "No study goals yet."}]
+    assert area(d, "study")["details"] == {"title": "Your goals", "rows": [], "goals": []}
     assert area(d, "work")["details"]["title"] == "Your work"
 
 
@@ -669,7 +670,8 @@ def test_a_week_of_rest_asks_for_nothing(client):
     d = client.get("/api/dashboard?date=2026-11-12", headers=HOST).json()
     assert area(d, "study")["target"] == 0
     assert area(d, "study")["score"] is None
-    assert d["brief"]["sentences"] == ["Log today's numbers to get your first brief."]
+    assert d["brief"] == {"action": "Log today's numbers to get your first brief.",
+                          "limit": None, "warning": None, "facts": []}
 
 
 def test_dashboard_history_tags_and_carry_over(client):
@@ -822,7 +824,7 @@ def test_session_minutes_count_on_the_dashboard_and_insights(client):
     assert area(d, "work")["value"] == 1
     assert d["focus"]["today"] == {"count": 2, "minutes": 90, "study": 30, "work": 60}
     review = client.get("/api/insights?date=2026-11-13", headers=HOST).json()["review"]
-    assert "Focus sessions: 2 (1 h 30 min)." in review["extras"]
+    assert {"label": "Focus sessions", "value": "2 · 1 h 30 min", "note": None} in review["extras"]
     # The day itself still holds only the typed-in hour.
     assert client.get(DAY_URL, headers=HOST).json()["study_hours"] == 1
 
@@ -890,3 +892,18 @@ def test_focus_endpoint_counts_achievements_from_every_saved_day(client):
     assert data["achievements"]["sessions"] == 2
     assert len(data["sessions"]) == 1  # the stats page's periods only reach 53 weeks
     assert len(data["year"]) == 53 * 7
+
+
+def test_improve_first_and_the_onboarding_screen_are_saved(client):
+    host = {"Host": "127.0.0.1:8765"}
+    assert client.get("/api/settings", headers=host).json()["onboarding_step"] is None
+    saved = client.patch("/api/settings", json={"improve_first": "study", "onboarding_step": "goals"}, headers=host).json()
+    assert (saved["improve_first"], saved["onboarding_step"]) == ("study", "goals")
+    for bad in ({"improve_first": "money"}, {"onboarding_step": "welcome"}):
+        assert client.patch("/api/settings", json=bad, headers=host).status_code == 422
+
+
+def test_a_task_keeps_a_real_time_of_day_and_drops_a_bad_one(client):
+    tasks = [{"text": "Call", "at": "08:00"}, {"text": "Walk", "at": "25:00"}]
+    saved = client.patch("/api/days/2026-12-26", json={"tasks": tasks}).json()["tasks"]
+    assert saved == [{"text": "Call", "done": False, "at": "08:00"}, {"text": "Walk", "done": False}]

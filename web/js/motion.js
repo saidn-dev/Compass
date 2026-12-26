@@ -1,8 +1,13 @@
-// Movement for Home, Settings, Focus and Focus stats; the styles that go with it are at the end of marble.css.
+// Movement for the pages in the marble look; the styles that go with it are at the end of marble.css.
 // The page is always put in its final state first and the way there is played on top, so a movement
 // that is cut short, or never starts, still leaves the page right.
 
-export const LOOK = new Set(["home", "settings", "focus", "focus-stats"]);
+// The pages that wear the marble look. A page joins by being named here and in index.html's first script;
+// app.js then puts data-look="marble" on <body>, which marble.css and modules.css are scoped to.
+import { BAR } from "./nav.js";
+import { logoDone } from "./opening.js";
+
+export const LOOK = new Set(["home", "settings", "focus", "focus-stats", "sleep", "study", "work", "insights"]);
 
 const OUT = "cubic-bezier(.23, 1, .32, 1)";
 const GLIDE = "cubic-bezier(.5, 0, .2, 1)";
@@ -153,7 +158,9 @@ export function scoresMove(view) {
 // --- The mark that travels: one lit shape that moves to the chosen link or choice ---
 
 const GROUPS = "#nav-links, #dashboard-view .mood-options, #focus-view .mood-options";
-const chosenIn = (group) => group.querySelector('[aria-current="page"], input:checked + span');
+// The menu holds links the phone's bar doesn't show, so the chosen one is the first that is drawn.
+const chosenIn = (group) => [...group.querySelectorAll('[aria-current="page"], input:checked + span')]
+  .find((el) => el.getClientRects().length > 0);
 let markedAt = -Infinity;
 const sizes = new ResizeObserver((entries) => {
   for (const { target } of entries) if (target.isConnected) placeMark(target, performance.now() - markedAt > 400);
@@ -459,6 +466,49 @@ export function lightRoom() {
     { duration: 2200, easing: "cubic-bezier(.35, .15, .6, 1)" });
 }
 
+// --- The menu: a mark closes into its check, and the phone's strip slides up ---
+
+// What the menu shows before it is drawn again.
+export const navNow = (links) => ({
+  drawn: links.childElementCount > 0,
+  strip: Boolean(links.querySelector("a.nav-strip")),
+  open: all(".nav-mark.is-open", links).map((mark) => mark.closest("a").getAttribute("href")),
+});
+
+export function navMoves(links, was) {
+  if (!was.drawn) return;
+  for (const mark of all(".nav-mark.is-logged", links)) {
+    if (was.open.includes(mark.closest("a").getAttribute("href")) && shown(mark)) closeMark(mark);
+  }
+  const strip = links.querySelector("a.nav-strip");
+  if (!strip || was.strip || !shown(strip)) return;
+  // On a phone on its side the strip stands in the row, so there is nothing to slide out of.
+  if (calm() || matchMedia("(max-height: 479px)").matches) {
+    fade(strip, 150);
+    return;
+  }
+  const high = strip.offsetHeight;
+  strip.animate([{ transform: `translateY(${high}px)`, clipPath: `inset(0 0 ${high}px)` }, { transform: "none", clipPath: "inset(0)" }], { duration: 260, easing: OUT });
+  links.parentElement.animate([{ clipPath: `inset(${high}px 0 0)` }, { clipPath: "inset(0)" }], { duration: 260, easing: OUT });
+}
+
+function closeMark(mark) {
+  const check = mark.querySelector("svg");
+  if (calm()) {
+    fade(check, 150);
+    return;
+  }
+  const ring = document.createElement("span");
+  ring.className = "nav-ring";
+  mark.append(ring); // a new drawing of the menu takes it away too
+  ring.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.2)" }], { duration: 140, easing: "ease-in", fill: "forwards" })
+    .finished.catch(() => {}).then(() => ring.remove());
+  const line = check.querySelector("path");
+  const length = line.getTotalLength();
+  line.animate([{ strokeDasharray: `${length} ${length + 4}`, strokeDashoffset: length + 2 }, { strokeDasharray: `${length} ${length + 4}`, strokeDashoffset: 0 }],
+    { duration: 160, delay: 80, easing: OUT, fill: "backwards" });
+}
+
 // --- The task goes to the timer ---
 
 let flight = null;
@@ -547,7 +597,8 @@ export function turnBadges(badges, seen) {
 
 // --- The opening: Rome and its line, then Home ---
 
-// index.html sets html[data-opening="wait"] before the first paint, when Compass is opened on Home:
+// It follows the logo (opening.js) the first time Compass is opened on Home, or every time if Settings says so.
+// index.html sets html[data-opening="wait"] before the first paint:
 // "wait" until Rome can be shown, "rome" while its line stands, "home" while Home's parts arrive.
 const root = document.documentElement;
 const SOFT = "cubic-bezier(.35, 0, .15, 1)"; // slow at both ends
@@ -557,10 +608,32 @@ let arrivals = [];
 let homeIsDrawn = false;
 let lineIsRead = false;
 
-if (root.dataset.opening) openWithRome();
+const ROME_KEY = "compass.rome"; // "seen" once it has played, "always" to play it every time
+
+export function romeAlways() {
+  try {
+    return localStorage.getItem(ROME_KEY) === "always";
+  } catch {
+    return false;
+  }
+}
+
+export function keepRome(always) {
+  try {
+    localStorage.setItem(ROME_KEY, always ? "always" : "seen");
+  } catch {
+    // Blocked: Rome doesn't play.
+  }
+}
+
+if (root.dataset.opening) {
+  clearTimeout(window.openingTimeout);
+  // Skipping the logo goes straight to the app, so Rome waits for the next open.
+  logoDone.then((skipped) => (skipped ? endOpening() : openWithRome()));
+}
 
 async function openWithRome() {
-  clearTimeout(window.openingTimeout);
+  if (!root.dataset.opening) return; // onboarding, another page or an error came first
   for (const type of SKIPS) addEventListener(type, skipOpening, { capture: true, passive: type !== "keydown" });
   // Opened in a background tab: it starts when it is looked at.
   if (document.hidden) await new Promise((go) => document.addEventListener("visibilitychange", go, { once: true }));
@@ -574,6 +647,8 @@ async function openWithRome() {
   await Promise.race([ready, new Promise((go) => setTimeout(go, 1200))]);
   if (root.dataset.opening !== "wait") return;
   root.dataset.opening = "rome";
+  if (!romeAlways()) keepRome(false);
+  if (root.dataset.duel) root.dataset.romeCut = ""; // seen between the halves of the marble, so it is there at once
   setTimeout(() => {
     lineIsRead = true;
     homeArrives();
@@ -600,7 +675,7 @@ function homeArrives() {
   run($(".shell"), [{ boxShadow: "0 2rem 6rem transparent" }, {}], 1400, 300, SOFT);
   for (const part of ["::before", "::after"]) run($(".shell"), appear, 1600, 400, SOFT, part);
   run($(".shell-main"), appear, 1400, 300, SOFT, "::before");
-  run($(".side-nav"), appear, 1400, 600, SOFT);
+  if (!matchMedia(BAR).matches) run($(".side-nav"), appear, 1400, 600, SOFT); // the bar is already up
   run($(".site-header"), appear, 1400, 600, SOFT);
 
   // The arc draws and its point rides along the end of it.
@@ -637,6 +712,7 @@ function homeArrives() {
 export function endOpening() {
   if (!root.dataset.opening) return;
   delete root.dataset.opening;
+  delete root.dataset.romeCut;
   for (const a of arrivals) a.finish();
   arrivals = [];
   document.querySelector(".sheen")?.remove();
@@ -661,7 +737,9 @@ function fadeOpening() {
 // Any tap, click or key goes straight to the finished page. Before Home shows, that is all it does:
 // it never also presses something that couldn't be seen yet.
 function skipOpening(event) {
-  const unseen = root.dataset.opening !== "home";
+  // The phone's bar stands over the opening, so a press on it goes through.
+  const onBar = matchMedia(BAR).matches && event.target.closest?.(".side-nav");
+  const unseen = root.dataset.opening !== "home" && !onBar;
   fadeOpening();
   endOpening();
   if (!unseen) return;

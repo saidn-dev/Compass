@@ -1,5 +1,5 @@
 from app.models import StudyGoal
-from app.study import card_goal, days_left, nearest_goal, study_line, when_text
+from app.study import card_goal, days_left, deadline_fact, nearest_goal, when_text
 
 TODAY = "2026-11-03"
 
@@ -82,27 +82,20 @@ def test_card_goal_none_when_only_long_past():
     assert card_goal([], TODAY) is None
 
 
-# --- brief line ---
+# --- deadline fact ---
 
-def test_study_line_upcoming():
-    text, fact, upcoming = study_line([g("Data Structures exam", "2026-11-15")], TODAY)
-    assert text == "Data Structures exam is in 12 days."
+def test_deadline_fact_upcoming():
+    fact = deadline_fact([g("Data Structures exam", "2026-11-15")], TODAY)
     assert fact == {"area_id": "study", "kind": "deadline", "name": "Data Structures exam",
                     "date": "2026-11-15", "days_left": 12}
-    assert upcoming is True
 
 
-def test_study_line_today_and_tomorrow():
-    assert study_line([g("Exam", "2026-11-03")], TODAY)[0] == "Exam is today."
-    assert study_line([g("Exam", "2026-11-04")], TODAY)[0] == "Exam is tomorrow."
+def test_deadline_fact_today_tomorrow_and_passed():
+    assert deadline_fact([g("Exam", "2026-11-03")], TODAY)["days_left"] == 0
+    assert deadline_fact([g("Exam", "2026-11-04")], TODAY)["days_left"] == 1
+    assert deadline_fact([g("Old", "2026-11-01")], TODAY)["days_left"] == -2
 
 
-def test_study_line_passed():
-    text, fact, upcoming = study_line([g("Old", "2026-11-01")], TODAY)
-    assert text == "The date for Old has passed."
-    assert fact["days_left"] == -2
-    assert upcoming is False
-
-
-def test_study_line_none_without_dated_goals():
-    assert study_line([g("Undated")], TODAY) is None
+def test_deadline_fact_none_without_dated_goals():
+    assert deadline_fact([g("Undated")], TODAY) is None
+    assert deadline_fact([], TODAY) is None

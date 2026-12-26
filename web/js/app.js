@@ -7,6 +7,9 @@ import { installShortcuts } from "./shortcuts.js";
 import { bindModuleExtras } from "./module-extras.js";
 import { openFolds, reopenFolds } from "./folds.js";
 import * as motion from "./motion.js";
+import * as homesky from "./homesky.js";
+import * as onlyClock from "./onlyclock.js";
+import { appShown, endLogo } from "./opening.js";
 import { energyLine, modulePanels, renderHomePlan } from "./panels.js";
 import {
   renderBrief, renderScoreChip, renderToday, baselineLine, renderOnboarding, renderHabitGrid, renderGoals, renderTasks,
@@ -14,14 +17,18 @@ import {
   gapText, nudgeTime, renderSleepChoice, renderSleepSuggestion,
   renderStudyGoals, studyDateHint,
   renderWorkQuestion, WORK_QUESTIONS, weekHoursText,
-  renderNav, renderModulePage, renderModuleEdit,
+  renderNav, renderNavSheet, renderModulePage, renderModuleEdit,
   renderCheckIn, renderCarryOver, renderInsights,
   renderStartingPoint, renderProjection, renderFirstSession,
-  renderFocusCard, renderFocusPanel, renderFocusPage, renderFocusStatsPage, renderStatsPeriod, renderFocusSummary, renderTaskEstimate, renderFocusAreaPicker, renderTaskSearch, durationText,
-  timeDigits, renderTaskPopover, recentTasks, escapeHtml,
+  renderFocusCard, renderFocusPage, renderFocusStatsPage, renderStatsPeriod, renderFocusSummary, renderTaskEstimate, renderFocusAreaPicker, renderTaskSearch, durationText,
+  timeDigits, renderTaskPopover, recentTasks, escapeHtml, renderOnlyClock,
 } from "./render.js";
 import { pageFromHash, hashFor } from "./route.js";
 import { parseDate } from "./dates.js";
+import { bindTide, renderTide } from "./tide.js";
+import { bindDial } from "./dial.js";
+import { bindFields, setDate } from "./fields.js";
+import { icon } from "./icons.js";
 import { sessionCounts } from "./stats.js";
 import { dueStopReminder } from "./workstop.js";
 import { dueWindDown, windDownLeft, wentToBedKey } from "./winddown.js";
@@ -29,8 +36,9 @@ import {
   ADJUST_STEP, adjust,
   IDLE, roundSize, isStrict, startSession, pause, resume, reset, finishEarly, skipBreak, stopCycle, tick,
   keepAway, dropAway, fromSaved, isRunning, isPaused, readoutText, ringShare, startWatch, isLength, MAX_MINUTES,
-  sleepStamp, sameTimer,
+  sleepStamp, sameTimer, AWAY_GAP,
 } from "./timer.js";
+import { barModules, navTimer } from "./nav.js";
 
 const MAX_GOALS = 3;
 const NOTE_SAVE_DELAY_MS = 500;
@@ -58,6 +66,13 @@ let focusData = null;  // GET /api/focus, for the Focus page
 let statsView = null;  // Focus stats' { period, offset }: see statsOptions
 let notePrompt = null; // { date, id } of the session the timer just saved: offer "Add a note"
 let pendingFocusTask = null; // a Home task's Focus button: picked on the Focus page's timer
+let insights = null;     // GET /api/insights, for the Insights page's drawing
+let pendingClient = null; // a project's "Time this": picked in the Work page's timer
+let navPage = "home";     // the page the menu marks as current
+let navMarks = null;      // GET /api/nav for today: the menu's marks
+let picking = null;       // the modules ticked while the More sheet is choosing the bar's
+const fresh = () => ({ week: 0, pick: null, goal: null, last: null, dayStop: null, rowStop: null, stop: null, only: null, before: false });
+const drawn = { wide: true, ...fresh() }; // what a page's drawing remembers for one visit (sky.js, seam.js)
 
 const $ = (id) => document.getElementById(id);
 
@@ -69,6 +84,14 @@ function todayKey() {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const date = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${month}-${date}`;
+}
+
+// Names the page on <body> and dresses it: marble for the pages that have moved to it, the older look for the rest.
+function wear(page) {
+  document.body.dataset.page = page;
+  if (page !== "home") homesky.hideHomeSky();
+  if (motion.LOOK.has(page)) document.body.dataset.look = "marble";
+  else delete document.body.dataset.look;
 }
 
 // Shows one view ("onboarding", "dashboard", "module", "focus", "insights" or "settings") and hides the others.
@@ -88,9 +111,10 @@ function showView(name) {
   $("insights-view").hidden = name !== "insights";
   $("settings-view").hidden = name !== "settings";
   $("side-nav").hidden = name === "onboarding";
+  appShown();
   if (name === "onboarding") {
     motion.endOpening();
-    document.body.dataset.page = "onboarding";
+    wear("onboarding");
   }
   if (sliding && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     sliding.classList.remove("is-entering");
@@ -109,7 +133,8 @@ function showFormError(id, message) {
 }
 
 function showBanner(message) {
-  motion.endOpening(); // an error is never kept waiting
+  endLogo(); // an error is never kept waiting
+  motion.endOpening();
   $("error-message").textContent = message;
   $("error-banner").hidden = false;
 }
@@ -153,19 +178,112 @@ async function start() {
 
 // --- Pages and the nav ---
 
+// What the menu draws besides its links.
+function navView() {
+  return {
+    marks: navMarks?.date === today ? navMarks.marks : [],
+    timer,
+    now: Date.now(),
+    picked: settings.nav_bar,
+    open: $("nav-sheet").open,
+  };
+}
+
+const navModules = () => areas.filter((a) => settings.modules.includes(a.id)).map((a) => a.id);
+
 // Draws the nav's links, with the page showing marked as current. Between the pages that share
 // marble.css the links stay and their mark travels.
-function drawNav(current) {
+function drawNav(current = navPage) {
+  navPage = current;
   const links = $("nav-links");
-  const html = renderNav(areas, settings.modules, current);
+  $("side-nav").hidden = false; // the menu doesn't wait for the page's numbers
+  const was = motion.navNow(links);
+  motion.redraw(links, renderNav(areas, settings.modules, current, navView()));
+  motion.navMoves(links, was);
   if (links.dataset.marked === undefined || !motion.LOOK.has(current)) {
-    links.innerHTML = html;
     delete links.dataset.marked;
-    return;
+    links.querySelector(":scope > .mark")?.remove();
+  } else {
+    motion.moveMark(links);
   }
-  motion.redraw(links, html);
-  motion.moveMark(links);
+  if ($("nav-sheet").open) drawSheet();
+  showCuts();
 }
+
+// Where the column's modules scroll, the cut end fades.
+function showCuts() {
+  const list = $("nav-links").querySelector(".nav-modules");
+  if (!list) return;
+  list.toggleAttribute("data-cut-top", list.scrollTop > 1);
+  list.toggleAttribute("data-cut-bottom", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+}
+
+// Asks for today's marks again. A failure leaves the links without them and says nothing.
+let navAsked = 0;
+async function loadNav() {
+  if (!settings?.onboarded) return;
+  const turn = ++navAsked;
+  const answer = await api.getNav(today).catch(() => null);
+  if (turn !== navAsked) return;
+  navMarks = answer;
+  drawNav();
+}
+api.onSaved(loadNav);
+
+// --- The More sheet ---
+
+function drawSheet() {
+  motion.redraw($("nav-sheet"), renderNavSheet(areas, settings.modules, navPage, { ...navView(), ticks: picking }));
+}
+
+let sheetLinked = false; // a link was picked, so the focus goes to its page and not back to More
+
+$("nav-links").addEventListener("click", (event) => {
+  if (!event.target.closest(".nav-more")) return;
+  picking = null;
+  sheetLinked = false;
+  drawSheet();
+  $("nav-sheet").showModal();
+  drawNav();
+});
+$("nav-links").addEventListener("scroll", () => {
+  showCuts();
+  motion.placeMarks();
+}, { capture: true, passive: true });
+new ResizeObserver(showCuts).observe($("side-nav"));
+
+$("nav-sheet").addEventListener("click", (event) => {
+  const sheet = $("nav-sheet");
+  if (event.target.closest("a")) {
+    sheetLinked = true;
+    sheet.close();
+  } else if (event.target.closest("[data-nav-close]")) {
+    sheet.close();
+  } else if (event.target.closest("[data-nav-choose]")) {
+    picking = barModules(navModules(), settings.nav_bar);
+    drawSheet();
+    sheet.querySelector("input")?.focus();
+  } else if (event.target.closest("[data-nav-done]")) {
+    safely(async () => {
+      await saveChanged({ nav_bar: picking });
+      sheet.close();
+    });
+  } else if (event.target === sheet) {
+    const box = sheet.getBoundingClientRect();
+    const outside = event.clientX < box.left || event.clientX > box.right
+      || event.clientY < box.top || event.clientY > box.bottom;
+    if (outside) sheet.close();
+  }
+});
+$("nav-sheet").addEventListener("change", () => {
+  picking = [...$("nav-sheet").querySelectorAll("input:checked")].map((box) => box.value);
+  drawSheet();
+});
+$("nav-sheet").addEventListener("close", () => {
+  picking = null;
+  drawNav();
+  if (!sheetLinked) $("nav-links").querySelector(".nav-more")?.focus();
+});
 
 // Reads the address ("#/sleep") and shows that page. An address that doesn't
 // match a page is put right, so the address bar always says what is showing.
@@ -177,15 +295,26 @@ async function showPage(moveFocus = true) {
   const before = document.body.dataset.page;
   const tapped = motion.byHand();
   if (page !== "home") motion.endOpening();
+  if (before !== page) onlyClock.finish(); // Back, or a shortcut, from only the clock
   if (location.hash !== hashFor(page)) history.replaceState(null, "", hashFor(page));
+  if ($("nav-sheet").open) {
+    sheetLinked = true;
+    $("nav-sheet").close();
+  }
   drawNav(page);
+  $("nav-links").querySelector(".nav-modules [aria-current]")?.scrollIntoView({ block: "nearest" });
+  loadNav();
   if (page !== "focus") pendingFocusTask = null; // a Home task picked for Focus is used once
   if (page !== "settings") removed = { habits: null, goals: null };
   // The page's name on <body> lets the stylesheet give each page its own glow. To or from a page in
   // marble.css the look changes together with the content, so nothing flashes in the wrong clothes.
   const together = pageShown && (motion.LOOK.has(before) || motion.LOOK.has(page));
-  if (!together) document.body.dataset.page = page;
+  if (!together) wear(page);
   modulePage = null;
+  if (before !== page) {
+    Object.assign(drawn, fresh());
+    pendingClient = null;
+  }
   let view = "module";
   if (page === "home") {
     await loadDashboard();
@@ -194,7 +323,8 @@ async function showPage(moveFocus = true) {
     drawSettings();
     view = "settings";
   } else if (page === "insights") {
-    $("insights-body").innerHTML = renderInsights(await api.getInsights(today));
+    insights = await api.getInsights(today);
+    drawInsights();
     view = "insights";
   } else if (page === "focus") {
     $("focus-stats-body").innerHTML = "";
@@ -211,10 +341,18 @@ async function showPage(moveFocus = true) {
     await loadModulePage(page);
   }
   if (turn !== pageTurn) return; // another page was asked for meanwhile
+  if (page === "home") {
+    await Promise.race([homesky.prepareHomeSky(), new Promise((done) => setTimeout(done, 1200))]); // a slow picture must not hold Home back
+    if (turn !== pageTurn) return;
+  }
   if (view === "module") modulePage = page;
-  document.body.dataset.page = page;
+  wear(page);
   const slides = [before, page].sort().join() === "focus,focus-stats"; // these two have their own way across
   showView(view);
+  if (page === "home") homesky.showHomeSky();
+  // The two timers share element ids, so only the one showing keeps its own.
+  if (view !== "module") $("focus-timer")?.replaceChildren();
+  if (view !== "focus") $("focus-page-timer")?.replaceChildren();
   showLatestWeeks();
   if (motion.LOOK.has(page)) {
     motion.placeMarks();
@@ -229,8 +367,10 @@ async function showPage(moveFocus = true) {
   // Move focus to the new page's heading so screen readers read it,
   // but not on the very first page: that would steal focus on load.
   if (pageShown && moveFocus) $(`${view}-view`).querySelector("h1").focus();
+  const first = !pageShown;
   pageShown = true;
   if (page === "focus") motion.land();
+  if (first) reopenClock();
 }
 
 // Clicking a nav link, Back and Forward all change the address.
@@ -262,10 +402,14 @@ async function fetchModulePage(id) {
   day = todayData;
   if (focus) focusData = focus;
   const area = dashboard.areas.find((a) => a.id === id);
+  drawn.wide = roomy();
   const html = renderModulePage(area, dashboard.dates, today, day, settings, focusPanel(id),
-    id === "sleep" ? stampState(stampSteps()) : "none", modulePanels(area, dashboard, minutesNow()));
+    id === "sleep" ? stampState(stampSteps()) : "none", modulePanels(area, dashboard, minutesNow(), day, settings, drawn));
   return { area, html };
 }
+
+const dial = bindDial($("module-view"));
+bindFields(document, () => today);
 
 // Loads one module's page and draws it.
 async function loadModulePage(id) {
@@ -276,6 +420,7 @@ async function loadModulePage(id) {
   $("module-title").textContent = area.label;
   body.innerHTML = html;
   reopenFolds(body, open);
+  dial.reset();
   showChosenTabs();
   showLatestWeeks();
 }
@@ -305,7 +450,7 @@ function habitNames() {
 function taskSources(area) {
   return { area, recent: recentTasks(focusData?.log, area), habits: habitNames(), preset: pendingFocusTask,
     estimates: settings?.focus?.estimates || {}, tallies: sessionCounts(focusData?.sessions || []),
-    clients: settings?.clients || [], lastClient: lastClient() };
+    clients: settings?.clients || [], lastClient: lastClient(), client: area === "work" ? pendingClient : null };
 }
 
 // The client of the latest Work session, offered for the next one (null when it is archived).
@@ -484,9 +629,30 @@ function nextStep() {
   return steps[steps.indexOf(onboardingStep) + 1];
 }
 
+// The setup screens (onboarding.js). The older steps in this file open only with ?setup=old, until they are removed.
+async function showSetup() {
+  const { openSetup } = await import("./onboarding.js");
+  showView("onboarding");
+  document.body.dataset.look = "marble";
+  await openSetup({
+    host: $("onboarding-view"), areas, settings, today, askForNotifications,
+    changed: (saved) => { settings = saved; },
+    async finish({ area, minutes, task = null }) {
+      if (area) {
+        askForNotifications();
+        focusMessage = "";
+        setTimer(startSession({ area, task, minutes, options: settings.focus }, Date.now()));
+      }
+      await finishOnboarding([], area || "home");
+      if (area) announce(`Your first session started: ${minutes} minutes.`);
+    },
+  });
+}
+
 // Starts onboarding at the welcome step. Someone who closed the tab halfway
 // starts here again, with what they already saved filled in.
 function showOnboarding() {
+  if (new URLSearchParams(location.search).get("setup") !== "old") return safely(showSetup);
   drawOnboardingModules();
   $("onboarding-goals-form").reset();
   for (const id of ["onboarding-error", "onboarding-sleep-error", "onboarding-study-error", "onboarding-work-error", "onboarding-habits-error", "onboarding-goals-error"]) {
@@ -1065,7 +1231,7 @@ function briefAction(dashboard) {
   if (dashboard.brief.facts.length > 0) return "";
   const area = dashboard.areas.find((a) => a.value === null);
   if (!area) return "";
-  return `<a class="btn btn-small brief-action" href="#/${area.id}">Log ${escapeHtml(area.label.toLowerCase())} →</a>`;
+  return `<a class="btn btn-small brief-action" href="#/${area.id}">Log ${escapeHtml(area.label.toLowerCase())}${icon("arrow-right", "icon-arrow")}</a>`;
 }
 
 // What stays the same keeps its place, so a save never blinks and the scores can move to their new values.
@@ -1074,7 +1240,9 @@ function drawDashboard(dashboard) {
 }
 
 function fillDashboard(dashboard) {
+  const openBrief = openFolds($("brief"));
   motion.redraw($("brief"), renderBrief(dashboard.brief) + briefAction(dashboard));
+  reopenFolds($("brief"), openBrief);
   motion.redraw($("score-chips"), dashboard.areas.map(renderScoreChip).join(""));
   motion.redraw($("today-hero"), renderToday(dashboard.score, baselineLine(dashboard.learning && dashboard.learning.text, null)));
   motion.redraw($("check-in"), renderCheckIn(day, dashboard.tags));
@@ -1090,17 +1258,17 @@ function fillDashboard(dashboard) {
   // With neither set up, one line in the Goals panel stands for both.
   const noneSet = settings.goals.length === 0 && settings.habits.length === 0;
   document.querySelector(".panel-habits").hidden = noneSet;
-  $("goals-title").textContent = noneSet ? "Goals and habits" : "Goals";
+  $("goals-title").lastElementChild.textContent = noneSet ? "Goals and habits" : "Goals";
   if (noneSet) {
-    $("goals").innerHTML = `<p class="empty">None yet. <a href="#/settings">Add goals and habits in Settings →</a></p>`;
+    $("goals").innerHTML = `<p class="empty">None yet. <a href="#/settings">Add goals and habits in Settings${icon("arrow-right", "icon-arrow")}</a></p>`;
   }
-  motion.redraw($("today-plan"), renderHomePlan(dashboard.study_plan, dashboard.reviews_due));
+  motion.redraw($("today-plan"), renderHomePlan(dashboard.study_plan, dashboard.reviews_due, dashboard.next_deadline));
   const had = $("tasks").querySelectorAll(".task").length;
   motion.redraw($("tasks"), renderTasks(day.tasks, enabledFocusAreas().length > 0, enabledFocusAreas().length > 1));
   motion.openNew($("tasks"), ".task", had);
   drawTaskSearch();
   focusToday = dashboard.focus;
-  $("focus-summary").innerHTML = renderFocusSummary(focusToday, timer, Date.now(), enabledFocusAreas().length > 0);
+  $("focus-summary").innerHTML = renderFocusSummary(focusToday);
 
   // Don't overwrite the note while the user is typing in it.
   if (document.activeElement !== $("note")) {
@@ -1264,9 +1432,13 @@ $("module-view").addEventListener("submit", (event) => {
       store(STAMPS_KEY, []); // typed times replace the stamps
     }
     day = await api.patchDay(today, changes);
+    const held = document.activeElement?.id; // Save, or the dial's handle
     await loadModulePage(modulePage);
-    // After the redraw, because the redraw replaces the status line.
-    $("module-log-status").textContent = `Saved ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    // After the redraw, because the redraw replaces the status line and what had the keyboard.
+    const saved = `Saved ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    $("module-log-status").textContent = saved;
+    if (held) $(held)?.focus({ preventScroll: true });
+    if (held?.startsWith("dial-")) $("module-view").querySelector(".dial-hint").textContent = saved;
   });
 });
 
@@ -1279,14 +1451,20 @@ function openModuleEdit() {
   if ($("module-edit-form")) return;
   const hours = { study: studyHours, work: workHours }[modulePage];
   detailsBeforeEdit = $("module-details").innerHTML;
-  const title = $("module-details-title").textContent;
-  $("module-details").innerHTML = renderModuleEdit(modulePage, settings, hours ? hours() : null, title, today);
+  const title = $("module-details-title");
+  const mark = title.querySelector(".title-icon");
+  $("module-details").innerHTML = renderModuleEdit(modulePage, settings, hours ? hours() : null, title.textContent, today);
+  if (mark) $("module-details-title").prepend(mark);
   $("module-edit-form").querySelector("input, select, button").focus();
 }
 
 $("module-view").addEventListener("click", (event) => {
   if (event.target.closest("#module-edit")) {
     openModuleEdit();
+  } else if (event.target.closest("[data-set-schedule]")) {
+    openModuleEdit();
+    $("module-edit-form").querySelector('input[value="schedule"]')?.click();
+    $("module-details").scrollIntoView({ block: "center" });
   } else if (event.target.closest("#module-edit-cancel")) {
     $("module-details").innerHTML = detailsBeforeEdit;
     $("module-edit").focus();
@@ -1334,7 +1512,7 @@ function showTab(list, value, focus = false) {
 // The task popover's tabs just switch; their pill slides.
 function switchTab(list, value, focus = false) {
   const changes = list.querySelector("[role='tab'][aria-selected='true']")?.dataset.tab !== value;
-  const kind = list.matches(".focus-modes, .focus-card-mode") ? "tabs" : list.dataset.tabs === "chart" ? "chart" : "";
+  const kind = list.matches(".focus-card-mode") ? "tabs" : list.dataset.tabs.endsWith("chart") ? "chart" : "";
   if (changes && kind) morph(() => showTab(list, value, focus), kind);
   else showTab(list, value, focus);
 }
@@ -1363,7 +1541,7 @@ function showChosenTabs() {
 // The minute wheel opens with the chosen length centred, like a scroll wheel.
 // smooth: glide there (after a click on a row) instead of jumping (on open).
 function centerFocusWheel(smooth = false) {
-  const wheel = document.querySelector("#focus-view .focus-wheel");
+  const wheel = document.querySelector("#focus-view:not([hidden]) .focus-wheel, #module-view:not([hidden]) .focus-wheel");
   const picked = wheel?.querySelector("input:checked")?.closest(".wheel-option");
   if (!picked || !wheel.clientHeight) return; // the picker may still be the collapsed pill
   // Wait for the panel to be laid out; offsetTop ignores the card's entrance transform.
@@ -1424,7 +1602,7 @@ function pickFromWheel(wheel) {
 // kind: a flavour for CSS (html[data-morph]), such as "tabs" for a Focus mode switch.
 let morphRun = null;
 function morph(change, kind = "") {
-  if (!document.startViewTransition || calm() || document.hidden) {
+  if (!document.startViewTransition || calm() || document.hidden || onlyClock.isOpen()) {
     change();
     return;
   }
@@ -1486,7 +1664,6 @@ function openPop(opener, pop) {
 }
 
 function closePops(returnFocus = false) {
-  for (const form of document.querySelectorAll("form[data-quick-start]")) delete form.dataset.quickStart;
   for (const pop of document.querySelectorAll(".pop:not([hidden])")) {
     pop.hidden = true;
     const opener = (pop.opener?.isConnected && pop.opener) || document.querySelector(`[aria-controls="${pop.id}"]`);
@@ -1502,7 +1679,6 @@ function createTask(button) {
   const pop = button.closest(".pop");
   const text = pop.querySelector("[data-task-search]").value.trim().slice(0, 200);
   if (!text) return;
-  const quick = button.closest("form")?.dataset.quickStart === "true";
   const taskForm = button.closest("form");
   const taskArea = taskForm.querySelector('input[name$="-area"]:checked')?.value || taskForm.dataset.area;
   const choose = () => {
@@ -1515,12 +1691,6 @@ function createTask(button) {
   };
   if (!day) {
     choose();
-    if (quick) {
-      const form = wrap.closest("form");
-      closePops();
-      form.requestSubmit();
-      return;
-    }
     button.hidden = true;
     // role="status": shown and read out; the popover stays open so it can be read.
     pop.querySelector("[data-task-pop-note]").textContent =
@@ -1534,19 +1704,17 @@ function createTask(button) {
     const holder = wrap.closest(".focus-task-picker");
     const form = holder.closest("form");
     const area = taskArea;
-    const showHabits = !form.closest("#module-view"); // the module pages list only their own tasks
     for (const other of document.querySelectorAll(".focus-task-picker")) {
       const otherForm = other.closest("form");
       const otherArea = otherForm.querySelector('input[name$="-area"]:checked')?.value || otherForm.dataset.area;
       if (otherArea !== area) continue;
       const hidden = other.querySelector("input[type='hidden']");
       const chosen = other === holder ? text : hidden.value || null;
-      other.innerHTML = renderTaskPopover(hidden.id, day.tasks, area === "study" ? studyGoalNames() : [], chosen, { ...taskSources(area), showHabits });
+      other.innerHTML = renderTaskPopover(hidden.id, day.tasks, area === "study" ? studyGoalNames() : [], chosen, taskSources(area));
       drawEstimate(otherForm);
     }
     holder.querySelector("[data-pop-open]")?.focus({ preventScroll: true });
     announce(`Added “${text}” to today's tasks and picked it.`);
-    if (quick) form.requestSubmit();
   });
 }
 
@@ -1574,7 +1742,7 @@ function openRecordPop(opener) {
   form.dataset.area = edit ? edit.sessionArea : "";
   $("record-pop-title").textContent = edit ? "Edit focus record" : "Add a focus record";
   for (const part of form.querySelectorAll("[data-record-new-only]")) part.hidden = Boolean(edit);
-  $("record-date").value = today;
+  setDate($("record-date"), today);
   $("record-start").value = edit ? edit.start : "";
   $("record-end").value = edit ? edit.end : "";
   $("record-task").value = edit ? edit.task : "";
@@ -1632,7 +1800,6 @@ function changeEstimate(button) {
 function pickTask(row) {
   const wrap = row.closest("[data-task-pop]");
   const form = row.closest("form");
-  const quick = form?.dataset.quickStart === "true";
   const name = row.dataset.taskPick;
   wrap.querySelector("input[type='hidden']").value = name;
   wrap.querySelector("[data-task-pop-label]").textContent = name || "No task";
@@ -1641,7 +1808,6 @@ function pickTask(row) {
   }
   drawEstimate(form);
   closePops(true);
-  if (quick) form.requestSubmit();
 }
 
 // TickTick's Focus page keeps the time stats on screen while its "..." menu opens options.
@@ -1670,13 +1836,6 @@ function focusMenuAction(action) {
     location.hash = "#/settings";
     // After the Settings page is drawn: bring its Focus section into view.
     setTimeout(() => $("settings-focus")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  } else if (action === "fullscreen") {
-    const grow = () => {
-      $("focus-view")?.classList.toggle("focus-fullscreen");
-      motion.aimRoom();
-    };
-    if (motion.byHand()) morph(grow, "full");
-    else grow();
   } else if (action === "settings") {
     // "Timer length" must open the pill before it can scroll to the wheel.
     const card = document.querySelector("#focus-view .focus-card[data-state='idle']");
@@ -1717,112 +1876,6 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   if (event.target.name === "focus-minutes" && event.target.form.querySelector("#focus-own")) {
     event.target.form.querySelector("#focus-own").value = "";
-  }
-});
-
-// The module pages' session length: a badge that opens into a minutes card and a check. The pencil opens it, the check (or Enter) saves it into #focus-own and closes it,
-// Escape closes it unchanged. Clicking a number on the closed badge opens it at that number.
-function openDuration(box, field) {
-  if (box.dataset.open === "true") return;
-  box.dataset.open = "true";
-  const toggle = box.querySelector("[data-duration-toggle]");
-  toggle.setAttribute("aria-expanded", "true");
-  toggle.setAttribute("aria-label", "Done");
-  for (const num of box.querySelectorAll(".duration-num")) num.tabIndex = 0;
-  const target = field || box.querySelector(".duration-num");
-  target.focus();
-  target.setSelectionRange(target.value.length, target.value.length);
-}
-
-function closeDuration(box) {
-  box.dataset.open = "false";
-  const toggle = box.querySelector("[data-duration-toggle]");
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.setAttribute("aria-label", "Change length");
-  for (const num of box.querySelectorAll(".duration-num")) {
-    num.tabIndex = -1;
-    num.removeAttribute("aria-invalid");
-  }
-}
-
-// Reads the minutes card into #focus-own. Returns false (and marks the cards) when the length
-// isn't 1 to MAX_MINUTES minutes.
-function commitDuration(box) {
-  const mins = box.querySelector('[name="duration-mins"]');
-  const minutes = Number(mins.value);
-  if (!isLength(minutes)) {
-    if (box.dataset.open !== "true") openDuration(box);
-    mins.setAttribute("aria-invalid", "true");
-    announce(`Pick a length from 1 to ${MAX_MINUTES} minutes.`);
-    mins.focus();
-    return false;
-  }
-  box.querySelector("#focus-own").value = String(minutes);
-  mins.value = String(minutes);
-  return true;
-}
-
-// Enter on the minutes goes on to the task: it opens the task popover, and picking or adding
-// a task there starts the timer. Closing the popover without a pick cancels that.
-function openTaskPicker(form) {
-  const opener = form?.querySelector("[data-task-pop] [data-pop-open]");
-  if (!opener) return;
-  closePops();
-  form.dataset.quickStart = "true";
-  openPop(opener, $(opener.getAttribute("aria-controls")));
-}
-
-document.addEventListener("click", (event) => {
-  const box = event.target.closest?.("[data-duration]");
-  if (!box) return;
-  if (event.target.closest("[data-duration-toggle]")) {
-    if (box.dataset.open !== "true") openDuration(box);
-    else if (commitDuration(box)) {
-      closeDuration(box);
-      box.querySelector("[data-duration-toggle]").focus();
-    }
-    return;
-  }
-  const card = event.target.closest(".duration-card");
-  if (card && box.dataset.open !== "true") {
-    event.preventDefault();
-    openDuration(box, card.querySelector(".duration-num"));
-  }
-});
-
-document.addEventListener("input", (event) => {
-  if (!event.target.matches?.(".duration-num")) return;
-  const digits = event.target.value.replace(/\D/g, "");
-  if (digits !== event.target.value) event.target.value = digits;
-  event.target.removeAttribute("aria-invalid");
-});
-
-// Leaving an open length box keeps what was typed when it is valid (the badge showed it but
-// nothing was set). An invalid length stays open, so Start still stops and says why.
-document.addEventListener("focusout", (event) => {
-  const box = event.target.closest?.("[data-duration]");
-  if (!box || box.dataset.open !== "true" || box.contains(event.relatedTarget)) return;
-  const mins = box.querySelector('[name="duration-mins"]');
-  if (!isLength(Number(mins.value))) return;
-  box.querySelector("#focus-own").value = String(Number(mins.value));
-  mins.value = box.querySelector("#focus-own").value;
-  closeDuration(box);
-});
-
-document.addEventListener("keydown", (event) => {
-  if (!event.target.matches?.(".duration-num")) return;
-  const box = event.target.closest("[data-duration]");
-  if (event.key === "Enter") {
-    event.preventDefault();
-    if (commitDuration(box)) {
-      closeDuration(box);
-      openTaskPicker(box.closest("form"));
-    }
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    box.querySelector('[name="duration-mins"]').value = box.querySelector("#focus-own").value;
-    closeDuration(box);
-    box.querySelector("[data-duration-toggle]").focus();
   }
 });
 
@@ -1877,7 +1930,8 @@ function readModuleEdit(form) {
   if (modulePage === "study") {
     const hoursText = form.querySelector('input[name="study-hours"]').value;
     const { goals, hours, error } = checkStudy(readStudyRows($("module-study")), hoursText);
-    return error ? { error } : { next: withStudy(settings, goals, hours) };
+    // Question 3 is the focus time: one answer, kept with Work's and shown on both pages.
+    return error ? { error } : { next: withWork(withStudy(settings, goals, hours), readWorkAnswer(3, form).changes) };
   }
   let next = settings;
   for (const [i, fieldset] of [...form.querySelectorAll(".work-question")].entries()) {
@@ -1947,12 +2001,13 @@ function focusPanel(areaId, onFocusPage = false) {
   const mode = tabChoices()[`focus-${areaId}`] || "timer";
   const options = onFocusPage && focusAreaOptions().length > 1 ? focusAreaOptions() : null;
   const args = [areaId, timer, (day && day.tasks) || [], Date.now(), focusMessage, goals, mode, options, taskSources(areaId)];
-  return onFocusPage ? renderFocusCard(...args) : renderFocusPanel(...args);
+  return renderFocusCard(...args);
 }
 
 // Reads text out to screen readers, on whatever page is showing.
 function announce(text) {
   $("focus-announce").textContent = text;
+  if (onlyClock.isOpen()) onlyClock.say(text); // the page can't be heard behind it
 }
 
 function askForNotifications() {
@@ -1974,9 +2029,16 @@ function notify(title, body, tag = "compass-timer") {
 // The time left, the ring and the tab title, without redrawing anything else.
 function updateClock(now) {
   const left = readoutText(timer, now);
-  for (const text of document.querySelectorAll("[data-timer-text]")) text.textContent = left;
+  for (const text of document.querySelectorAll("[data-timer-text]")) {
+    text.textContent = left;
+    if (text.classList.contains("nav-time")) text.toggleAttribute("data-long", left.length > 5);
+  }
+  // The menu's link says its time in whole minutes, so it changes once a minute.
+  const said = navTimer(timer, now)?.said;
+  for (const link of document.querySelectorAll("[data-nav-timer]")) {
+    if (said && link.getAttribute("aria-label") !== said) link.setAttribute("aria-label", said);
+  }
   for (const box of document.querySelectorAll("[data-timer-digits]")) rollDigits(box, left);
-  for (const ghost of document.querySelectorAll("[data-timer-ghost]")) ghost.textContent = left.replace(/\d/g, "8");
   const share = Math.round(ringShare(timer, now) * 1000) / 10;
   for (const ring of document.querySelectorAll("[data-timer-ring]")) {
     ring.setAttribute("stroke-dasharray", `${share} 100`);
@@ -2004,10 +2066,12 @@ function redrawFocus(moveFocus = false) {
     }
   }
   if (!$("dashboard-view").hidden && focusToday) {
-    $("focus-summary").innerHTML = renderFocusSummary(focusToday, timer, now, enabledFocusAreas().length > 0);
+    $("focus-summary").innerHTML = renderFocusSummary(focusToday);
   }
   if (entering && holder) holder.querySelector(".focus-card")?.setAttribute("data-enter", entering);
   entering = null;
+  if (settings?.onboarded) drawNav();
+  followClock(now);
   updateClock(now);
   centerFocusWheel();
   if (onFocusPage) {
@@ -2027,11 +2091,90 @@ let entering = null;
 function setTimer(next, moveFocus = false, how = null) {
   timer = next;
   store(TIMER_KEY, timer);
+  if (how === "start") {
+    entering = how;
+    redrawFocus(moveFocus);
+    enterClock({ start: true });
+    return;
+  }
   morph(() => {
     entering = how;
     redrawFocus(moveFocus);
   });
 }
+
+// --- Only the clock (onlyclock.js): a running session fills the window ---
+
+const CLOCK_KEY = "compass.focus.clock"; // in this tab only, so a reload comes back to it
+let clockEnds = null;   // how a session just ended: "0:00" or "" (saved: light the veins), null (just go)
+let clockNext = false;  // the last session ended in it, so the next one of the round goes back in
+
+const clockRuns = () => (timer.phase === "focus" && !timer.waiting) || timer.phase === "watch";
+const pageDial = () => document.querySelector(".view:not([hidden]) .focus-card[data-state='running'] .focus-card-dial");
+
+function keepClock(on) {
+  try {
+    if (on) sessionStorage.setItem(CLOCK_KEY, "1");
+    else sessionStorage.removeItem(CLOCK_KEY);
+  } catch {
+    // Without storage a reload just shows the page.
+  }
+}
+
+// start: the ring sweeps in, as on the page; still: there at once, without movement.
+function enterClock({ start = false, still = false } = {}) {
+  const from = pageDial();
+  if (!from || !clockRuns()) return;
+  clockNext = false;
+  const parts = renderOnlyClock(timer, Date.now());
+  if (start) parts.clock = parts.clock.replace('class="focus-card"', 'class="focus-card" data-enter="start"');
+  onlyClock.enter(parts, { from, still });
+  keepClock(true);
+}
+
+// The next session of the round started by itself: go back in, unless someone is busy with the page.
+function reenterClock() {
+  const busy = document.querySelector("dialog[open], .pop:not([hidden])")
+    || document.activeElement?.matches("input, textarea, select, [contenteditable]");
+  clockNext = false;
+  if (!busy) enterClock({ start: true });
+}
+
+function reopenClock() {
+  let was = false;
+  try {
+    was = sessionStorage.getItem(CLOCK_KEY) === "1";
+  } catch {
+    // As above.
+  }
+  if (was && clockRuns() && (isPaused(timer) || Date.now() - timer.lastTick < AWAY_GAP)) {
+    endLogo(); // a reload in the middle of a session comes straight back to its clock
+    enterClock({ still: true });
+  } else keepClock(false);
+}
+
+// Called with every new drawing of the timer: the clock follows it, and goes when the session is over.
+function followClock(now) {
+  if (!onlyClock.isOpen()) {
+    clockEnds = null;
+    return;
+  }
+  if (clockRuns()) onlyClock.draw(renderOnlyClock(timer, now));
+  else if (clockEnds !== null) onlyClock.leave("done", { text: clockEnds });
+  else onlyClock.leave("drop");
+  clockEnds = null;
+}
+
+onlyClock.bind({
+  press: (action) => focusAction(action),
+  out: () => onlyClock.leave("page", { to: pageDial() }),
+  onLeft: (words) => {
+    keepClock(false);
+    const card = document.querySelector(".view:not([hidden]) .focus-card");
+    (card?.querySelector("[data-only-clock]") ?? card?.querySelector("[data-focus], button[type='submit'], button"))?.focus({ preventScroll: true });
+    if (words) announce(words); // said again where it can be heard
+  },
+});
 
 // Has anything in this form been changed since it was drawn?
 const touched = (form) => [...form.elements].some((field) => {
@@ -2043,8 +2186,10 @@ const touched = (form) => [...form.elements].some((field) => {
 // Is someone setting up a session: a task picked, a length typed, a popover open?
 const settingUp = (panel) => Boolean(panel.querySelector("#focus-form")) && (
   [...panel.querySelectorAll('input[name="task"]')].some((input) => input.value !== "")
-  || [...panel.querySelectorAll('[name="duration-mins"]')].some((input) => input.value !== input.defaultValue)
-  || Boolean(panel.querySelector('.pop:not([hidden]), [data-duration][data-open="true"]')));
+  || [...panel.querySelectorAll('#focus-own')].some((input) => input.value !== input.defaultValue)
+  || [...panel.querySelectorAll('[name="focus-minutes"]')].some((input) => input.checked !== input.defaultChecked)
+  || [...panel.querySelectorAll('select[name="client"]')].some((s) => s.value !== ([...s.options].find((o) => o.defaultSelected) ?? s.options[0]).value)
+  || Boolean(panel.querySelector('.pop:not([hidden]), .focus-card[data-open="true"]')));
 
 // The start forms keep what was set up; only their list of clients follows a change.
 function swapClientPicks(old, next) {
@@ -2069,19 +2214,29 @@ function swapPanels(fresh) {
   const inUse = (panel) => panel.querySelector("#module-edit-form, [data-panel-form]")
     || (panel.dataset.part === "log" && (panel.contains(document.activeElement) || touched(panel.querySelector("form"))));
   const swap = (old, next) => {
-    if (old.dataset.part === "focus" && settingUp(old)) {
-      swapClientPicks(old, next);
-      old.querySelector("#focus-sessions").replaceWith(next.querySelector("#focus-sessions"));
-    } else if (!inUse(old)) {
+    if (!inUse(old)) {
       reopenFolds(next, openFolds(old));
       old.replaceWith(next);
-    } else if (old.dataset.part === "log" && next.querySelector("#focus-breakdown")) {
-      old.querySelector("#focus-breakdown").replaceWith(next.querySelector("#focus-breakdown"));
+    } else if (old.dataset.part === "log") {
+      for (const id of ["focus-breakdown", "focus-sessions"]) {
+        const [was, is] = [old.querySelector(`#${id}`), next.querySelector(`#${id}`)];
+        if (was && is) was.replaceWith(is);
+      }
     }
   };
-  body.querySelector(":scope > .hero").replaceWith(fresh.querySelector(":scope > .hero"));
-  for (const column of [".module-side", ".module-main"]) {
+  // The stage is drawn afresh, but a session being set up in its centre stays as it is.
+  const hero = fresh.querySelector(":scope > .hero");
+  const timer = body.querySelector(".stage-centre #focus-timer");
+  const held = timer?.contains(document.activeElement) ? document.activeElement : null;
+  if (timer && settingUp(timer)) {
+    swapClientPicks(timer, hero.querySelector("#focus-timer"));
+    hero.querySelector("#focus-timer").replaceWith(timer);
+  }
+  body.querySelector(":scope > .hero").replaceWith(hero);
+  if (held?.isConnected) held.focus({ preventScroll: true });
+  for (const column of [".module-side", ".module-main", ".module-end"]) {
     const box = body.querySelector(column);
+    if (!box || !fresh.querySelector(column)) continue;
     const panels = [...fresh.querySelector(column).children];
     for (const old of [...box.children]) {
       if (!panels.some((next) => next.dataset.part === old.dataset.part) && !inUse(old)) old.remove();
@@ -2104,8 +2259,9 @@ async function refreshModule() {
   fresh.innerHTML = html;
   const active = document.activeElement;
   const activeId = active && active.id;
-  const inTimer = Boolean(active && active.closest(".module-focus"));
+  const inTimer = Boolean(active && active.closest("#focus-timer"));
   swapPanels(fresh);
+  dial.reset();
   showChosenTabs();
   showLatestWeeks();
   if (document.activeElement === document.body || !document.activeElement) {
@@ -2327,10 +2483,20 @@ function onTick() {
     }
     // A session that ran its full length: the light runs out through the marble.
     const finished = events.some((e) => e.type === "session") && events.some((e) => e.type === "break");
-    morph(() => {
+    const inClock = onlyClock.isOpen();
+    if (inClock) {
+      clockEnds = finished ? "0:00" : events.some((e) => e.type === "session") ? "" : null;
+      clockNext = finished;
+    }
+    const goesOn = clockNext && events.at(-1).type === "focus" && !timer.waiting;
+    const change = () => {
       redrawFocus();
-      if (finished && !$("focus-view").hidden) motion.lightRoom();
-    });
+      // Only the clock lights its own veins, unless nobody is looking: then the room keeps the light for later.
+      if (finished && !$("focus-view").hidden && (!inClock || document.hidden)) motion.lightRoom();
+      if (goesOn) reenterClock();
+    };
+    if (goesOn) change();
+    else morph(change);
   } else {
     updateClock(now);
   }
@@ -2376,7 +2542,7 @@ function focusAction(action) {
     return;
   }
   if (action === "pause") setTimer(pause(timer, now), true);
-  else if (action === "resume") setTimer(resume(timer, now), true);
+  else if (action === "resume") setTimer(resume(timer, now), true, timer.waiting && timer.phase === "focus" ? "start" : null);
   else if (action === "reset") {
     focusMessage = timer.phase === "watch" ? "Stopwatch reset. Nothing was saved." : "Session reset. Nothing was saved.";
     setTimer(reset(), true);
@@ -2386,9 +2552,10 @@ function focusAction(action) {
   } else if (action === "skip") {
     const next = skipBreak(timer, now);
     focusMessage = next.phase === "done" ? `Round done: ${roundSize(next)} sessions.` : `Session ${next.round} of ${roundSize(next)} started.`;
-    setTimer(next, true);
+    setTimer(next, true, next.phase === "focus" && clockNext ? "start" : null);
   } else if (action === "finish") {
     const { state, session } = finishEarly(timer, now);
+    clockEnds = session ? "" : null;
     focusMessage = session ? `Saved ${durationText(session.minutes)}.`
       : state.phase === "away" ? "Compass wasn't watching for a while. Save the time it counted?"
       : "Under a minute, so nothing was saved.";
@@ -2413,6 +2580,11 @@ function bindTimerEvents(view) {
   const onFocus = view === $("focus-view");
 
   view.addEventListener("click", (event) => {
+    if (event.target.closest("[data-only-clock]")) {
+      closePops();
+      enterClock();
+      return;
+    }
     if (onFocus) {
       const menuItem = event.target.closest("[data-focus-menu]");
       if (menuItem) {
@@ -2519,8 +2691,7 @@ function bindTimerEvents(view) {
       return;
     }
     // Enter in a popover doesn't start the timer by itself: in the search it picks the first
-    // match, in the exact box it sets the length and closes. (A pick made after Enter on the
-    // module pages' minutes does start it; see openTaskPicker.)
+    // match, in the exact box it sets the length and closes.
     if (event.key === "Enter" && event.target.matches("[data-task-search]")) {
       event.preventDefault();
       const pop = event.target.closest(".pop");
@@ -2651,11 +2822,6 @@ function bindTimerEvents(view) {
     if (event.target.id !== "focus-form") return;
     event.preventDefault();
     const form = event.target;
-    const duration = form.querySelector("[data-duration]");
-    if (duration) {
-      if (!commitDuration(duration)) return;
-      closeDuration(duration);
-    }
     const picked = form.querySelector('input[name="focus-minutes"]:checked');
     const own = form.querySelector("#focus-own");
     const minutes = own.value ? Number(own.value) : picked ? Number(picked.value) : 25;
@@ -2671,6 +2837,7 @@ function bindTimerEvents(view) {
     askForNotifications();
     focusMessage = "";
     pendingFocusTask = null;
+    pendingClient = null;
     setTimer(startSession({ area, task, client, minutes, options: settings.focus }, Date.now()), true, "start");
     announce(`Session 1 of ${roundSize(timer)} started: ${minutes} minutes.`);
   });
@@ -2685,6 +2852,7 @@ function bindTimerEvents(view) {
     const client = form.querySelector('select[name="client"]')?.value || null;
     focusMessage = "";
     pendingFocusTask = null;
+    pendingClient = null;
     setTimer(startWatch({ area, task, client }, Date.now()), true, "start");
     announce("Stopwatch started.");
   });
@@ -2713,7 +2881,8 @@ function bindTimerEvents(view) {
     const note = $("record-note").value.trim();
     const editing = Boolean(form.dataset.id);
     const date = editing ? form.dataset.date : $("record-date").value || today;
-    if (!editing && date > today) return error("A record can't be in the future.", $("record-date"));
+    const dayBox = $("record-date-text");
+    if (!editing && (dayBox.getAttribute("aria-invalid") || !dayBox.value.trim())) return error("Pick a day up to today, like 5 Dec or yesterday.", dayBox);
     const area = recordArea(form);
     const client = (area === "work" && $("record-client")?.value) || "";
     safely(async () => {
@@ -2745,7 +2914,19 @@ function focusOn(name, area = null) {
   location.hash = "#/focus";
 }
 
-bindModuleExtras($("module-view"), {
+// Is there room for a drawing's wide form? 40rem, as the stage's own columns. While the view is
+// still hidden, its parent's room stands in.
+function roomy(id = "module-view") {
+  const view = $(id);
+  let width = view.clientWidth;
+  if (!width) {
+    const style = getComputedStyle(view.parentElement);
+    width = view.parentElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  }
+  return width >= 640;
+}
+
+const extras = bindModuleExtras($("module-view"), {
   settings: () => settings,
   area: () => moduleArea,
   today: () => today,
@@ -2756,9 +2937,30 @@ bindModuleExtras($("module-view"), {
   },
   refresh: refreshModule,
   focusOn: (name) => focusOn(name, "study"),
+  view: () => drawn,
+  timeProject: (id) => {
+    if (["focus", "break", "away", "watch"].includes(timer.phase)) return announce("A session is already running.");
+    pendingClient = id;
+    // Only the project changes: a task or a length already set up stays.
+    for (const select of $("focus-timer").querySelectorAll('select[name="client"]')) select.value = id;
+    $("focus-timer").querySelector(".focus-pane:not([hidden]) .focus-start")?.focus();
+  },
+  timeThis: (goal) => {
+    if (["focus", "break", "away", "watch"].includes(timer.phase)) return announce("A session is already running.");
+    pendingFocusTask = goal;
+    redrawFocus();
+    $("focus-timer")?.querySelector(".focus-pane:not([hidden]) .focus-start")?.focus();
+  },
   editModule: openModuleEdit,
   safely, announce, showFormError,
 });
+
+// Only when the answer changes, never on every resize.
+new ResizeObserver(() => {
+  if (!modulePage || modulePage === "sleep" || !$("module-view").clientWidth || roomy() === drawn.wide) return;
+  drawn.wide = !drawn.wide;
+  extras.redraw();
+}).observe($("module-view"));
 
 // Focus stats: Day / Week / Month and the ‹ › arrows redraw the period card on its own.
 // The period is remembered (statsView, at the top); the arrows start again from the current one.
@@ -3103,15 +3305,36 @@ function dayBefore(dateKey) {
 }
 
 async function redrawInsights() {
-  $("insights-body").innerHTML = renderInsights(await api.getInsights(today));
+  const body = $("insights-body");
+  const open = openFolds(body);
+  insights = await api.getInsights(today);
+  drawInsights();
+  reopenFolds(body, open);
 }
+
+const tideModules = () => insights.review.modules.map((m) => m.id);
+
+function drawInsights() {
+  drawn.wide = roomy("insights-view");
+  $("insights-body").innerHTML = renderInsights(insights, renderTide(insights.story, drawn, tideModules()));
+}
+
+const tide = bindTide($("insights-view"), () => insights && { story: insights.story, modules: tideModules(), view: drawn });
+new ResizeObserver(() => {
+  if ($("insights-view").hidden || !insights || roomy("insights-view") === drawn.wide) return;
+  drawn.wide = !drawn.wide;
+  tide.redraw();
+}).observe($("insights-view"));
 
 // Pause streaks from today until the chosen date.
 $("insights-view").addEventListener("submit", (event) => {
   if (event.target.id !== "shield-form") return;
   event.preventDefault();
   const end = event.target.elements.end.value;
-  if (!end || end < today) return showFormError("shield-error", "Pick an end date from today on.");
+  if (!end || end < today) {
+    $("shield-end-text").focus();
+    return showFormError("shield-error", "Pick an end date from today on.");
+  }
   const shield = { start: today, end, reason: event.target.elements.reason.value };
   safely(async () => {
     await saveChanged({ shields: [...settings.shields, shield].slice(-20) });
@@ -3129,6 +3352,8 @@ $("insights-view").addEventListener("click", (event) => {
   safely(async () => {
     await saveChanged({ shields });
     await redrawInsights();
+    const pause = $("insights-view").querySelector('details[data-fold="pause-streaks"]');
+    if (pause) pause.open = true;
     $("shield-reason").focus();
   });
 });
@@ -3140,6 +3365,7 @@ function drawSettings() {
   motion.drawRows($("settings-habits"), renderHabitList(settings.habits, removed.habits));
   motion.drawRows($("settings-goals"), renderGoalList(settings.goals, removed.goals));
   for (const radio of $("tone-choice").querySelectorAll("input")) radio.checked = radio.value === settings.tone;
+  $("rome-choice").querySelector("input").checked = motion.romeAlways();
   drawFocusPrefs();
   for (const id of ["modules-error", "habit-error", "goal-error", "import-error", "focus-prefs-error"]) {
     showFormError(id, "");
@@ -3210,6 +3436,9 @@ $("tone-choice").addEventListener("change", (event) => {
     $("tone-status").textContent = "Saved. The brief uses it from now on.";
   });
 });
+
+// Rome's opening: kept on this device, because it has to be known before the page is drawn.
+$("rome-choice").addEventListener("change", (event) => motion.keepRome(event.target.checked));
 
 // Modules: the same rules as onboarding (1 to 5, new ones get default targets).
 $("modules-form").addEventListener("submit", async (event) => {
@@ -3387,10 +3616,16 @@ $("delete-dialog").addEventListener("close", () => {
 
 // --- Midnight ---
 
+// Left open: another device's changes show within five minutes.
+setInterval(() => {
+  if (!document.hidden && todayKey() === today) safely(catchUp);
+}, 5 * 60_000);
+
 // Coming back to the page: catch up with other devices, or, past midnight, switch to the new day.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (todayKey() === today) {
+    loadNav();
     safely(catchUp);
     return;
   }
@@ -3416,6 +3651,11 @@ document.querySelector(".skip-link").addEventListener("click", (event) => {
   event.preventDefault();
   $("app").focus();
 });
+
+// Icons for the panel titles and picker buttons that are written in index.html.
+for (const title of document.querySelectorAll("[data-title-icon]")) {
+  title.insertAdjacentHTML("afterbegin", icon(title.dataset.titleIcon, title.matches("h2") ? "title-icon" : "icon"));
+}
 
 installShortcuts();
 startTicking();

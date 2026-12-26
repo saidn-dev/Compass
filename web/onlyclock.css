@@ -1,0 +1,198 @@
+/* Only the clock: the full view a session runs in (js/onlyclock.js). Loaded last. */
+
+.only-clock {
+  --size: min(27.5rem, 78vw, 62dvh);
+
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  touch-action: manipulation;
+}
+
+.only-clock::backdrop {
+  background: none;
+}
+
+.only-clock[data-full]:not([data-awake]) {
+  cursor: none;
+}
+
+/* The page is already back and in use; the last of the light plays over it. */
+.only-clock[data-tail] {
+  display: block;
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* The same slab as the page's, in the same place, only darker, so the stone seems to stay while the page goes. */
+.only-clock :is(.oc-stone, .oc-stone::after, .oc-light) {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100lvh;
+  pointer-events: none;
+}
+
+.only-clock .oc-stone {
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 50dvh, rgb(6 5 4 / 0.3), rgb(6 5 4 / 0.72) 75%),
+    url("img/marble/ground.webp") var(--slab, 50%) 0 / cover var(--stone, #181716);
+}
+
+.only-clock .oc-stone::after {
+  content: "";
+  background: var(--room-vein);
+  opacity: 0.45;
+  mask: url("img/marble/veins.webp") var(--slab, 50%) 0 / cover;
+}
+
+.only-clock[data-full] .oc-stone {
+  opacity: 1;
+}
+
+.only-clock .oc-light {
+  opacity: 0;
+  background: color-mix(in oklab, var(--room-vein), #fff1d2 60%);
+  mask:
+    url("img/marble/veins.webp") var(--slab, 50%) 0 / cover,
+    radial-gradient(circle farthest-corner at var(--x, 50%) var(--y, 50%), transparent calc(var(--reach) - 62%), #000 calc(var(--reach) - 12%), transparent var(--reach));
+  mask-composite: intersect;
+}
+
+.only-clock .oc-clock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+
+  & .focus-card {
+    display: block;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The page's own card has these names; two of a name would stop every morph. */
+  & :is(.focus-card-dial, .focus-card-time) {
+    view-transition-name: none;
+  }
+
+  & .focus-card-dial {
+    width: var(--size);
+  }
+
+  & .focus-card-time {
+    font-size: calc(var(--size) * 0.225);
+  }
+
+  & .focus-card:not([data-paused]) .focus-ring-fill[data-timer-ring] {
+    stroke: var(--hue-lit, var(--ring-fill));
+  }
+}
+
+.only-clock .oc-controls {
+  position: absolute;
+  top: calc(50% + var(--size) / 2 + min(2rem, 3.5dvh));
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-inline: 1rem;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 200ms ease-out, visibility 0s 200ms;
+
+  & .btn {
+    min-height: 2.75rem;
+    border: 1px solid var(--edge-gold);
+    background: var(--panel);
+    color: var(--text);
+    transition: transform 160ms var(--glide), background-color 160ms var(--glide);
+  }
+
+  & .btn:active {
+    background: var(--lift-hover);
+    transform: scale(0.96);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .only-clock .oc-controls .btn:hover:not(:active) {
+    background: var(--lift);
+  }
+}
+
+.only-clock[data-awake] .oc-controls {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+html[data-only-clock="full"] .shell {
+  visibility: hidden;
+}
+
+html[data-only-clock="moving"] .shell .focus-card-dial {
+  visibility: hidden;
+}
+
+/* Inside a running dial, under the time: back to only the clock. */
+.only-clock-open {
+  position: absolute;
+  bottom: 9%;
+  left: calc(50% - 1.375rem);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 140ms, transform 160ms var(--glide);
+
+  & svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  &:active {
+    color: var(--text);
+    transform: scale(0.96);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .only-clock-open:hover {
+    color: var(--marble-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .only-clock-open,
+  .only-clock .oc-controls .btn {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
+  }
+}

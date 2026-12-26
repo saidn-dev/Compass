@@ -3,8 +3,9 @@ import test from "node:test";
 import assert from "node:assert";
 import {
   energyLine, modulePanels, money, renderBalance, renderBestHours, renderClientForm, renderClients, renderCourseForm,
-  renderEnergy, renderGrades, renderHomePlan, renderNightYear, renderOutcomes, renderReview, renderStudyPlan, renderTonight,
+  renderEnergy, renderGrades, renderHomePlan, renderNightYear, renderOutcomes, renderTonight, renderTopicCard,
 } from "../js/panels.js";
+import { planHead } from "../js/render.js";
 
 const IMG = `<img src=x onerror="alert(1)">`;
 const SAFE = "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;";
@@ -20,11 +21,12 @@ const ENERGY = {
   ],
 };
 
-test("energy: every window with its times, the one you're in marked, and a night window split at midnight", () => {
+test("energy: every window with its times, the one you're in marked, and a window past midnight said once", () => {
   const html = renderEnergy(ENERGY, at("10:00"));
   assert.ok(html.includes("Peak until 12:00") && html.includes("14:00 to 16:00") && html.includes("rough guide"));
   assert.strictEqual((html.match(/data-now/g) || []).length, 1);
-  assert.strictEqual((html.match(/timeline-block" data-window="wind-down"/g) || []).length, 2);
+  assert.strictEqual((html.match(/<li data-window="wind-down"/g) || []).length, 1);
+  assert.ok(html.includes("23:30 to 00:30"));
   assert.ok(renderEnergy(ENERGY, at("12:00")).includes("Dip from 14:00"));
   assert.ok(renderEnergy(ENERGY, at("00:10")).includes("Wind down until 00:30"));
   assert.strictEqual(renderEnergy(null, 0), "");
@@ -57,8 +59,12 @@ test("tonight: a bedtime that didn't move says nothing about moving", () => {
 });
 
 test("tonight: a plan with another bedtime, or one that pays back only part, says so", () => {
-  const html = renderTonight({ tonight: TONIGHT, debt: DEBT, plan: null, plan_offer: { ...OFFER, bedtime: "22:30", clears: false, paid: 60 } });
-  assert.ok(html.includes("bed by 22:30") && html.includes("pays back 1 h"));
+  const planned = { ...TONIGHT, bedtime: "23:00", earlier: 0 };
+  const html = renderTonight({ tonight: planned, debt: DEBT, plan: null, plan_offer: { ...OFFER, bedtime: "22:30", nights: 2, clears: false, paid: 60 } });
+  assert.ok(html.includes("30 min earlier, at 22:30, pays back 1 h of the debt."));
+  assert.strictEqual(html.match(/In bed by/g).length, 1, "one bedtime to follow");
+  const past = renderTonight({ tonight: { ...planned, bedtime: "00:10" }, debt: DEBT, plan: null, plan_offer: { ...OFFER, bedtime: "23:55" } });
+  assert.ok(past.includes("15 min earlier, at 23:55, clears the debt."));
 });
 
 test("tonight: debt still shows without a schedule, none reads None, nothing at all is empty", () => {
@@ -94,12 +100,12 @@ test("a year of nights: brighter nearer the target, and an unlogged night is sai
 
 const PLAN = (more = {}) => ({ name: "Exam", days_left: 4, done: 10, share: 40, left: 30, finished: false, resting: false, text: "Today: 40 min.", note: null, ...more });
 
-test("study plan: today's share, a Focus button until it is done, and rest days off", () => {
-  const html = renderStudyPlan({ items: [PLAN({ name: IMG })], share: 40, left: 30 });
-  assert.ok(html.includes("10 min of 40 min") && html.includes("30 min left today") && html.includes("--share: 25%"));
+test("planHead: today's share, a Focus button until it is done, and rest days off", () => {
+  const html = planHead(PLAN({ name: IMG }), "in 4 days");
+  assert.ok(html.includes("10 min of 40 min") && html.includes("in 4 days") && html.includes("--share: 25%"));
   assert.ok(html.includes(`data-focus-goal="${SAFE}"`) && !html.includes("<img"));
-  assert.ok(!renderStudyPlan({ items: [PLAN({ done: 40, left: 0 })], share: 40, left: 0 }).includes("data-focus-goal"));
-  assert.ok(renderStudyPlan({ items: [PLAN({ resting: true, share: 0, left: 0 })], share: 0, left: 0 }).includes("Rest day"));
+  assert.ok(!planHead(PLAN({ done: 40, left: 0 }), "in 4 days").includes("data-focus-goal"));
+  assert.ok(planHead(PLAN({ resting: true, share: 0, left: 0 }), "in 4 days").includes("Rest day"));
 });
 
 test("Home shows the plan and reviews only when there is something to do", () => {
@@ -109,31 +115,71 @@ test("Home shows the plan and reviews only when there is something to do", () =>
   assert.ok(html.includes("1 topic to review today") && html.includes('href="#/study"') && !html.includes("Today: 40 min."));
 });
 
-test("review: due topics to rate, and today's ratings that can still change", () => {
-  const review = { due: [{ goal: "Exam", topic: IMG, rating: "weak", new: false, since: "2026-12-22" }],
-    done: [{ goal: "Exam", topic: "Heaps", rating: "ok", new: false, back: "in 3 days" }], waiting: 2, total: 4, next: null };
-  const html = renderReview(review);
-  assert.ok(html.includes("rated weak last time") && html.includes("back in 3 days") && html.includes("2 more new topics"));
-  assert.strictEqual((html.match(/aria-pressed="true"/g) || []).length, 1);
-  assert.ok(html.includes(`data-topic="${SAFE}"`) && !html.includes("<img"));
-  assert.ok(renderReview({ due: [], done: [], waiting: 0, total: 2, next: "tomorrow" }).includes("The next one is tomorrow."));
-  assert.ok(renderReview(null).includes("data-add-topics"));
+test("Home shows the next deadline as a plan row without a bar", () => {
+  const html = renderHomePlan(null, 0, { name: "Exam", days_left: 4 });
+  assert.ok(html.includes('class="plan-row"') && html.includes("Exam") && html.includes("in 4 days"));
+  assert.ok(!html.includes("plan-bar") && !html.includes("data-focus-goal"));
+  assert.ok(renderHomePlan(null, 0, { name: "Exam", days_left: 0 }).includes("today"));
+  assert.ok(renderHomePlan(null, 0, { name: "Exam", days_left: 1 }).includes("tomorrow"));
+  assert.ok(!renderHomePlan(null, 0, null).includes("plan-row"));
+  const both = renderHomePlan({ items: [PLAN()] }, 0, { name: "Other", days_left: 2 });
+  assert.ok(both.includes("Other") && both.includes("Exam") && both.includes("10 min of 40 min"));
+  const evil = renderHomePlan(null, 0, { name: IMG, days_left: 4 });
+  assert.ok(!evil.includes("<img") && evil.includes(SAFE));
 });
 
-test("best hours: locked with too few sessions, else the two strongest hours lit", () => {
+const topic = (name, said, more = {}) => ({ topic: name, rating: null, step: 0, new: true, due: true, said, ...more });
+const MAP = { goals: [{ goal: "Exam", strong: 0, total: 3, topics: [topic(IMG, "Due today", { rating: "weak", new: false }),
+  topic("Trees", "New"), topic("Heaps", "Back in 3 days", { rating: "ok", new: false, due: false })] }], next: { goal: "Exam", topic: IMG }, without: 0 };
+const REVIEW = { due: [{ goal: "Exam", topic: IMG }, { goal: "Exam", topic: "Trees" }],
+  done: [{ goal: "Exam", topic: "Heaps", rating: "ok", back: "in 3 days" }], next: null };
+
+test("topic card: the next topic, how many are due, and only today's rating pressed", () => {
+  const html = renderTopicCard(MAP, REVIEW, { wide: true });
+  assert.ok(html.includes("Next topic") && html.includes("2 due today") && html.includes("Exam · Due today"));
+  assert.ok(html.includes(`class="review-topic" data-goal="Exam" data-topic="${SAFE}"`) && !html.includes("<img"));
+  assert.ok(!html.includes('aria-pressed="true"'));
+  assert.ok(html.includes("data-next-due") && html.includes('data-time-goal="Exam"'));
+  const rated = renderTopicCard(MAP, REVIEW, { wide: true, pick: { goal: "Exam", topic: "Heaps" } });
+  assert.ok(rated.includes(">Topic</h2>") && !rated.includes("Next topic"));
+  assert.match(rated, /data-rate="ok"\s+aria-pressed="true"/);
+});
+
+test("topic card: nothing due says when the next one is, and no topics draws no card", () => {
+  const map = { ...MAP, next: null };
+  const html = renderTopicCard(map, { due: [], done: [], next: "tomorrow" }, { wide: true });
+  assert.ok(html.includes("Nothing due") && html.includes("Next one tomorrow"));
+  assert.ok(!html.includes("data-next-due") && !html.includes("due today<"));
+  assert.strictEqual(renderTopicCard(null, null, { wide: true }), "");
+});
+
+test("best hours: locked with too few sessions, else rows and the two strongest hours lit", () => {
   assert.ok(renderBestHours({ locked: true, text: "3 of 10 study sessions so far." }).includes("3 of 10"));
   const hours = Array.from({ length: 24 }, (_, h) => (h === 22 || h === 23 ? 60 : 5));
-  const html = renderBestHours({ locked: false, hours, best: { start: "22:00", end: "00:00" }, sessions: 12, lines: ["Best at night."] });
-  assert.ok(html.includes("Best at night.") && html.includes("12 sessions"));
+  const html = renderBestHours({ locked: false, hours, best: { start: "22:00", end: "00:00" }, sessions: 134,
+    rows: [{ label: "Strongest hours", value: "22:00 to 00:00", note: "83% of study time" },
+      { label: "Usual session", value: "26 to 50 min", note: "83% of study time" }] });
+  assert.ok(html.includes("Best from 22:00 to 00:00") && html.includes("134 sessions in 12 weeks"));
+  const foldAt = html.indexOf("<details");
+  assert.ok(html.indexOf("Best from") < foldAt && html.indexOf("Usual session") > foldAt && !html.includes("Strongest hours"));
+  assert.ok(html.includes('class="fact-list"'));
   assert.strictEqual((html.match(/data-peak|is-peak/g) || []).length, 2);
 });
 
-test("grades: standing, what is needed, unlisted weight, and a form that keeps the marks", () => {
+test("grades: standing, what is needed and unlisted weight outside the marks fold, and a form that keeps the marks", () => {
   const course = { name: IMG, target: 70, state: "open", text: "You need 75% on Exam to finish on 70%.", standing: 65, missing: 10,
     parts: [{ name: "Coursework", weight: 40, mark: 0 }, { name: "Exam", weight: 50, mark: null }] };
   const html = renderGrades([course]);
-  assert.ok(html.includes("65% so far") && html.includes("10% of the grade isn't listed") && html.includes("Not marked") && !html.includes("<img"));
-  assert.ok(renderGrades([]).includes("Add a course"));
+  assert.ok(html.includes('<p class="grade-average">65<span class="unit">%</span></p>') && !html.includes("65% so far"));
+  assert.ok(html.includes("10% of the grade isn't listed") && !html.includes("<img"));
+  const two = renderGrades([course, { ...course, name: "B", standing: 80 }]);
+  assert.ok(two.includes('class="grade-average">73<') && two.includes("average of 2 courses") && two.includes("65% so far"));
+  const foldAt = html.indexOf("<details");
+  assert.ok(foldAt > 0 && html.indexOf("grade-average") < foldAt && html.indexOf("You need 75% on Exam to finish on 70%.") < foldAt);
+  assert.ok(html.indexOf("10% of the grade isn't listed") < foldAt);
+  assert.ok(html.indexOf("Not marked") > foldAt && html.indexOf("Coursework") > foldAt);
+  const empty = renderGrades([]);
+  assert.ok(empty.includes('data-fold="grades"') && empty.includes("Add a course") && !html.includes('data-fold="grades"'));
   const form = renderCourseForm(course, 0);
   assert.ok(/name="part-mark"[^>]*value="0"/.test(form) && /name="part-mark"[^>]*value=""/.test(form) && form.includes("data-course-remove"));
   assert.ok(!renderCourseForm(null, "new").includes("data-course-remove"));
@@ -154,9 +200,13 @@ test("clients: hours and money, archived ones apart, and no rate means no money"
     { ...base, id: "a", name: IMG }, { ...base, id: "b", name: "Free", rate: null, month: { minutes: 30, amount: null } },
     { ...base, id: "c", name: "Old", archived: true, month: none }] });
   assert.ok(html.includes("USD 1,500.50 this month") && html.includes("No rate set") && html.includes("December 2026"));
-  assert.ok(html.includes("client=a&amp;month=2026-12") && html.includes('data-client-back="c"') && html.includes("45 min of this month"));
+  assert.ok(html.includes("client=a&amp;month=2026-12") && html.includes('data-client-back="c"'));
+  assert.ok(html.includes("Not linked to a client or project") && html.includes("<dd>45 min") && html.includes("Pick one when you start the timer."));
+  assert.ok(html.includes('class="fact-list"') && !html.includes("of this month"));
   assert.ok(!html.includes("<img") && !html.includes('data-client-edit="c"'));
-  assert.strictEqual(money(40000, "UGX"), "UGX 40,000");
+  const empty = renderClients({ loose: 45, totals: [], last: null, clients: [] });
+  assert.ok(empty.includes('data-fold="clients"') && empty.includes("Add a client or project") && !html.includes("data-fold"));
+  assert.strictEqual(money(40000, "EUR"), "EUR 40,000");
   assert.ok(renderClientForm({ ...base, id: "a", name: "A" }).includes(">Archive<"));
   assert.ok(renderClientForm({ ...base, id: "a", name: "A", minutes: 0 }).includes(">Remove<"));
   assert.ok(renderClientForm({ ...base, id: "a", name: "A", archived: true }).includes("Bring back"));
@@ -172,8 +222,10 @@ test("balance: overtime against the plan, and the warning only when there is one
 test("each module gets its own panels", () => {
   const sleep = modulePanels({ id: "sleep", energy: ENERGY, plan: null, plan_offer: null, year: null }, {}, 0);
   assert.ok(sleep.top.includes('data-part="energy"') && sleep.main === "");
-  const study = modulePanels({ id: "study", review: null, best_hours: null }, { study_plan: null }, 0);
-  assert.ok(study.top.includes('data-part="review"') && study.sideEnd.includes('data-part="grades"'));
+  const study = modulePanels({ id: "study", review: null, best_hours: { locked: true, text: "Too few sessions." } }, { study_plan: { items: [PLAN()], share: 40, left: 30 } }, 0);
+  assert.ok(study.top.includes('data-part="sticks"') && !study.top.includes('data-part="review"') && study.sideEnd.includes('data-part="grades"'));
+  assert.ok(study.main.includes('data-part="hours"'));
+  assert.ok(!study.top.includes('data-part="plan"') && !(study.top + study.main + study.sideEnd).includes("Today's study plan"));
   const work = modulePanels({ id: "work", week_plan: { outcomes: [], carry: [], range: "" }, clients: null, balance: null }, {}, 0);
   assert.ok(work.top.includes('data-part="outcomes"'));
 });

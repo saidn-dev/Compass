@@ -72,3 +72,9 @@ def test_card_text():
     assert work_card(WorkProfile(role="Software developer")) == {"text": "Software developer"}
     assert work_card(WorkProfile(goal="Fix 3 bugs")) == {"text": "Goal: Fix 3 bugs"}
     assert work_card(WorkProfile()) is None
+
+
+def test_everything_that_gets_in_the_way_has_its_day():
+    p = WorkProfile(derailers=["priorities", "energy", "other"])
+    tips = [work_tip(p, "up", turn) for turn in range(3)]
+    assert tips[0] == tips[2] != tips[1] and "hardest task" in tips[1]

@@ -1,7 +1,7 @@
 """What each module's own page shows under its numbers: a title and rows of label and value.
 
 Sleep: the goal or schedule and the morning answers. Study: every goal with its countdown.
-Work: role, goal, hours and this week's tip.
+Work: role, goal and hours.
 Also the contributors: the bars that show what went into this week's score.
 """
 from app.areas import TOP_LEVELS, area_score, area_value, effective_target, score_words
@@ -13,17 +13,12 @@ from app.sleep import LATE_GRACE_MINUTES, minutes_late
 from app.sleep_depth import hm, morning_rows, quality_average, regularity
 from app.focus import duration_text
 from app.study import days_left, goal_sessions, when_text
-from app.work import week_hours, work_tip
+from app.work import week_hours
 
 # "This week" is kept for a calendar week (Focus stats, clients, the weekly plan); the modules'
 # numbers always cover the last 7 days.
-PERIODS = {"avg": "average a night", "sum": "last 7 days"}
+PERIODS = {"avg": "average, last 7 nights", "sum": "last 7 days"}
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-
-def _plain(lines: list[str]) -> list[dict]:
-    """Lines without a label yet, as rows the page draws as plain text."""
-    return [{"label": "", "value": line} for line in lines]
 
 
 def _sleep(settings: Settings, window: list[dict]) -> dict:
@@ -47,24 +42,13 @@ def _sessions_text(minutes: int, count: int, hours: float | None) -> str:
 
 
 def _study(settings: Settings, today: str, days: list[dict], plan: dict | None = None) -> dict:
-    """Each goal with its countdown and hours, then its pace line when it has one.
-
-    "goals" carries the same goals for the page to draw: the countdown, the session total
+    """The goal rows for the page: each goal once, with its countdown, the session total
     (sessions whose task is the goal's name), the pace line, today's share of the exam plan
-    and the steps.
-    """
+    and the steps."""
     shares = {p["name"]: p for p in (plan or {}).get("items", [])}
-    lines, goals = [], []
+    goals = []
     for i, g in enumerate(settings.study_goals):
-        parts = [g.name]
-        if g.date:
-            parts.append(when_text(days_left(g.date, today)))
-        if g.hours:
-            parts.append(f"{_fmt(g.hours)} h")
-        lines.append(" · ".join(parts))
         pace = goal_pace(g, days, today)
-        if pace:
-            lines.append(pace)
         minutes, count = goal_sessions(g.name, days)
         done = sum(s.done for s in g.steps)
         goals.append({
@@ -77,7 +61,7 @@ def _study(settings: Settings, today: str, days: list[dict], plan: dict | None =
             "steps": [s.model_dump() for s in g.steps],
             "steps_text": f"{done} of {len(g.steps)} steps done" if g.steps else None,
         })
-    return {"title": "Your goals", "rows": _plain(lines or ["No study goals yet."]), "goals": goals}
+    return {"title": "Your goals", "rows": [], "goals": goals}
 
 
 def work_days_text(days: list[int]) -> str:
@@ -90,26 +74,27 @@ def work_days_text(days: list[int]) -> str:
 
 
 def _work(settings: Settings) -> dict:
-    """The profile as lines. With goal steps, "steps" carries them for the page to draw as
-    checkboxes right after the goal's line ("after" is that line's index)."""
+    """The profile as rows. With goal steps, "steps" carries them for the page to draw as
+    checkboxes right after the goal's row ("after" is that row's index)."""
     profile = settings.work
     target = target_for(settings, "work")
-    lines, steps = [], None
+    rows, steps = [], None
     if profile.role:
-        lines.append(profile.role)
+        rows.append({"label": "Role", "value": profile.role})
     if profile.goal:
-        lines.append(f"Goal: {profile.goal}")
+        rows.append({"label": "Goal", "value": profile.goal})
         if profile.goal_steps:
             done = sum(s.done for s in profile.goal_steps)
-            steps = {"after": len(lines) - 1, "text": f"{done} of {len(profile.goal_steps)} steps done",
+            steps = {"after": len(rows) - 1, "text": f"{done} of {len(profile.goal_steps)} steps done",
                      "items": [s.model_dump() for s in profile.goal_steps]}
     if profile.schedule:
         s = profile.schedule
-        lines.append(f"{work_days_text(s.days)}, {s.start} to {s.end} · {_fmt(week_hours(s))} h a week")
+        rows.append({"label": "Hours", "value": f"{work_days_text(s.days)}, {s.start} to {s.end}"})
+        rows.append({"label": "A week", "value": f"{_fmt(week_hours(s))} h"})
     elif profile.hours_vary:
-        lines.append(f"Hours vary · {_fmt(target.target)} h a week")
-    lines.append(f"This week's tip: {work_tip(profile, target.mode)}")
-    details = {"title": "Your work", "rows": _plain(lines)}
+        rows.append({"label": "Hours", "value": "Vary"})
+        rows.append({"label": "A week", "value": f"{_fmt(target.target)} h"})
+    details = {"title": "Your work", "rows": rows}
     if steps:
         details["steps"] = steps
     return details

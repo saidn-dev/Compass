@@ -29,7 +29,9 @@ form.addEventListener("submit", async (event) => {
     status.textContent = data?.error?.message || `The server answered with error ${response.status}.`;
     field.select();
   } catch {
-    status.textContent = "Can't reach Compass. Is the laptop on and Compass started with --lan?";
+    status.textContent = location.protocol === "https:"
+      ? "Can't reach Compass. Check your connection and try again."
+      : "Can't reach Compass. Is the laptop on and Compass started with --lan?";
   } finally {
     button.disabled = false;
   }

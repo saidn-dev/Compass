@@ -167,6 +167,9 @@ Manual checks to run before calling v1 done. Start the app with `python start.py
 - [x] Layout at 1280 px: no gaps in the grid (screenshot)
 - [x] Layout at 360 px: one column, no sideways scrolling (browser script)
 - [x] Every control works with the keyboard only (Tab, Shift+Tab, Space, Enter, Esc closes the delete dialog) (by hand)
+- [x] Sleep dial: drag by mouse and touch, arrow keys, typed times, Undo and Save agree; one time only, hours only, 5 min, 19 h, no schedule and an empty database all read right (browser script, 2026-12-25)
+- [x] Lists, calendars and time pickers open, move by keyboard and close at 390 and 1440 px, on Sleep, Focus, Insights, Study, Work and onboarding (browser script, 2026-12-25)
+- [ ] Sleep dial and pickers on a real phone, with a thumb
 
 ## 5. Launcher and importer
 
