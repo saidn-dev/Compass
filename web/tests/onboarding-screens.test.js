@@ -345,7 +345,7 @@ test("plan shows Pick an area first when there is no plan", async () => {
   assert.equal(plan.next(ctx), null);
 });
 
-test("plan with rows shows warnings, rows and the finish buttons", async () => {
+test("plan with rows shows warnings and rows, and only leads Home", async () => {
   const ctx = makeCtx(["study"], { settings: { improve_first: "study", tone: "supportive" } });
   await loadPlan({
     wake: "07:00",
@@ -363,11 +363,9 @@ test("plan with rows shows warnings, rows and the finish buttons", async () => {
     assert.ok(html.includes(part), part);
   }
   assert.match(html, /data-go="goals"/);
-  assert.match(html, /name="plan-minutes" value="15"/);
-  assert.equal(plan.next(ctx), "Start 25 minutes");
-  assert.equal(plan.ahead(ctx), "Go to Home");
-  ctx.getState().minutes = 15;
-  assert.equal(plan.next(ctx), "Start 15 minutes");
+  assert.doesNotMatch(html, /plan-minutes|now</);
+  assert.equal(plan.next(ctx), "Go to Home");
+  assert.equal(plan.ahead(ctx), "");
 });
 
 test("plan with only Sleep has Go to Home as its only finish button", async () => {

@@ -729,7 +729,6 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   margin-bottom: var(--space-2);
 }
 
-.sleep-option,
 /* An AI company's logo. OpenAI's file has its own space around it, so it is drawn bigger. */
 .ai-mark {
   display: grid;
@@ -750,6 +749,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
   height: 2.5rem;
 }
 
+.sleep-option,
 .check-option {
   display: flex;
   align-items: center;
@@ -796,7 +796,7 @@ body:not([data-page="onboarding"]) :is(main, .site-header-inner) {
 }
 
 .sleep-times .field {
-  flex: 1 1 120px;
+  flex: 1 1 9rem;
   max-width: 160px;
 }
 
@@ -4780,6 +4780,13 @@ main:has(.is-entering) {
   margin-left: 0;
 }
 
+/* "12 AM" is wider than "00": a phone has room for every other hour. */
+@media (max-width: 799px) {
+  .timeline-axis[data-twelve] span:nth-child(even) {
+    visibility: hidden;
+  }
+}
+
 /* Most focused time */
 .focus-hours-peak,
 .focus-year-sum {
@@ -6145,6 +6152,14 @@ html[data-morph="tabs"]::view-transition-new(focus-actions) {
   width: 100%;
   max-width: none;
   min-height: 36px;
+}
+
+/* iPhones zoom in on a list with smaller words than this. */
+@media (pointer: coarse) {
+  .client-sheet select,
+  .client-pick select {
+    font-size: 1rem;
+  }
 }
 
 .client-pick[hidden] {

@@ -33,9 +33,9 @@ MAX_TRIES = 5          # wrong passcodes in a row before a pause
 PAUSE_SECONDS = 60     # doubles with each further wrong passcode
 LOOPBACK = {"127.0.0.1", "::1"}
 # What the sign-in page needs before anyone has signed in.
-OPEN_PATHS = {"/login.html", "/api/login", "/styles.css", "/manifest.webmanifest", "/js/login.js",
+OPEN_PATHS = {"/login.html", "/api/login", "/styles.css", "/marble.css", "/manifest.webmanifest", "/js/login.js",
               "/js/focusring.js"}
-OPEN_PREFIXES = ("/icons/",)
+OPEN_PREFIXES = ("/icons/", "/fonts/", "/img/marble/")
 
 
 def _caller(ip: str) -> str:

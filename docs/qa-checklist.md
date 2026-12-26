@@ -74,7 +74,7 @@ fresh install.
 - [ ] Addresses reload on the same page; a switched-off module's address goes Home
 - [ ] Keyboard shortcuts work and stay quiet while typing in a box
 - [ ] The full opening plays once during first setup, the short one after; a tap or key skips it
-- [ ] Rome plays on the first visit to Home, or every time when Settings says so
+- [ ] Rome plays when the setup is finished, on the first visit to Home, or every time when Settings says so
 - [ ] Reduced motion: no opening movement, and everything is in place at once
 
 ## Settings and data

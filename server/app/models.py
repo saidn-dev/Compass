@@ -561,6 +561,7 @@ class Settings(BaseModel):
     work: WorkProfile = WorkProfile()
     # How the brief talks: "supportive" offers the next step with a gentle limit, "direct" just says it.
     tone: Literal["supportive", "direct"] = "supportive"
+    clock: Literal["24h", "12h"] = "24h"  # how times are written; they are always kept as "HH:MM"
     shields: Annotated[list[Shield], Field(max_length=MAX_SHIELDS)] = []
     starting_point: StartingPoint | None = None
     focus: FocusPrefs = FocusPrefs()

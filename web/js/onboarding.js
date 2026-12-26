@@ -58,7 +58,7 @@ function leave(form, way) {
 const SCREENS = { focus, assistant, day, goals, last_night: lastNight, plan };
 
 // host: the element to draw in; changed(settings): told after every save;
-// finish({ area, minutes, task }): leaves onboarding, starting a session when an area is given.
+// finish(): leaves onboarding for Home.
 // askForNotifications(): the browser's own question, when a reminder is wanted.
 export function openSetup({ host, areas, settings, today, changed, finish, askForNotifications }) {
   let step = null;
@@ -130,13 +130,13 @@ export function openSetup({ host, areas, settings, today, changed, finish, askFo
       find(".setup-body").innerHTML = SCREENS[step].draw(ctx);
       drawActions();
     },
-    async finish(session = {}) {
+    async finish() {
       await ctx.save(finishChanges());
       dropDraft();
       const form = find("form.setup");
       await leave(form, 1);
       try {
-        await finish(session);
+        await finish();
         rome.remove();
       } catch (problem) {
         form?.classList.remove("is-leaving");

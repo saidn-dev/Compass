@@ -50,7 +50,8 @@ def test_phone_without_sign_in_cannot_read_the_api(lan_file):
 
 def test_sign_in_page_and_its_files_are_open(lan_file):
     c = phone(lan_file)
-    for path in ("/login.html", "/styles.css", "/js/login.js", "/js/focusring.js", "/manifest.webmanifest", "/icons/icon-192.png"):
+    for path in ("/login.html", "/styles.css", "/js/login.js", "/js/focusring.js", "/manifest.webmanifest", "/icons/icon-192.png",
+                 "/marble.css", "/fonts/jost-latin-wght-normal.woff2", "/img/marble/gold.webp"):
         assert c.get(path, headers=LAN_HOST).status_code == 200, path
 
 

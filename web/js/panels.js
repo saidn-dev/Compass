@@ -10,6 +10,7 @@ import {
 import { addDays } from "./dates.js";
 import { renderDial } from "./dial.js";
 import { icon } from "./icons.js";
+import { showTime, showTimes } from "./times.js";
 import { renderSeam } from "./seam.js";
 import { pickedTopic, renderSky, sameTopic, topicList } from "./sky.js";
 
@@ -68,9 +69,9 @@ const inside = (w, now) => until(now, w.end) > 0 && until(clockMinutes(w.start),
 // "Peak until 12:00" inside a window, or "Dip from 14:00" for the next one today.
 function energyNow(windows, now) {
   const current = windows.find((w) => inside(w, now));
-  if (current) return `${current.label} until ${current.end}`;
+  if (current) return `${current.label} until ${showTime(current.end)}`;
   const next = windows.find((w) => clockMinutes(w.start) > now);
-  return next ? `${next.label} from ${next.start}` : "";
+  return next ? `${next.label} from ${showTime(next.start)}` : "";
 }
 
 // The day on the dial. Without a schedule the log asks for hours, so there is no moon or sun to move.
@@ -89,10 +90,10 @@ export function renderEnergy(energy, now) {
   const rows = energy.windows.map((w) => `<li data-window="${escapeHtml(w.id)}"${inside(w, now) ? " data-now" : ""}>
         <span class="energy-mark" aria-hidden="true"></span>
         <span>${escapeHtml(w.label)}</span>
-        <span class="energy-time">${escapeHtml(w.start)} to ${escapeHtml(w.end)}</span>
+        <span class="energy-time">${escapeHtml(showTime(w.start))} to ${escapeHtml(showTime(w.end))}</span>
       </li>`).join("");
   return panel("energy", "Energy today", `<ul class="energy-list">${rows}</ul>
-    <p class="hint">${escapeHtml(energy.text)}</p>`, { stat: escapeHtml(energyNow(energy.windows, now)) });
+    <p class="hint">${escapeHtml(showTimes(energy.text))}</p>`, { stat: escapeHtml(energyNow(energy.windows, now)) });
 }
 
 // The Focus page's line under an idle timer: where you are in today's energy.
@@ -100,12 +101,12 @@ export function energyLine(energy, now) {
   if (!energy) return "";
   const peaks = energy.windows.filter((w) => w.id === "peak" || w.id === "second");
   const current = energy.windows.find((w) => inside(w, now));
-  if (current && peaks.includes(current)) return `You're likely at your sharpest until ${current.end}. A good time for the hard one.`;
+  if (current && peaks.includes(current)) return `You're likely at your sharpest until ${showTime(current.end)}. A good time for the hard one.`;
   if (current?.id === "wind-down") return "Close to bedtime. Tomorrow's peak is a better time to start.";
   const next = peaks.find((w) => clockMinutes(w.start) > now);
   if (!next) return "";
-  if (current?.id === "dip") return `You're likely in a dip until ${current.end}. Lighter work suits it; your next good window starts at ${next.start}.`;
-  return `Your next good window is likely ${next.start} to ${next.end}.`;
+  if (current?.id === "dip") return `You're likely in a dip until ${showTime(current.end)}. Lighter work suits it; your next good window starts at ${showTime(next.start)}.`;
+  return `Your next good window is likely ${showTime(next.start)} to ${showTime(next.end)}.`;
 }
 
 // --- Sleep: tonight ---
@@ -128,7 +129,7 @@ export function renderTonight({ tonight, debt, plan, plan_offer: offer }) {
     const before = plan?.finished ? `was ${durationText(plan.debt_before)} before the plan` : over;
     rows.push({ label: "Sleep debt", value: owed, note: before });
   }
-  return panel("tonight", "Tonight", `<p class="tonight-figure"><span class="tonight-lead">In bed by</span> ${escapeHtml(tonight.bedtime)}</p>
+  return panel("tonight", "Tonight", `<p class="tonight-figure"><span class="tonight-lead">In bed by</span> ${escapeHtml(showTime(tonight.bedtime))}</p>
     ${tonight.earlier > 0 ? `<p class="tonight-note">${escapeHtml(durationText(tonight.earlier))} earlier than planned</p>` : ""}
     ${factRows(rows)}
     ${plan ? debtPlan(plan) : offer ? debtOffer(offer, tonight) : ""}`, { lead: true });
@@ -137,7 +138,7 @@ export function renderTonight({ tonight, debt, plan, plan_offer: offer }) {
 // What a plan would pay back. Said as a change to tonight's bedtime, so there is only one bedtime to follow.
 function debtOffer(offer, tonight) {
   const how = offer.bedtime === tonight.bedtime ? "Keeping this bedtime"
-    : `${durationText((clockMinutes(tonight.bedtime) - clockMinutes(offer.bedtime) + 1440) % 1440)} earlier, at ${offer.bedtime},`;
+    : `${durationText((clockMinutes(tonight.bedtime) - clockMinutes(offer.bedtime) + 1440) % 1440)} earlier, at ${showTime(offer.bedtime)},`;
   const gain = offer.clears ? "clears the debt." : `pays back ${durationText(offer.paid)} of the debt.`;
   return `<div class="tonight-plan">
       <p>${escapeHtml(`${how} ${gain}`)}</p>
@@ -267,7 +268,7 @@ export function renderBestHours(best) {
   const from = Math.floor(clockMinutes(best.best.start) / 60);
   const to = Math.floor(clockMinutes(best.best.end) / 60) || 24;
   return panel("hours", "Best study hours", `<div class="focus-hours">${hourBars(best.hours, (h) => h >= from && h < to)}</div>
-    <p class="best-line">${escapeHtml(`Best from ${best.best.start} to ${best.best.end}`)}</p>
+    <p class="best-line">${escapeHtml(`Best from ${showTime(best.best.start)} to ${showTime(best.best.end)}`)}</p>
     ${fold("best-hours", "More", `${factRows(best.rows.slice(1))}<p class="hint">From ${count(best.sessions, "session")} in 12 weeks.</p>`)}`);
 }
 
@@ -478,5 +479,5 @@ export function renderBalance(balance) {
       ${tile("Worked", durationText(balance.worked), `of ${durationText(balance.planned)} planned`)}
     </div>
     ${balance.late ? `<p>${count(balance.late, "evening")} of work ran close to bedtime.</p>` : ""}
-    ${balance.warning ? `<p class="balance-warning">${escapeHtml(balance.warning)}</p>` : ""}`, { stat: "Last 7 days" });
+    ${balance.warning ? `<p class="balance-warning">${escapeHtml(showTimes(balance.warning))}</p>` : ""}`, { stat: "Last 7 days" });
 }

@@ -15,6 +15,7 @@
 //   editModule()        opens the module's Edit form
 //   safely, announce, showFormError   as in app.js
 
+import { showTime } from "./times.js";
 import { nextDue, renderClientForm, renderCourseForm, renderCourseParts, renderTopicCard } from "./panels.js";
 import { renderSeam, veinWords, weekShown } from "./seam.js";
 import { pickedTopic, renderSky, sameTopic, topicList } from "./sky.js";
@@ -113,7 +114,7 @@ export function bindModuleExtras(view, app) {
     "[data-plan-start]": () => {
       const { start, bedtime, nights, debt } = app.area().plan_offer;
       change(() => app.save({ sleep_plan: { start, bedtime, nights, debt } }), "[data-plan-stop]");
-      app.announce(`Plan started: in bed by ${bedtime} for ${nights} nights.`);
+      app.announce(`Plan started: in bed by ${showTime(bedtime)} for ${nights} nights.`);
     },
     "[data-plan-stop]": () => change(() => app.save({ sleep_plan: null }), "[data-plan-start]", "#module-edit"),
 

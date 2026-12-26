@@ -12,7 +12,7 @@ replaces the old one. It fills in the approved
 - **Your day:** one live line says if the sleep fits the aim, or what overlaps it (Apple Health).
 - **Goals:** small daily habits to tap, or your own (Tiimo).
 - **Your first plan:** a "Start winding down" row 30 minutes before bed (Bevel). With no study session planned it asks "What's one
-  thing you want to get done?" and puts it in tomorrow at a free time (Structured). Starting a session does it today instead.
+  thing you want to get done?" and puts it in tomorrow at a free time (Structured).
   A task can now carry a time (`at`), shown on Home.
 
 ## What the owner asked for
@@ -81,8 +81,8 @@ Six screens at most, instead of up to 9 steps and 14 screens. With one area pick
   here. Each row links back to the screen it came from.
 - Without a study goal that has a date and hours there are no sessions to place. The plan then shows the rest of the
   day and, with Study on, "Add a date and hours to a study goal to see sessions here."
-- Main button with Study or Work: "Start a 25-minute session" (15 is a tap away). Beside it: "Go to Home".
-  With only Sleep, the main button is "Go to Home".
+- The main button is "Go to Home", and Rome's opening leads into it. It first offered to start a session right away;
+  the owner had that taken out (2026-12-26).
 
 ## Where every current answer goes
 

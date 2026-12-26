@@ -494,6 +494,12 @@
             <label class="check-option"><input type="radio" name="tone" value="direct"> Direct: the numbers and the next step, nothing more</label>
           </fieldset>
           <p class="save-status" id="tone-status" role="status" aria-live="polite"></p>
+          <fieldset class="tone-choice" id="clock-choice">
+            <legend>Show times as</legend>
+            <label class="check-option"><input type="radio" name="clock" value="24h"> 24-hour: 21:30</label>
+            <label class="check-option"><input type="radio" name="clock" value="12h"> AM and PM: 9:30 PM</label>
+          </fieldset>
+          <p class="save-status" id="clock-status" role="status" aria-live="polite"></p>
           <fieldset class="tone-choice" id="rome-choice">
             <legend>When Compass opens</legend>
             <label class="check-option"><input type="checkbox" name="rome"> Play Rome after the logo every time, on this device</label>
@@ -591,7 +597,7 @@
 
         <section class="panel" aria-labelledby="set-data-title">
           <h2 id="set-data-title" data-title-icon="data">Your data</h2>
-          <p class="hint">Everything is stored on this computer. Export makes one JSON file you can import later.</p>
+          <p class="hint">Everything is stored by your own Compass, on your computer or your server. Export makes one JSON file you can import later.</p>
           <div class="button-row">
             <button type="button" class="btn" id="export-button">Export</button>
             <label class="btn" for="import-file">Import</label>

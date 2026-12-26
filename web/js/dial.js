@@ -5,6 +5,7 @@
 
 import { icon } from "./icons.js";
 import { durationText, escapeHtml } from "./render.js";
+import { isTwelve, putTime, showHour, showTime, timeIn } from "./times.js";
 
 const DAY = 1440;
 const MIDDLE = 200; // the drawing is 400 by 400
@@ -54,9 +55,9 @@ export function arcPath(from, to, radius) {
 export function dialWords({ bedtime, wake_time, hours = null, label = "Last night" }) {
   const bed = minutesOf(bedtime);
   const wake = minutesOf(wake_time);
-  if (bed !== null && wake !== null) return { label, figure: durationText(spanOf(bed, wake)), note: `${bedtime} to ${wake_time}` };
-  if (bed !== null) return { label, figure: bedtime, note: "in bed, no wake-up yet" };
-  if (wake !== null) return { label, figure: wake_time, note: "up, no bedtime yet" };
+  if (bed !== null && wake !== null) return { label, figure: durationText(spanOf(bed, wake)), note: `${showTime(bedtime)} to ${showTime(wake_time)}` };
+  if (bed !== null) return { label, figure: showTime(bedtime), note: "in bed, no wake-up yet" };
+  if (wake !== null) return { label, figure: showTime(wake_time), note: "up, no bedtime yet" };
   if (hours !== null && hours !== undefined) return { label, figure: durationText(hours * 60), note: "" };
   return { label, figure: "\u2013", note: "not logged" };
 }
@@ -72,7 +73,7 @@ function handle(field, time, rest) {
   const [left, top] = spot(at);
   const { name, icon: glyph } = HANDLES[field];
   return `<span class="dial-handle" role="slider" tabindex="0" id="dial-${field}" data-handle="${field}" data-rest="${escapeHtml(rest)}"${time ? "" : " data-unset"} aria-label="${name}"
-        aria-valuemin="0" aria-valuemax="${DAY - 1}" aria-valuenow="${at}" aria-valuetext="${time ? escapeHtml(time) : "not logged"}" style="left: ${left}; top: ${top}">${icon(glyph)}</span>`;
+        aria-valuemin="0" aria-valuemax="${DAY - 1}" aria-valuenow="${at}" aria-valuetext="${time ? escapeHtml(showTime(time)) : "not logged"}" style="left: ${left}; top: ${top}">${icon(glyph)}</span>`;
 }
 
 function face() {
@@ -83,9 +84,10 @@ function face() {
     const [x2, y2] = pointAt(m, m % 60 ? 119 : long ? 111 : 115).map(round);
     marks += `<path class="dial-tick${long ? " is-long" : ""}" d="M${x1} ${y1}L${x2} ${y2}"/>`;
   }
+  // On a 12-hour clock the sixes go without AM and PM: the figure in the middle needs the room.
   for (const h of [0, 6, 12, 18]) {
     const [x, y] = pointAt(h * 60, 98).map(round);
-    marks += `<text class="dial-hour" x="${x}" y="${y}">${String(h).padStart(2, "0")}</text>`;
+    marks += `<text class="dial-hour" x="${x}" y="${y}">${isTwelve() && h % 12 ? 6 : showHour(h)}</text>`;
   }
   return marks;
 }
@@ -122,7 +124,8 @@ export function renderDial({ night, rest = {}, tonight = null, windows = [], now
     return `<path class="dial-energy" data-window="${escapeHtml(w.id)}" d="${arcPath(minutesOf(w.start), minutesOf(w.end), down ? ORBIT : RING)}"/>`;
   }).join("");
   const bedAt = tonight && minutesOf(tonight.bedtime);
-  const plan = tonight && { text: `Tonight ${tonight.bedtime}`, at: placeOf(bedAt, `Tonight ${tonight.bedtime}`) };
+  const tonightWords = tonight && `Tonight ${showTime(tonight.bedtime)}`;
+  const plan = tonight && { text: tonightWords, at: placeOf(bedAt, tonightWords) };
   const orbit = tonight ? (() => {
     const [x, y] = pointAt(bedAt, ORBIT).map(round);
     return `<path class="dial-plan" d="${arcPath(bedAt, minutesOf(tonight.wake_time), ORBIT)}"/>
@@ -170,7 +173,7 @@ export function bindDial(view) {
     const dial = find(".dial");
     if (!dial) return;
     const boxes = { bedtime: boxOf("bedtime"), wake_time: boxOf("wake_time") };
-    const typed = { bedtime: boxes.bedtime?.value || "", wake_time: boxes.wake_time?.value || "" };
+    const typed = { bedtime: boxes.bedtime ? timeIn(boxes.bedtime) : "", wake_time: boxes.wake_time ? timeIn(boxes.wake_time) : "" };
     const night = shown || typed;
     const [bed, wake] = [minutesOf(night.bedtime), minutesOf(night.wake_time)];
     find(".dial-night").setAttribute("d", bed !== null && wake !== null ? arcPath(bed, wake, RING) : "");
@@ -184,9 +187,9 @@ export function bindDial(view) {
       [slider.style.left, slider.style.top] = spot(where);
       slider.toggleAttribute("data-unset", at === null);
       slider.setAttribute("aria-valuenow", where);
-      slider.setAttribute("aria-valuetext", at === null ? "not logged" : time);
+      slider.setAttribute("aria-valuetext", at === null ? "not logged" : showTime(time));
     }
-    const changed = !shown && Object.values(boxes).some((box) => box && box.value !== box.defaultValue && minutesOf(box.value) !== null);
+    const changed = !shown && Object.values(boxes).some((box) => box && box.value !== box.defaultValue && minutesOf(timeIn(box)) !== null);
     const set = (selector, off) => { const el = find(selector); if (el) el.hidden = off; };
     set("[data-dial-save]", !changed);
     set("[data-dial-undo]", !changed);
@@ -205,8 +208,8 @@ export function bindDial(view) {
     const box = boxOf(field);
     const time = clockOf(minutes);
     moved = field;
-    if (box.value !== time) {
-      box.value = time;
+    if (timeIn(box) !== time) {
+      putTime(box, time);
       box.removeAttribute("aria-invalid");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     }

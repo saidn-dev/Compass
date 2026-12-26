@@ -5,6 +5,7 @@
 import { dateHint, parseDate, shortDate } from "./dates.js";
 import { dateField, dayField, timeField } from "./fields.js";
 import { icon, tagIcon } from "./icons.js";
+import { isTwelve, showHour, showTime, showTimes } from "./times.js";
 import { PERIODS, canStep, focusPeriod, focusStreaks, sessionCounts } from "./stats.js";
 import { ADJUST_STEP, IDLE, LENGTHS, MAX_MINUTES, isPaused, isStrict, readoutText, ringShare, roundSize } from "./timer.js";
 import { barLinks, navOrder, navTimer } from "./nav.js";
@@ -56,7 +57,7 @@ export function factRows(rows) {
   if (rows.length === 0) return "";
   return `<dl class="fact-list">${rows.map((r) => `<div class="fact">
       <dt>${escapeHtml(r.label)}</dt>
-      <dd>${escapeHtml(r.value)}${r.note ? ` <span class="fact-note">${escapeHtml(r.note)}</span>` : ""}</dd>
+      <dd>${escapeHtml(showTimes(r.value))}${r.note ? ` <span class="fact-note">${escapeHtml(showTimes(r.note))}</span>` : ""}</dd>
     </div>`).join("")}</dl>`;
 }
 
@@ -95,7 +96,7 @@ function capitalize(s) {
 export function renderBrief(brief) {
   const rows = brief.facts.map((f) => {
     if (f.kind === "bedtime") {
-      return { label: "Sleep", value: `in bed late on ${f.value} of ${f.nights} nights`, note: `bedtime ${f.bedtime}` };
+      return { label: "Sleep", value: `in bed late on ${f.value} of ${f.nights} nights`, note: `bedtime ${showTime(f.bedtime)}` };
     }
     if (f.kind === "deadline") {
       const left = f.days_left < 0 ? "date passed"
@@ -109,11 +110,11 @@ export function renderBrief(brief) {
       : `${formatNumber(f.value)} of ${formatNumber(f.target)} h`;
     return { label: capitalize(f.area_id), value };
   });
-  const limit = brief.limit ? `<p class="brief-limit">${escapeHtml(brief.limit)}</p>` : "";
-  const warning = brief.warning ? `<p class="brief-warning">${escapeHtml(brief.warning)}</p>` : "";
+  const limit = brief.limit ? `<p class="brief-limit">${escapeHtml(showTimes(brief.limit))}</p>` : "";
+  const warning = brief.warning ? `<p class="brief-warning">${escapeHtml(showTimes(brief.warning))}</p>` : "";
   const facts = rows.length > 0 ? fold("brief", "Why this", factRows(rows)) : "";
   return `<div class="brief">
-    <p class="brief-do">${escapeHtml(brief.action)}</p>${limit}${warning}${facts}
+    <p class="brief-do">${escapeHtml(showTimes(brief.action))}</p>${limit}${warning}${facts}
   </div>`;
 }
 
@@ -225,7 +226,7 @@ function figureRow(contributors) {
       </li>`).join("");
   const details = contributors.map((c, i) => `<p class="ring-detail" id="ring-detail-${i}" data-level="${levelKey(c.level)}" hidden>
         <span class="ring-detail-label">${escapeHtml(c.label)}</span>
-        <span class="ring-detail-text">${escapeHtml(c.text)}</span>
+        <span class="ring-detail-text">${escapeHtml(showTimes(c.text))}</span>
         ${c.page ? `<a href="#/${escapeHtml(c.page)}">Open ${escapeHtml(c.label)}</a>` : ""}
       </p>`).join("");
   return `<div class="figures"><ul aria-label="Contributor scores">${figures}</ul>
@@ -348,7 +349,7 @@ export function renderTasks(tasks, focusable = false, showArea = false) {
   const items = tasks.map((t, i) => `<li class="task${t.done ? " is-done" : ""}">
     <label>
       <input type="checkbox" data-index="${i}"${t.done ? " checked" : ""}>
-      <span class="task-text">${t.at ? `${escapeHtml(t.at)} ` : ""}${escapeHtml(t.text)}</span>
+      <span class="task-text">${t.at ? `${escapeHtml(showTime(t.at))} ` : ""}${escapeHtml(t.text)}</span>
     </label>
     ${showArea && SESSION_AREAS[t.area] ? `<button type="button" class="task-area" data-task-area="${i}"
       aria-label="${escapeHtml(t.text)}: ${SESSION_AREAS[t.area]}. Switch area">${SESSION_AREAS[t.area]}</button>` : ""}
@@ -398,8 +399,8 @@ export function renderGoalList(goals, removed = null) {
 
 // --- Sleep ---
 
-// A time box: plain text in 24-hour "HH:MM", so it never shows AM/PM. app.js tidies what is
-// typed ("2300" -> "23:00") and the server checks it.
+// A time box: plain text, as "HH:MM"; timeField (fields.js) makes it a 12-hour one when Settings says so. app.js
+// tidies what is typed ("2300" -> "23:00") and the server checks it.
 export const TIME_BOX = 'type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="--:--" '
   + 'pattern="([01][0-9]|2[0-3]):[0-5][0-9]" data-time';
 
@@ -492,7 +493,7 @@ export function renderSleepSuggestion(s) {
     ? `<div class="sleep-times">${timeInputs("onb-sugg", "sugg", s.bedtime, s.wake_time, "In bed by", "Up at")}</div>`
     : hoursInput("onb-sugg-hours", "sugg-hours", s.hours);
   const tips = s.tips.length > 0
-    ? `<ul class="sleep-tips">${s.tips.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>`
+    ? `<ul class="sleep-tips">${s.tips.map((t) => `<li>${escapeHtml(showTimes(t))}</li>`).join("")}</ul>`
     : "";
   const notes = s.notes.map((n) => `<p class="sleep-note">${escapeHtml(n)}</p>`).join("");
 
@@ -965,7 +966,7 @@ function timeNudge(name, value, usual) {
   const box = `mod-log-${name}`;
   const chip = usual
     ? `<button type="button" class="btn nudge nudge-usual" data-set-time="${escapeHtml(usual.time)}" aria-controls="${box}"${value === usual.time ? " hidden" : ""}>
-          ${usual.source === "usual" ? "Usual" : "Planned"} <span class="nudge-time">${escapeHtml(usual.time)}</span>
+          ${usual.source === "usual" ? "Usual" : "Planned"} <span class="nudge-time">${escapeHtml(showTime(usual.time))}</span>
         </button>`
     : "";
   return `<div class="time-nudge" data-fallback="${escapeHtml(usual ? usual.time : "")}">
@@ -1043,7 +1044,8 @@ export function nightsChart(nights, schedule, today, tonight = null) {
   const end = Math.ceil((Math.max(...ends) + 30) / 60) * 60;
   const share = (m) => Math.round((m / (end - start)) * 1000) / 10;
   const place = ([a, b]) => `top: ${share(a - start)}%; height: ${share(b - a)}%`;
-  const clock = (m) => `${String(Math.floor(((m + 720) % MINUTES_A_DAY) / 60)).padStart(2, "0")}:00`;
+  const hourOf = (m) => Math.floor(((m + 720) % MINUTES_A_DAY) / 60);
+  const clock = (m) => (isTwelve() ? showHour(hourOf(m)) : hh(hourOf(m)));
   const step = end - start > 12 * 60 ? 180 : 120;
   const ticks = [];
   for (let m = Math.ceil(start / step) * step; m <= end; m += step) ticks.push(m);
@@ -1057,7 +1059,7 @@ export function nightsChart(nights, schedule, today, tonight = null) {
     return `<li class="night"><button type="button" class="night-pick" data-night="${escapeHtml(n.date)}" data-bed="${escapeHtml(n.bedtime)}" data-wake="${escapeHtml(n.wake_time)}"
           data-label="Night to ${escapeHtml(label)}"${n.date === today ? " data-last" : ""} aria-pressed="false">
         <span class="night-track"><span class="night-band" style="${place(s)}"></span></span>${name}
-        <span class="visually-hidden">${escapeHtml(`${label}: in bed ${n.bedtime}, up ${n.wake_time}`)}</span>
+        <span class="visually-hidden">${escapeHtml(`${label}: in bed ${showTime(n.bedtime)}, up ${showTime(n.wake_time)}`)}</span>
       </button></li>`;
   }).join("");
   return `<div class="nights-chart">
@@ -1069,7 +1071,7 @@ export function nightsChart(nights, schedule, today, tonight = null) {
       </ol>
     </div>
   </div>
-  ${plan ? `<p class="hint chart-key"><span><span class="plan-swatch" aria-hidden="true"></span>Shaded: your schedule, ${escapeHtml(schedule.bedtime)} to ${escapeHtml(schedule.wake_time)}</span>${next ? `<span aria-hidden="true"><span class="next-swatch"></span>Tonight</span>` : ""}</p>` : ""}
+  ${plan ? `<p class="hint chart-key"><span><span class="plan-swatch" aria-hidden="true"></span>Shaded: your schedule, ${escapeHtml(showTime(schedule.bedtime))} to ${escapeHtml(showTime(schedule.wake_time))}</span>${next ? `<span aria-hidden="true"><span class="next-swatch"></span>Tonight</span>` : ""}</p>` : ""}
   ${spans.some(Boolean) ? `<p class="hint night-said" role="status" data-hint="Pick a night to see its hours.">Pick a night to see its hours.</p>` : none}`;
 }
 
@@ -1227,11 +1229,11 @@ export function renderSessionList(sessions, areaId, clients = []) {
   const items = mine.map((s) => {
     const length = durationText(s.minutes);
     return `<li class="session">
-      <span class="session-time">${escapeHtml(startedAt(s.ended_at, s.minutes))} – ${escapeHtml(s.ended_at)}</span>
+      <span class="session-time">${escapeHtml(showTime(startedAt(s.ended_at, s.minutes)))} – ${escapeHtml(showTime(s.ended_at))}</span>
       <span class="session-length">${escapeHtml(length)}</span>
       <span class="session-task">${escapeHtml(s.task || "No task")}${clientMark(clients, s.client)}</span>
       <button type="button" class="btn btn-ghost btn-small" data-session-remove="${escapeHtml(s.id)}"
-        aria-label="${escapeHtml(`Remove the ${length} session that ended at ${s.ended_at}`)}">Remove</button>
+        aria-label="${escapeHtml(`Remove the ${length} session that ended at ${showTime(s.ended_at)}`)}">Remove</button>
     </li>`;
   }).join("");
   return `<ul class="session-list">${items}</ul>`;
@@ -1408,7 +1410,7 @@ export function renderFocusCard(areaId, timer, tasks, now, message = "", goals =
     const p = timer.pending;
     return `<div class="focus-card" data-state="away" data-phase="away">
       ${focusDial(0, `<p class="focus-card-time">${escapeHtml(durationText(p.minutes))}</p>`)}
-      <p class="focus-card-head">This session ended at ${escapeHtml(p.ended_at)} while Compass wasn't open. Save it?</p>
+      <p class="focus-card-head">This session ended at ${escapeHtml(showTime(p.ended_at))} while Compass wasn't open. Save it?</p>
       <div class="form-actions focus-card-actions">
         <button type="button" class="btn btn-primary" data-focus="keep">Save session</button>
         <button type="button" class="btn btn-ghost" data-focus="drop">Discard session</button>
@@ -1661,15 +1663,15 @@ export function renderFocusLog(data, today, notePrompt = null, clients = []) {
       const items = (entry.sessions || []).map((s) => {
         const length = durationText(s.minutes);
         const area = SESSION_AREAS[s.area] || s.area;
-        const said = `Remove the ${length} ${area} session from ${label} at ${s.ended_at}`;
+        const said = `Remove the ${length} ${area} session from ${label} at ${showTime(s.ended_at)}`;
         return `<li class="focus-record-item" data-area="${escapeHtml(s.area)}">
-          <span class="focus-record-time">${escapeHtml(startedAt(s.ended_at, s.minutes))} – ${escapeHtml(s.ended_at)}</span>
+          <span class="focus-record-time">${escapeHtml(showTime(startedAt(s.ended_at, s.minutes)))} – ${escapeHtml(showTime(s.ended_at))}</span>
           <span class="focus-record-length">${escapeHtml(length)}</span>
           <span class="focus-record-task"><span class="focus-area-name">${escapeHtml(area)}</span> ${escapeHtml(s.task || "No task")}${clientMark(clients, s.client)}</span>
           ${s.note ? `<span class="focus-record-note">${escapeHtml(s.note)}</span>` : ""}
           <span class="focus-record-actions">
             <button type="button" class="btn btn-ghost btn-small focus-record-remove" ${editAttrs(entry.date, s)}
-              aria-label="${escapeHtml(`Edit the ${length} ${area} session from ${label} at ${s.ended_at}`)}">Edit</button>
+              aria-label="${escapeHtml(`Edit the ${length} ${area} session from ${label} at ${showTime(s.ended_at)}`)}">Edit</button>
             <button type="button" class="btn btn-ghost btn-small focus-record-remove" data-session-date="${escapeHtml(entry.date)}"
               data-session-remove="${escapeHtml(s.id)}" aria-label="${escapeHtml(said)}">Remove</button>
           </span>
@@ -1722,12 +1724,12 @@ export function renderFocusTimeline(data, today, count = 7) {
       const end = clockMinutes(s.ended_at);
       const start = end - s.minutes;
       const parts = start >= 0 ? [[start, end]] : [[0, end], [1440 + start, 1440]];
-      const tip = `${SESSION_AREAS[s.area] || s.area} ${startedAt(s.ended_at, s.minutes)}–${s.ended_at} · ${s.task || "No task"}`;
+      const tip = `${SESSION_AREAS[s.area] || s.area} ${showTime(startedAt(s.ended_at, s.minutes))}–${showTime(s.ended_at)} · ${s.task || "No task"}`;
       return parts.map(([a, b]) => `<span class="timeline-block" data-area="${escapeHtml(s.area)}"
         style="left:${percent(a / 1440)};width:${percent(Math.max(b - a, 4) / 1440)}" title="${escapeHtml(tip)}"></span>`);
     }).join("");
     const said = sessions.length === 0 ? "no sessions"
-      : sessions.map((s) => `${SESSION_AREAS[s.area] || s.area} ${startedAt(s.ended_at, s.minutes)} to ${s.ended_at}`).join(", ");
+      : sessions.map((s) => `${SESSION_AREAS[s.area] || s.area} ${showTime(startedAt(s.ended_at, s.minutes))} to ${showTime(s.ended_at)}`).join(", ");
     return `<li class="timeline-row">
         <span class="timeline-day" aria-hidden="true">${escapeHtml(label)}</span>
         <span class="timeline-track" aria-hidden="true">${blocks}</span>
@@ -1742,10 +1744,10 @@ export function renderFocusTimeline(data, today, count = 7) {
     </div>`;
 }
 
-export const hourAxis = () => `<p class="timeline-axis" aria-hidden="true">${["00", "03", "06", "09", "12", "15", "18", "21", "24"]
-  .map((t) => `<span>${t}</span>`).join("")}</p>`;
+export const hourAxis = () => `<p class="timeline-axis"${isTwelve() ? " data-twelve" : ""} aria-hidden="true">${[0, 3, 6, 9, 12, 15, 18, 21, 24]
+  .map((h) => `<span>${showHour(h)}</span>`).join("")}</p>`;
 
-const hh = (h) => `${String(h % 24).padStart(2, "0")}:00`;
+const hh = (h) => showTime(`${String(h % 24).padStart(2, "0")}:00`);
 
 // Minutes per hour of the day as 24 bars over an axis; isPeak(hour) lights a bar.
 export function hourBars(hours, isPeak) {
@@ -1968,8 +1970,8 @@ function periodBars(p, today, goal) {
     let label = b.label;
     let said;
     if (day) {
-      label = i % 3 === 0 ? b.label : "";
-      said = `${b.label}:00: Study ${durationText(b.study)}, Work ${durationText(b.work)}`;
+      label = i % 3 === 0 ? showHour(i) : "";
+      said = `${hh(i)}: Study ${durationText(b.study)}, Work ${durationText(b.work)}`;
     } else {
       const d = new Date(`${b.key}T00:00`);
       label = p.period === "week" ? DAY_NAMES[d.getDay()] : (d.getDate() === 1 || d.getDate() % 5 === 0 ? String(d.getDate()) : "");
@@ -2032,7 +2034,7 @@ export function renderFocusAchievements(a) {
   const badges = a.badges.map((b) => `<li class="badge"${b.earned ? " data-earned" : ""}>
         <span class="badge-mark" aria-hidden="true">${b.earned ? "&#10003;" : ""}</span>
         <span class="badge-text"><span class="badge-name">${escapeHtml(b.label)}</span>
-        <span class="badge-how">${escapeHtml(b.how)}</span></span>
+        <span class="badge-how">${escapeHtml(showTimes(b.how))}</span></span>
         <span class="visually-hidden">${b.earned ? "Earned" : "Not yet"}</span>
       </li>`).join("");
   return `<section class="stats-card stats-achievements" aria-labelledby="stats-level-title">
