@@ -1,8 +1,12 @@
 .venv/
 __pycache__/
 .pytest_cache/
-compass.db
-.claude/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!*.env.example
 
 # research notes and data exports (personal, keep out of the repo)
 sherlocks-research/
@@ -11,9 +15,11 @@ compass-*.json
 # compiled Java importer
 tools/importer/out/
 
-# demo data (rebuilt by tools/demo.py)
-demo.db
-
-# Claude working files (plans, ledgers, screenshots)
+# personal tool settings and working files
+.claude/
+.design/
+.gaia/
+.interface-design/
 .superpowers/
 docs/plans/
+opencode.json

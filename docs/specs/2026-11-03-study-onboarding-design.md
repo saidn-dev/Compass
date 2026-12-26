@@ -7,8 +7,6 @@ Sleep got its own onboarding page on 2026-10-29. Study is next. **The aim of thi
 
 An earlier idea, asking "what helps your studying work over time?", was dropped. It's hard to answer before using the app, and choosing between milestones, habits and steps is really making the plan, which is the AI's job.
 
-**Who writes what:** Claude writes all of it, JS included. Afterwards Claude explains the code thoroughly enough that you could rebuild it from scratch (the same rule as the Sleep round).
-
 ## Goals
 - A Study page in onboarding, shown only if Study was picked.
 - On it, the person lists **what they're studying for**, 1 to 5 goals. Each goal has a name and an optional date. There's a **+ Add another** button.
@@ -136,10 +134,7 @@ What are you studying for?
 - `web/js/render.js`: `renderStudyGoals(settings, prefix)` and the card's goal line, plus `skip: ["sleep", "study"]` on the onboarding Targets step only. Tests in `web/tests/render.test.js`.
 - `web/js/app.js`: the Study step in `ALL_STEPS` / `onboardingSteps()`, add/remove rows, and reading and checking the page.
 - `web/preview.html`: an example Study card with a goal line.
-- Docs: `docs/areas/study.md` (new, like `sleep.md`), `docs/qa-checklist.md`, `README.md`, `FEATURES.md`, and the SDP data-model and API sections with a short dated note.
-
-## After the build
-Claude explains the code in build order: data, then rules, API, HTML, CSS, render.js, then app.js. Each piece gets what it does, why, and how to rebuild it from scratch.
+- Docs: `docs/areas/study.md` (new, like `sleep.md`), `docs/qa-checklist.md`, `README.md`, `docs/features.md`, and the data-model and API sections of the v1 design with a short dated note.
 
 ## Verification
 - `.venv/Scripts/python.exe -m pytest server/tests`: all green, including new tests:

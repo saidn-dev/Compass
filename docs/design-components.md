@@ -3,8 +3,8 @@
 This doc describes the parts Compass is built from and how each one looks and behaves.
 When you add or change a part, follow this doc and update it.
 The tokens live at the top of `web/styles.css`. Use a token, never a raw value.
-Home, Settings, Focus, Focus stats and Sleep wear a second look on top: see *The marble look*, and
-*Module pages in marble* for how Study, Work and Insights will join it.
+Every page but onboarding wears a second look on top: see *The marble look*, and
+*Module pages in marble* for what Sleep, Study, Work and Insights add to it.
 
 ## Ground rules
 
@@ -13,8 +13,11 @@ Home, Settings, Focus, Focus stats and Sleep wear a second look on top: see *The
 - **Hover is one step brighter, never full white.** Muted text goes to `--text-hover`, a fill
   goes to its `-hover` token, and a border goes to `--border-hover`.
 - **One detail, everywhere.** If a part changes in one place, change it everywhere it appears.
-- **Status is never shown by colour alone.** Always add words ("On track", "Behind") or a mark (✓).
+- **Status is never shown by colour alone.** Always add words ("Good", "Pay attention") or a mark (✓).
 - **Keyboard focus** shows the gradient ring (`--ring-from` to `--ring-to`).
+- **Sentence case** for labels, never uppercase.
+- **Errors** are plain `--danger` text, with no side bar. A disabled control uses `--disabled-bg` and
+  `--disabled-text`, never an opacity fade.
 
 ## Tokens
 
@@ -30,7 +33,10 @@ Home, Settings, Focus, Focus stats and Sleep wear a second look on top: see *The
 | Module | `--hue`, `--glow`, `--focus-study`, `--focus-work` | per-page colour, focus series |
 | Radius | `--radius` 20, `--radius-small` 12, `--radius-xs` 8, `--radius-pill`, 4px for checks | |
 | Space | `--space-1`…`--space-8` (4, 8, 12, 16, 20, 24, 32, 48) | |
-| Type | `--text-2xs`…`--text-xl`, `--font` (system), `--serif` (headings that read as prose) | |
+| Type | `--text-2xs`…`--text-4xl`, `--font` (system), `--serif` (headings that read as prose) | |
+| Icons | `--icon-sm` 13, `--icon-md` 18, `--icon-lg` 22, `--icon-xl` 44px | |
+| Shadows | `--shadow-edge`, `--shadow-float` | panels, what floats |
+| Breakpoints | 480, 600, 800, 1100px (a `max-width` query uses one less) | |
 
 ## Surfaces
 
@@ -142,7 +148,7 @@ After any tap here the keyboard focus stays on the control that was used.
 
 ## The marble look (every page but onboarding)
 
-`web/marble.css` gives these pages Waypoint's look. It changes the tokens first, then the parts
+`web/marble.css` gives these pages the marble look. It changes the tokens first, then the parts
 below. Anything not listed works as described above. A page wears it when `<body>` has
 `data-look="marble"`, which app.js sets from `LOOK` in `web/js/motion.js`. Never add a rule there without that scope.
 
@@ -179,10 +185,9 @@ below. Anything not listed works as described above. A page wears it when `<body
   centred on its time, with its own dim. The first paint, opening, `.rome-soft` and `body::before` blur use the same
   sky; `?sky=HH:MM` before the `#` checks any time. `html[data-opening]` goes `wait`, `rome`, `home`, then is removed.
   The still (`img/sky/<name>-web-soft.webp`, `-phone-soft.webp`, class `.rome-soft`) stands in for the live blur, which is too heavy to draw
-  while things move. The old single photo (`img/rome-web.*`, `rome-phone.*`, `rome-soft-*`, `rome-blur.webp`) is kept
-  as the way back. On a laptop Home, the side menu has its own dark shade and lighter words, for the bright skies.
-- **Art:** the marble was drawn for Waypoint. The general is "Bust of a Roman General", Cleveland Museum
-  of Art 1916.1002, CC0.
+  while things move. `img/rome-blur.webp` is also still used. On a laptop Home, the side menu has its own dark shade
+  and lighter words, for the bright skies.
+- **Art:** the general is "Bust of a Roman General", Cleveland Museum of Art 1916.1002, CC0.
 
 ## Module pages in marble (Sleep, Study, Work, Insights)
 
@@ -204,7 +209,7 @@ page gets nearly everything below without new CSS.
 ### Colour
 
 **Glass (2026-12-25, asked for by the user):** every see-through card is frosted: `--frost` over `--frost-blur`, edge `--frost-edge`, a lit top
-edge in `--frost-light`. A new card uses `.panel` and gets it. Not the `.stage`, a module's main panel: it stays dark and solid. Everywhere but Home the glass is clearer (a 5px blur), after the Green glass money dashboard; asked for by the user.
+edge in `--frost-light`. A new card uses `.panel` and gets it. Not the `.stage`, a module's main panel: it stays dark and solid. Everywhere but Home the glass is clearer (a 5px blur); asked for by the user.
 
 **The marble (2026-12-25, picture made by the user):** `ground.webp` is the stone, near black and never tinted. `veins.webp` is
 only its veins, cut from the same picture, and is coloured with `--hue-lit` on a module's page and gold elsewhere. `--vein` below
@@ -307,8 +312,8 @@ chart. They share its dark stage, its parchment hairlines, one hue and one lit t
 #### The timer on the stage (Study and Work)
 
 - `app.js`, `focusPanel()`: module pages call `renderFocusCard()` with `areaOptions` null, as the Focus page does, and
-  `<div id="focus-timer">` moves into `.stage-centre`. `renderFocusPanel` and its form go once nothing calls them.
-  Its opening, wheel and typing handlers look for the Focus page in a few places: make each accept either holder.
+  `<div id="focus-timer">` sits in `.stage-centre`.
+  Its opening, wheel and typing handlers accept either holder, this one or the Focus page's.
 - Ring 15rem at every width, time 3rem. In order: Timer or Stopwatch tabs, what it is for ("No task", a goal), the ring,
   Start. Gap 1rem. Hide `.focus-card-note` and `.task-estimate-slot` here; both live on Focus.
 - `marble.css` gives the ring its look under `[data-page="focus"], [data-page="focus-stats"]`. Move only the
@@ -327,8 +332,8 @@ lights up piece by piece. A good week looks like a sky filling from the horizon 
 
 #### What the server sends
 
-The page can't draw this yet: `review` holds only what is due. Add `topic_map(goals, today)` to `server/app/review.py`,
-sent as `area.topic_map` from `dashboard.py`, tested in `server/tests/`. `null` when no goal has topics.
+`review` holds only what is due, so `topic_map(goals, today)` in `server/app/review.py` gives the whole sky,
+sent as `area.topic_map` from `dashboard.py`. `null` when no goal has topics.
 
 ```
 {"goals": [{"goal", "strong", "total",
@@ -463,20 +468,16 @@ export function skyPlan(goals, wide) {
 "more new topics on the way", and the focus form's hint. The sky and the card say all five.
 **Phone order:** hours, timer, sky, card, log, figures, chart, goals, best hours, grades.
 
-#### Motion, for Gaia
+#### Motion
 
 1. **A rating:** the star climbs or falls to its new line in 700 ms with a soft overshoot of 4 px; its light changes on arrival.
 2. **A pair becomes strong:** the line between them draws itself from the older star to the newer in 450 ms, once.
 3. **First view of the day:** the lines bow up from flat in 600 ms and the stars come out bottom to top, 25 ms apart, 500 ms at most.
 
-#### Checklist
+#### Rules
 
-- [ ] `topic_map` has tests for: no topics, a new one, one past today's five, due, rated today, a goal that is over, `next`.
-- [ ] `sky.js` has tests for: x between 0 and 100, a star that changes step keeps its x, 1, 14, 30 and 76 topics, no NaN.
-- [ ] Rating with a mouse, a finger and the keyboard moves the star, changes the card, and keeps the focus.
-- [ ] At 390 with 30 topics no two buttons overlap, and the page doesn't scroll sideways.
-- [ ] One gold ring at most, and it is always the first row of `review.due`.
-- [ ] Each fact once: due count in the card, goal dates in Your goals, hours on the left of the stage.
+- One gold ring at most, and it is always the first row of `review.due`.
+- Each fact once: due count in the card, goal dates in Your goals, hours on the left of the stage.
 
 ### Work: the seam (`web/js/seam.js`)
 
@@ -488,8 +489,8 @@ level stretch, so a day can still be read exactly.
 
 #### What the server sends
 
-`clients` has a week's total for each client but no days. Add `project_weeks(settings, days, today, bedtime)` to
-`server/app/clients.py`, sent as `area.project_weeks`, tested in `server/tests/`: four weeks, oldest first, Monday to
+`clients` has a week's total for each client but no days. `project_weeks(settings, days, today, bedtime)` in
+`server/app/clients.py` sends them as `area.project_weeks`: four weeks, oldest first, Monday to
 Sunday, the last one this week.
 
 ```
@@ -608,21 +609,18 @@ export function seamPlan(week, height) {
 
 **Phone order:** hours, timer, outcomes, seam, log, figures, 12 weeks, clients, balance, your work.
 
-#### Motion, for Gaia
+#### Motion
 
 1. **First view:** the seam pours from left to right behind a clip, 800 ms, ease out; the rims light up behind it.
 2. **Pick a project:** the others dim in 180 ms and the gradient runs along the vein once, 500 ms.
 3. **A session is saved:** today's level part swells to its new height, 500 ms, and everything on top of it is lifted along.
 
-#### Checklist
+#### Rules
 
-- [ ] `project_weeks` has tests for: no clients, typed hours only, 4, 5 and 12 projects, an archived one, a rest day, a late
-      finish, a week across New Year, sessions longer than the typed hours.
-- [ ] In every day the veins add up to that day's hours. Test it on `project_weeks` itself.
-- [ ] `seam.js` has tests for: Monday only, a day of `null`, all zero, 14 h, and no NaN in any path.
-- [ ] Every vein has a row with its name, so nothing depends on telling two greys apart.
-- [ ] "Time this" changes the project in the timer on this page and starts nothing by itself.
-- [ ] No currency, and no word that assumes clients: the drawing says "project" everywhere.
+- In every day the veins add up to that day's hours.
+- Every vein has a row with its name, so nothing depends on telling two greys apart.
+- "Time this" changes the project in the timer on this page and starts nothing by itself.
+- No currency, and no word that assumes clients: the drawing says "project" everywhere.
 
 ### Insights: the tide (`web/js/tide.js`)
 
@@ -635,7 +633,7 @@ places carry a name, and one sentence ties two of them together.
 
 #### What the server sends
 
-Nothing per day reaches this page yet. Add `week_story(days, settings, today)` to `server/app/insights.py`, sent as
+The days reach this page through `week_story(days, settings, today)` in `server/app/insights.py`, sent as
 `story` from `build_insights`, tested in `server/tests/`.
 
 ```
@@ -767,21 +765,18 @@ No solid button on this page, so no gold beyond the menu. The old "Last 7 days" 
 **Phone order:** review and gauge, story, tide, figures, also this week, patterns, streaks, progress. The story comes
 before the drawing here, because it tells the eye what to look for.
 
-#### Motion, for Gaia
+#### Motion
 
 1. **First view:** both shapes grow from the horizon, up and down together, 700 ms; then the beat names fade in one by one, 120 ms apart.
 2. **One module pressed:** the rest sinks to 22% in 200 ms while its contours brighten from the horizon outward.
 3. **A beat picked in the story:** the wash slides from the last day to the new one, 260 ms, never jumps.
 
-#### Checklist
+#### Rules
 
-- [ ] `week_story` has a test for each of the seven headlines, for each beat's limit on both sides, for a tie, today left out of
-      `day`, a module switched off, under 4 days, and an empty database.
-- [ ] No headline says or hints that one thing caused another.
-- [ ] `tide.js` has tests for: a gap in the middle, one lone day, gaps at both ends, all null (empty paths, no NaN), a 16 h day.
-- [ ] A short night looks short next to the dashed line, and 8 h below is as tall as 8 h above.
-- [ ] The four toggles name every fill, and every beat has its words in the story too.
-- [ ] "Best day" and "Lightest day" stand nowhere else on the page.
+- No headline says or hints that one thing caused another.
+- A short night looks short next to the dashed line, and 8 h below is as tall as 8 h above.
+- The four toggles name every fill, and every beat has its words in the story too.
+- "Best day" and "Lightest day" stand nowhere else on the page.
 
 ### The dial (`web/js/dial.js`)
 
@@ -948,41 +943,25 @@ is part of the sheet that arrives. The opening itself doesn't change.
 
 ### Data
 
-| Need | Have it? |
-|---|---|
-| Which modules, their names | yes, `areas` and `settings.modules` |
-| Timer | yes, in the page |
-| Logged, rest, due | only inside `/api/dashboard`, which Focus, Insights and Settings don't load and which is heavy |
-| The bar's three | no |
+The names come from `areas` and `settings.modules`, and the timer from the page. The marks have their own
+light route, because `/api/dashboard` is heavy and Focus, Insights and Settings don't load it.
 
-- **`GET /api/nav?date=`**, new, in `server/app/nav.py`: `{"date", "marks": [{"id", "state": "logged" | "open" | "rest"}]}`,
+- **`GET /api/nav?date=`**, in `server/app/nav.py`: `{"date", "marks": [{"id", "state": "logged" | "open" | "rest"}]}`,
   one a switched-on module. `logged`: the module's field (`AREAS_BY_ID[id].field`) isn't None after `with_focus_hours()`, or, for Sleep, the
   day has a bedtime and a wake time. Else `rest` when the day is a rest day or `shielded()`; else `open`. It reads one day and the settings, nothing more.
-- **`settings.nav_bar`**, new: a list of module ids, at most 3, no doubles, only switched-on ones; others are dropped when settings are saved.
+- **`settings.nav_bar`**: a list of module ids, at most 3, no doubles, only switched-on ones; others are dropped when settings are saved.
 - `app.js` keeps the last marks, draws them at once, and asks again after anything saves a day, a session or a rating, on Undo, when the
   window comes back, and when the date changes. A failed request leaves the links without marks and says nothing.
 - **Before a fourth module:** `Settings.modules` (`max_length=3`) and `MAX_MODULES` in `settings_rules.py` stop at three. That change
   belongs to the job that adds the module. The nav is built and tested for six now, with made-up `areas`.
 
-### Motion, for Gaia
+### Motion
 
-Built. `navMoves` in `motion.js` plays the first two, `nav.css` the third.
+`navMoves` in `motion.js` plays the first two, `nav.css` the third.
 
 1. **A session starts:** on phones the strip slides up out of the bar, 260 ms.
 2. **A day gets logged:** the ring of that mark closes into the check, 240 ms, once, wherever you are.
 3. **More:** the sheet rises 320 ms, ease out, and leaves in 200. Reduced motion: all three are 150 ms fades.
-
-### Checklist
-
-- [ ] 1, 3 and 6 modules at 1440 by 900, 1366 by 650, 1024 by 500, 390 by 844, 360 by 640 and 844 by 390: every link reachable, no
-      sideways scroll, no overlap.
-- [ ] At 844 by 390 Settings opens through More.
-- [ ] The rule for the bar's links has a test for 0, 1 (Sleep), 1 (Study), 2, 3, 4 and 6 modules, and for a picked one switched off.
-- [ ] `/api/nav` has a test for logged, open, rest, a pause, a session with no typed hours, and a stamp with only a bedtime (open).
-- [ ] Each timer state, on each page, in both forms. The time in the nav and on Focus never differ.
-- [ ] Logging on a page changes its mark without a reload; with the server stopped, the nav still works.
-- [ ] A module called "Reading and writing" doesn't push its marks out.
-- [ ] Phone, first load of Home: the bar is there within 2 s and works.
 
 ## Only the clock
 
@@ -1004,19 +983,19 @@ All six screens are built. Styles: `web/onboarding.css` (shared basics), `web/on
 `web/onboarding-screens.css` (the other five). Shared pieces: `web/js/onboarding/parts.js`; `asking()` there makes a screen that asks
 one thing at a time.
 
-- **Rome from night to sunrise** (picked by Said): `.setup-rome` stands behind every screen, and `data-near` 1 to 6 makes it lighter.
+- **Rome from night to sunrise** (picked by the owner): `.setup-rome` stands behind every screen, and `data-near` 1 to 6 makes it lighter.
   Three pictures lie over one another: `img/sky/midnight`, `dawn` and `sunrise`, each `-web.webp` (16:9) and `-phone.webp`
   (9:16), the same files Home's sky uses (classes stay `.rome-night`, `.rome-first-light`, `.rome-sunrise`). Change a
-  picture by replacing its file; the view must line up with Home's photo. They are Said's own pictures (midnight, dawn
+  picture by replacing its file; the view must line up with Home's photo. They are the owner's own pictures (midnight, dawn
   and sunrise): never regrade them, only blur and dim. Each is fetched a little before its screen. Setup ends on
   sunrise, then fades into the current sky as Home opens.
-- **Blur over the pictures:** 4px on every screen (asked for by Said, 2026-12-26). Home stays sharp, so Rome comes into focus as it opens.
+- **Blur over the pictures:** 4px on every screen (asked for by the owner, 2026-12-26). Home stays sharp, so Rome comes into focus as it opens.
 - **Dark over the pictures:** `--dusk` over everything, and `--ring-dark` under any words that stand beside the ring. On a phone the
   picture under the words is also blurred, from the top when the ring is docked. After a new picture, measure the text again: 4.5:1 is the least.
 - **Its own time picker** (`onboarding/clock.js`, `.clock`): a small dial, hours outside and minutes in fives inside. Tap or drag a
   ring, arrow keys, or type in the middle; Done, Enter, Escape or a tap outside closes it. It stands in the middle of the big ring,
   or over the question when the ring is too small. Used only inside `.setup`; the other pages keep the picker in `fields.js`.
-- **Icons on the answers** (asked for by Said): kinds of work, focus times, fixed times, sleep habits, reminders, Remove and Add.
+- **Icons on the answers** (asked for by the owner): kinds of work, focus times, fixed times, sleep habits, reminders, Remove and Add.
   Always beside the word, quiet until chosen. Two- and three-way switches, days, Next and Back stay words.
 - **One way on:** Next is the only gold button. Another way on (`ahead`) is plain text beside it.
 - **The AI companies** are two columns beside the ring, one on a phone; there are too many for inside it. In Settings they are
@@ -1060,8 +1039,6 @@ time picker, and never build a second one. (The new onboarding has its own time 
 - Colours come from the `--pick-*` tokens. A page changes those, never the parts.
 - A number box has no arrows drawn; the up and down keys still step.
 - A date box that can't be read has `aria-invalid`. Check it before saving, or the last good date is saved instead.
-- **To do when Study moves over:** its goal date still shows `2026-12-29`; show `shortDate()` there and update its test.
-
 ## Icons
 
 `web/js/icons.js` has the whole set: Tabler outline (MIT, `web/icons/TABLER-LICENSE.txt`), line weight 1.5, drawn at 18px.

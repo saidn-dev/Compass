@@ -1,7 +1,10 @@
 # AI and the five-screen onboarding
 
-Date: 2026-12-25. Approved by Said as a plan. It started with Claude keys only; later the same day he
+Date: 2026-12-25. Approved by the owner as a plan. It started with Claude keys only; later the same day the owner
 asked for a free Gemini choice and other tokens too, which are built: see "Which company".
+
+Setup has since gained a sixth screen and a different order. `2026-12-25-onboarding-flow.md` is the current flow;
+this file stays the base for privacy, cost and the key.
 
 ## The idea
 
@@ -101,10 +104,3 @@ Costs are for a million tokens. Models, prices and policies were read on the com
 The customer pays the company directly; Gemini's free plan and OpenRouter's free models have no bill. Compass keeps a monthly cap (default $2) and counts what
 each reply reports. Before a request it sets aside the most that request could cost and refuses it
 if that would pass the cap. The count is Compass's own estimate; the company's own site has the bill.
-
-## Order
-
-1. Server: key, consent, cap, setup, topics (Claude); day plan and fixed times (OpenCode).
-2. Study, Work and Insights in marble, then Gaia's motion (Da-vinci is back on 30 December).
-3. The five screens, with Da-vinci designing the "Your day" dial.
-4. The AI screens, then the later features in the table.

@@ -1,6 +1,6 @@
 # Sleep depth: debt, quality and rhythm — design
 
-Date: 2026-11-24 · Mode: Product · Status: approved for planning (not built)
+Date: 2026-11-24 · Mode: Product · Status: built 2026-12-07 (see *As built*)
 
 ## Intent and the why
 
@@ -39,7 +39,7 @@ code is written until the plan is approved and implemented separately.
 
 - No smart alarm, sleep stages, snoring/sound recording, heart rate, or sleep-score
   number. All need a microphone or sensors only a native phone app could use; they wait
-  for that app (FEATURES.md, Later).
+  for that app ([features](../features.md), *Parked*).
 - No energy schedule, "melatonin window", or circadian prediction. Those need a
   phone-use model; any time shown here would be invented.
 - No invented "sleep need" from a model. The target the user set (or the schedule they
@@ -169,8 +169,8 @@ code is written until the plan is approved and implemented separately.
 
 ## As built (2026-12-07)
 
-Built from the plan, with these changes (the plan is removed; FEATURES.md "v2 stage 2d"
-lists what shipped):
+Built from the plan, with these changes (the plan is removed; *Sleep* in
+[features](../features.md) lists what shipped):
 
 - **Tags meet the next night.** Sleep is logged on the day you wake, so a tag on Monday
   is compared with the sleep logged on Tuesday. The plan compared same-day values.
@@ -187,6 +187,6 @@ lists what shipped):
 ## Recording (not part of this build)
 
 After this round, the next step the user has asked for is **an AI API** (the AI
-assistant already listed under "Later" in FEATURES.md). That will need to reconcile two
+assistant, since built: `2026-12-25-ai-and-onboarding-design.md`). That will need to reconcile two
 current promises — "makes no AI calls" and "talks only to 127.0.0.1" — and is its own
 design later, not touched here.

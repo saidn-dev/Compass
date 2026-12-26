@@ -11,6 +11,7 @@ is let through without it: behind the web server, requests can look like the lap
 """
 import hashlib
 import hmac
+import ipaddress
 import json
 import secrets
 import time
@@ -37,6 +38,17 @@ OPEN_PATHS = {"/login.html", "/api/login", "/styles.css", "/manifest.webmanifest
 OPEN_PREFIXES = ("/icons/",)
 
 
+def _caller(ip: str) -> str:
+    """Whose wrong tries are counted together. One IPv6 connection has a whole /64 of addresses to try from."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 4:
+        return ip
+    return str(address.ipv4_mapped or ipaddress.ip_network((address, 64), strict=False))
+
+
 def _hash(passcode: str, salt: bytes) -> bytes:
     return hashlib.scrypt(passcode.encode("utf-8"), salt=salt, n=2**14, r=8, p=1)
 
@@ -60,7 +72,7 @@ class LanConfig:
         self.hash = bytes.fromhex(data["hash"])
         self.secret = bytes.fromhex(data["secret"])
         self.online = data.get("online") is True  # long enough to be used online
-        self.fails: dict[str, tuple[int, float]] = {}  # ip -> (wrong tries, paused until)
+        self.fails: dict[str, tuple[int, float]] = {}  # caller -> (wrong tries, paused until)
 
     def check(self, passcode: str) -> bool:
         return hmac.compare_digest(_hash(passcode, self.salt), self.hash)
@@ -139,7 +151,7 @@ def login_router(config: LanConfig, online: bool = False) -> APIRouter:
 
     @router.post("/api/login")
     def login(body: Login, request: Request):
-        ip = request.client.host if request.client else ""
+        ip = _caller(request.client.host) if request.client else ""
         now = time.time()
         wait = config.paused_for(ip, now)
         if wait:

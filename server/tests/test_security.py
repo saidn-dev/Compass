@@ -55,3 +55,15 @@ def test_no_cors_headers_on_any_response():
     for headers in (GOOD_HOST, {"Host": "evil.com"}, {**GOOD_HOST, "Origin": "https://evil.com"}):
         r = c.get("/health", headers=headers)
         assert "access-control-allow-origin" not in r.headers
+
+
+def test_no_site_can_show_compass_inside_its_own_page():
+    c = make_client()
+    for r in (c.get("/"), c.get("/health"), c.get("/health", headers={"Host": "evil.com"})):
+        assert r.headers["content-security-policy"] == "frame-ancestors 'none'"
+        assert r.headers["x-frame-options"] == "DENY"
+
+
+def test_a_patch_must_be_json_too():
+    r = make_client().patch("/api/settings", content="{}", headers={**GOOD_HOST, "Content-Type": "text/plain"})
+    assert r.status_code == 415

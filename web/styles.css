@@ -3273,7 +3273,7 @@ input[type="radio"] {
 /* Focus page (2026-11-22, monochrome). Laid out like TickTick's Focus screen: the timer
    fills a left pane (mode switch, "Focus ›" task, a large ring, one Start pill) and a right
    rail holds Overview, the Focus record and time by task, with Charts as the rail's second
-   tab. The minute picker is the Pixlpin wheel, opened in the ring's place. No colour on this
+   tab. The minute picker is a minute wheel, opened in the ring's place. No colour on this
    page: white for what matters, greys for the rest. The one exception is the modules'
    own colours (Study lilac, Work sand), used only to tell sessions apart: the Focus
    record's dots and the charts' bars. */

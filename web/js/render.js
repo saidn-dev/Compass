@@ -1392,7 +1392,7 @@ const FOCUS_MODES = [["timer", "Timer"], ["stopwatch", "Stopwatch"]];
 
 // The Focus page's timer, also on the Study and Work stage, laid out like TickTick's Focus
 // screen: the mode switch on top, "Focus ›" (the task), a large ring with the time, and one Start
-// pill. Clicking the time opens the minute wheel from the Pixlpin timer in the ring's place.
+// pill. Clicking the time opens the minute wheel from the minute timer in the ring's place.
 // Running, the ring counts down and the controls sit under it.
 // timer: the state from timer.js; tasks: today's focus tasks; message: a short note to show;
 // goals: study goal names for the task picker (Study only); mode: "timer" or "stopwatch", the tab

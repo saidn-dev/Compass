@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.admin import KEEP, backup
-from app.lan import MIN_ONLINE, save_passcode
+from app.lan import MAX_TRIES, MIN_ONLINE, save_passcode
 from app.main import create_app
 
 HOST = "compass.example.com"
@@ -81,3 +81,21 @@ def test_backup_of_a_missing_database_makes_nothing(tmp_path):
     with pytest.raises(ValueError):
         backup(tmp_path / "no.db", tmp_path / "backups", "2026-12-26")
     assert not (tmp_path / "no.db").exists()
+
+
+def test_an_empty_address_in_the_settings_file_lets_nothing_in(passcode_file):
+    app = create_app(":memory:", lan_config=passcode_file, public_host="")
+    c = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 5000), follow_redirects=False)
+    assert c.get("/login.html").status_code == 403
+
+
+def test_wrong_passcodes_from_one_ipv6_connection_count_together(passcode_file):
+    app = create_app(":memory:", lan_config=passcode_file, public_host=HOST)
+
+    def attempt(ip: str) -> int:
+        c = TestClient(app, base_url=f"https://{HOST}", client=(ip, 5000))
+        return c.post("/api/login", json={"passcode": "wrong"}).status_code
+
+    assert [attempt(f"2001:db8:1:2::{n}") for n in range(1, MAX_TRIES + 2)] == [401] * MAX_TRIES + [429]
+    assert attempt("2001:db8:1:3::1") == 401
+    assert attempt("203.0.113.5") == attempt("203.0.113.6") == 401

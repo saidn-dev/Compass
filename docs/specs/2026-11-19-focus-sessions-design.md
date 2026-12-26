@@ -1,6 +1,6 @@
 # Focus sessions and a pomodoro timer: design
 
-2026-11-19. v2 stage 1 in `FEATURES.md`. Laptop-only: the online plan (`2026-11-17-compass-online-design.md`) is on hold.
+2026-11-19. v2 stage 1, *Focus sessions* in [features](../features.md). Laptop-only: the online plan (`2026-11-17-compass-online-design.md`) is on hold.
 
 ## Why
 Compass is replacing TickTick bit by bit, and TickTick's focus timer is the part used daily. Time spent in a focus session is real study or work, so it should count toward the Study and Work scores without typing it in again.
@@ -20,7 +20,7 @@ Compass is replacing TickTick bit by bit, and TickTick's focus timer is the part
 ## Decisions
 **The user's (2026-11-18 and 2026-11-19):** sessions live on the Day (no new table, no schema bump); 15, 25, 50 minutes; picker of today's tasks; a session never ticks a task; the timer lives on the Study and Work pages and Home is a summary; stage 1 only; two buttons for stopping early (Finish early saves, Reset discards); a full pomodoro cycle that runs on its own.
 
-**Claude's calls (change them freely):**
+**Builder's calls (change them freely):**
 - Breaks: 5 minutes, and 15 minutes after every 4th session. Break time is never logged.
 - The cycle stops after the long break ("Round done: 4 sessions"), so a tab left open can't keep adding hours. Starting another round is one click.
 - Away guard: if a session's end passed while the page couldn't watch it (laptop asleep, tab closed, a gap of over 3 minutes between ticks; not less, because Chrome slows a background tab's timers to once a minute), the cycle stops and asks "Save it?" with Save session and Discard session. Nothing is saved without that. The tick comes from a small worker (`web/js/ticker.js`), which keeps ticking once a second in a background tab.
